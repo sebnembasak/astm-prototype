@@ -47,7 +47,7 @@ def event_types_param(
 
 
 @router.post("/run-screening", response_model=ScreeningResponse)
-async def run_screening():
+def run_screening():
     """Run catalogue-wide conjunction screening for the next two hours."""
     try:
         return conjunction_service.run_conjunction_screening()
@@ -56,7 +56,7 @@ async def run_screening():
 
 
 @router.get("/alerts", response_model=Page[ConjunctionAlertSchema])
-async def get_latest_alerts(
+def get_latest_alerts(
         event_types: List[str] = Depends(event_types_param),
         params: PageParams = Depends(page_params),
 ):

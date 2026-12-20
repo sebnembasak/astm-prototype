@@ -24,10 +24,8 @@ class ManeuverResponse(BaseModel):
 
 
 @router.post("/calculate", response_model=ManeuverResponse)
-async def calculate_maneuver(req: ManeuverRequest):
-    """
-    Çarpışma uyarısı için optimal kaçınma manevrası (deltav) hesaplar.
-    """
+def calculate_maneuver(req: ManeuverRequest):
+    """Compute the minimum-ΔV avoidance burn for a conjunction."""
     try:
         result = maneuver_service.calculate_avoidance_maneuver(
             sat_id_primary=req.sat_id_primary,

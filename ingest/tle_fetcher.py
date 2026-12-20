@@ -8,24 +8,16 @@ from typing import List, Tuple
 import httpx
 from backend.models.db import get_conn, init_db
 
-# URL yapısı: gp.php?GROUP=<istenen grup>&FORMAT=tle
 CELESTRAK_GROUPS = {
     "stations": "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle",
-    # "active": tüm izlenen aktif uydular (~5.000 nesne). Çarpışma taramasını
-    # operasyonel ölçeğe taşır; KD-Tree optimizasyonunu gerçek anlamda gerektirir.
-    # "visual" grubunun yerini aldı — visual, active'in alt kümesiydi.
-    "active":   "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle",
-    "debris":   "https://celestrak.org/NORAD/elements/gp.php?GROUP=debris&FORMAT=tle",
-    # "resource" (Landsat/Sentinel/SCD tipi yer gözlem uyduları) ağırlıklı
-    # olarak güneş-senkron (SSO) polar yörüngede; ground-scheduling senaryo
-    # motorunun 525km SSO referans profiline yakın gerçek nesne araması
-    # için ana havuz budur (bkz. service/tle_service.get_satellites_by_orbit_profile).
-    "resource":  "https://celestrak.org/NORAD/elements/gp.php?GROUP=resource&FORMAT=tle",
+    "active": "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle",
+    "debris": "https://celestrak.org/NORAD/elements/gp.php?GROUP=debris&FORMAT=tle",
+    # Mostly sun-synchronous Earth-observation satellites; the pool for ground-scheduling scenarios.
+    "resource": "https://celestrak.org/NORAD/elements/gp.php?GROUP=resource&FORMAT=tle",
 }
 
 
 def fetch_tle_text(url: str) -> str:
-    # Belli bir istek sayısından sonra (timeout'a rağmen) hata verdiğinden geçici olarak eklenmiştir
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36 (ASTM-Prototype-Project/1.0)',
     }
@@ -35,10 +27,7 @@ def fetch_tle_text(url: str) -> str:
 
 
 def parse_tle_block(text: str) -> List[Tuple[str, str, str]]:
-    """
-    Her bir blok 3 satırdan oluşuyor: isim, satır1, satır2 şeklinde.
-    Bu bloklar ayrıştırılarak işlenebilir hale getirilir.
-    """
+    """Split three-line TLE text into ``(name, line1, line2)`` tuples."""
     lines = [ln.strip() for ln in text.splitlines() if ln.strip() != ""]
     blocks = []
     i = 0
@@ -52,6 +41,7 @@ def parse_tle_block(text: str) -> List[Tuple[str, str, str]]:
 
 
 def parse_epoch(line1: str) -> str:
+    """ISO-8601 epoch of a TLE line 1, or an empty string if it cannot be parsed."""
     try:
         epoch_str = line1[18:32].strip()
         yy = int(epoch_str[:2])
@@ -64,6 +54,7 @@ def parse_epoch(line1: str) -> str:
 
 
 def save_tles(blocks: List[Tuple[str, str, str]], source: str = "celestrak"):
+    """Upsert TLEs by NORAD id, archiving the previous TLE when its epoch changes."""
     conn = get_conn()
     cur = conn.cursor()
     now = datetime.utcnow().isoformat()
@@ -71,10 +62,6 @@ def save_tles(blocks: List[Tuple[str, str, str]], source: str = "celestrak"):
         norad_id = int(line1[2:7])
         epoch = parse_epoch(line1)
 
-        # Mevcut kayıt farklı bir epoch'a sahipse (= gerçekten yeni bir yörünge
-        # tahmini geldi), üzerine yazmadan önce eski hâlini geçmişe arşivle.
-        # Aynı epoch tekrar geldiyse (refresh ama yeni veri yok) arşivlemiyoruz,
-        # yoksa tle_history anlamsız tekrar kayıtlarla şişer.
         cur.execute("SELECT sat_name, line1, line2, epoch, source, fetched_at FROM raw_tles WHERE norad_id = ?", (norad_id,))
         existing = cur.fetchone()
         if existing and existing["epoch"] != epoch:
@@ -99,7 +86,11 @@ def save_tles(blocks: List[Tuple[str, str, str]], source: str = "celestrak"):
 
 
 def fetch_and_store(url: str = None) -> int:
-    """url verilirse sadece o kaynaktan, verilmezse tüm gruplardan (stations+active+debris) çeker."""
+    """Fetch and store TLEs from ``url``, or from every Celestrak group when omitted.
+
+    Returns:
+        Number of TLE blocks processed.
+    """
     init_db()
     items = [("celestrak", url)] if url else [(name, u) for name, u in CELESTRAK_GROUPS.items()]
     total = 0

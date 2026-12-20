@@ -23,15 +23,12 @@ class PositionPoint(BaseModel):
 
 
 @router.get("/propagate/{sat_id}", response_model=List[PositionPoint])
-async def propagate_satellite_path(
+def propagate_satellite_path(
         sat_id: int,
         duration_minutes: int = Query(90, ge=1, le=MAX_DURATION_MINUTES),
         step_seconds: int = Query(60, ge=1, le=MAX_STEP_SECONDS),
 ):
-    """
-    Belirtilen uydu için şimdiki zamandan başlayarak Lat/Lon/Alt yörüngesini hesaplar.
-    Frontend tarafında harita çizimi için kullanılır.
-    """
+    """Ground track of a satellite from now on, in geodetic coordinates."""
     if duration_minutes * 60 // step_seconds > MAX_POINTS:
         raise HTTPException(
             status_code=422,

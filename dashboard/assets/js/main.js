@@ -1,17 +1,12 @@
         const API_BASE = "http://localhost:8000";
 
-        // ── Sayfalama yardımcısı ──────────────────────────────────────────────
-        // Her sayfa kendi state'ini tutar; backend'e page numarası gönderilir.
-        const PAGE_LIMIT = 50; // her sayfada gösterilecek kayıt sayısı
+        const PAGE_LIMIT = 50;
 
         let satCurrentPage    = 1;
         let alertCurrentPage  = 1;
         let maneuverCurrentPage = 1;
 
-        /**
-         * containerId altına uygulamanın cam/neon temasıyla uyumlu
-         * özel pagination bileşeni render eder.
-         */
+        /** Renders a pagination control into the given container. */
         function renderPagination(containerId, page, pages, total, onPage) {
             const el = document.getElementById(containerId);
             if (!el) return;
@@ -27,7 +22,7 @@
                 return;
             }
 
-            // Aktif sayfa ±2 + ilk/son her zaman görünür
+            // Always show the first and last page plus the current page ±2.
             const visible = new Set([1, pages]);
             for (let i = Math.max(1, page - 2); i <= Math.min(pages, page + 2); i++) visible.add(i);
             const sorted = [...visible].sort((a, b) => a - b);
@@ -104,15 +99,13 @@
                     if (!layer.pathData || !layer.marker) return;
                     const data = layer.pathData;
 
-                    // Path verisinin son noktasına yaklaşıldıysa (son 10 saniye içindeyse),
-                    // marker'ın orada donmaması için arka planda yeni bir yörünge parçası
-                    // çekiyoruz. refreshing bayrağı eşzamanlı çift istek atılmasını önler.
+                    // Fetch the next track segment shortly before the current one runs out;
+                    // `refreshing` prevents duplicate requests.
                     const lastTime = new Date(data[data.length - 1].time).getTime();
                     if (!layer.refreshing && now >= lastTime - 10000) {
                         refreshSatellitePath(id);
                     }
 
-                    // İki ardışık nokta arasında now'u bul
                     let i = 0;
                     for (; i < data.length - 1; i++) {
                         if (new Date(data[i + 1].time).getTime() >= now) break;
@@ -120,7 +113,6 @@
                     const p0 = data[i];
                     const p1 = data[Math.min(i + 1, data.length - 1)];
 
-                    // p0 ile p1 arasında doğrusal interpolasyon (0..1)
                     const t0 = new Date(p0.time).getTime();
                     const t1 = new Date(p1.time).getTime();
                     const frac = t1 > t0 ? Math.min((now - t0) / (t1 - t0), 1) : 0;
@@ -151,10 +143,7 @@
             loadDashboardStats();
             loadSatellites();
 
-            // Açıklayıcı (i) ikonları için Bootstrap tooltip'leri etkinleştir.
-            // Bootstrap 5 tooltip'leri data-bs-toggle ile işaretlenmiş olsa da
-            // otomatik başlatmaz, her eleman için elle new bootstrap.Tooltip()
-            // çağrılması gerekir.
+            // Bootstrap does not initialise tooltips automatically.
             document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
         });
 
@@ -233,11 +222,11 @@
         }
 
 const CLUSTER_COLORS = {
-    0: '#00f3ff', // LEO - Mavi
-    1: '#ffae00', // MEO - Turuncu
-    2: '#bc13fe', // GEO - Mor
-    3: '#0aff60', // Yüksek Eğiklik - Yeşil
-    4: '#ff0055'  // Diğer - Kırmızı
+    0: '#00f3ff',
+    1: '#ffae00',
+    2: '#bc13fe',
+    3: '#0aff60',
+    4: '#ff0055'
 };
         async function fetchOrbitPath(id) {
             const pathRes = await fetch(`${API_BASE}/orbit/propagate/${id}?duration_minutes=100&step_seconds=10`);
@@ -247,11 +236,8 @@ const CLUSTER_COLORS = {
         function buildOrbitSegments(pathData) {
             const latlngs = pathData.map(p => [p.lat, p.lon]);
 
-            // Anti-meridyen (±180°) geçişlerinde tek bir noktadan diğerine
-            // doğrudan çizgi çekmek haritayı boydan boya kesen sahte segmentler
-            // oluşturuyordu. Ardışık noktalar arasındaki boylam farkı 180°'yi
-            // aşınca yörüngeyi ayrı segmentlere bölüyoruz; L.polyline bir
-            // segment dizisi (multi-polyline) verildiğinde aralarına çizgi çekmez.
+            // Split the track at the antimeridian so Leaflet does not draw a line
+            // across the whole map between ±180° neighbours.
             const segments = [[latlngs[0]]];
             for (let i = 1; i < latlngs.length; i++) {
                 const prevLon = latlngs[i - 1][1];
@@ -306,21 +292,16 @@ const CLUSTER_COLORS = {
                 const currentPt = latlngs[0];
                 const currentData = pathData[0];
 
-                // GEO tespiti: irtifa > 33 000 km → jeostasyon / jeo-senkron yörünge.
-                // GEO uydular Dünya'ya göre neredeyse sabit durur; yer izi 100 dk'da
-                // yalnızca ~0.006° hareket eder. Bu durumda:
-                //   1. Polilini çizmek yanıltıcı — görünmez düzeyde küçük bir eğri olur.
-                //   2. fitBounds bu minik kutu için zoom 18+ verir; tile sunucusu boş
-                //      döner ve harita siyah görünür (asıl bug).
-                // Çözüm: GEO uydusuna polilini değil, yalnızca büyük bir marker ekle
-                // ve haritayı zoom 2'de küresel görünümde konumlandır.
+                // GEO objects barely move within the window: show a marker and a global
+                // view instead of a track, since fitBounds on a near-zero box zooms past
+                // the tile range and renders a black map.
                 const isGeo = currentData.alt_km > 33000;
 
                 let polyline;
                 if (isGeo) {
-                    // GEO: sabit nokta etrafında görünür bir daire çiz (dekoratif, yörünge değil)
+                    // Symbolic ring to keep the position visible; not an orbit.
                     polyline = L.circle(currentPt, {
-                        radius: 200000,  // 200 km yarıçap — haritada görünür simgesel halka
+                        radius: 200000,
                         color: color,
                         weight: 2,
                         opacity: 0.7,
@@ -354,10 +335,6 @@ const CLUSTER_COLORS = {
                 activeLayers[id] = { polyline, marker, color, meta, pathData };
                 updateActiveSatList();
 
-                // fitBounds yerine akıllı konumlandırma:
-                // GEO'da bounds neredeyse sıfır → extreme zoom → tile yüklenemez (siyah harita).
-                // LEO'da normal fitBounds yeterli; eğer yörünge garip küçükse yine de
-                // fallback olarak zoom 2 kullan.
                 if (isGeo) {
                     map.setView(currentPt, 2);
                 } else {
@@ -366,7 +343,7 @@ const CLUSTER_COLORS = {
                         const latSpan = bounds.getNorth() - bounds.getSouth();
                         const lonSpan = bounds.getEast() - bounds.getWest();
                         if (latSpan < 5 && lonSpan < 5) {
-                            // Olağandışı küçük yörünge — tile patlamasını önle
+                            // Degenerate bounds would zoom beyond the tile range.
                             map.setView(currentPt, 4);
                         } else {
                             map.fitBounds(bounds, {padding: [50, 50]});
@@ -575,7 +552,7 @@ const CLUSTER_COLORS = {
         async function loadAlerts(page = alertCurrentPage) {
             alertCurrentPage = page;
             try {
-                // Formasyon sekmesi hem FORMATION hem GEO_NEIGHBOR kayıtlarını gösterir.
+                // The formation tab lists both FORMATION and GEO_NEIGHBOR events.
                 const fetchType = currentAlertType === 'FORMATION'
                     ? 'FORMATION,GEO_NEIGHBOR'
                     : currentAlertType;
@@ -609,7 +586,7 @@ const CLUSTER_COLORS = {
                         actionButtons = `<button class="btn btn-sm btn-outline-warning" onclick="visualizeConjunction(${a.sat1_id}, '${a.sat1_name}', ${a.sat2_id}, '${a.sat2_name}', '${a.tca}')"><i class="fas fa-eye me-1"></i> İzle</button>`;
                     } else {
                         const bc  = a.score >= 0.8 ? 'bg-danger' : (a.score >= 0.4 ? 'bg-warning text-dark' : 'bg-success');
-                        // Math.floor: 99.77 → "99%", toFixed(0) yuvarlardı → "100%"
+                        // floor, not round, so 99.77 is not shown as 100.
                         badgeHtml  = `<span class="badge ${bc}">${Math.floor(a.score * 100)}%</span>`;
                         distClass  = 'text-danger';
                         actionButtons = `<div class="btn-group">
@@ -827,7 +804,7 @@ async function calculateManeuver() {
                 banner.style.display = 'none';
                 banner.innerHTML = '';
             }
-        } catch(e) { /* sessiz hata */ }
+        } catch(e) { /* the status banner is informational only */ }
     }
 
     const MANEUVER_TYPE_BADGES = {
@@ -900,18 +877,15 @@ async function calculateManeuver() {
         }
     }
 
-    // KÜME ANLAMLARI ---
-    // cluster_id -> {name, color, icon}: GMM her eğitimde küme ID'lerini farklı
-    // sırayla atayabildiği için bu eşleme backend'de küme merkezlerinden dinamik
-    // hesaplanır (bkz. ssa_service._build_regime_map) ve /ssa/regimes'ten alınır.
+    // cluster_id -> {name, color, icon} comes from the backend because GMM
+    // cluster ids are reassigned on every training run.
     let SSA_REGIMES = {};
 
     async function fetchSSARegimes() {
         try {
             const res = await fetch(`${API_BASE}/ssa/regimes`);
             const data = await res.json();
-            // JSON anahtarları string gelir; cluster_id sayısal karşılaştırmalarla
-            // (örn. item.cluster_id) tutarlı kalması için sayıya çeviriyoruz.
+            // JSON keys are strings while cluster_id values are numeric.
             SSA_REGIMES = {};
             Object.entries(data).forEach(([cid, regime]) => { SSA_REGIMES[Number(cid)] = regime; });
         } catch (e) { console.error("Rejim Eşlemesi Hatası:", e); }
@@ -976,7 +950,6 @@ async function calculateManeuver() {
             const res = await fetch(`${API_BASE}/ssa/heatmap`);
             const points = await res.json();
 
-            // Her noktayı küme rengine göre grupla (henüz sınıflandırılmamışlar gri)
             const datasets = {};
             points.forEach(p => {
                 const regime = SSA_REGIMES[p.cluster_id];
@@ -1007,12 +980,7 @@ async function calculateManeuver() {
                             grid: { color: 'rgba(255,255,255,0.05)' }
                         },
                         y: {
-                            // Gerçek uydu popülasyonu LEO'da (200-2000km) yoğunlaşır; GEO/MEO
-                            // noktaları 30.000+ km'de tekil kalır. Doğrusal eksende bu, LEO
-                            // noktalarının tamamının görsel olarak Y=0'a yapışmasına yol açar
-                            // (hesaplama hatası değil — gerçek dağılımın doğrusal ölçekte
-                            // görselleştirme sorunu). Logaritmik eksen tüm rejimleri ayırt
-                            // edilebilir kılar.
+                            // Log scale: LEO dominates the population and would collapse onto the axis.
                             type: 'logarithmic',
                             min: 150,
                             title: { display: true, text: 'İrtifa (km, log ölçek)', color: 'rgba(255,255,255,0.6)' },
@@ -1049,7 +1017,6 @@ async function calculateManeuver() {
             document.getElementById('m-f1').innerText = data.f1_score.toFixed(3);
             document.getElementById('m-samples').innerText = data.sample_size.toLocaleString();
 
-            // Hata Payı Hesabı
             const errorRate = ((1 - data.accuracy) * 100).toFixed(1);
             if(document.getElementById('m-error')) {
                 document.getElementById('m-error').innerText = `%${errorRate}`;
@@ -1069,7 +1036,7 @@ async function calculateManeuver() {
             if (reportBody) {
                 reportBody.innerHTML = "";
                 Object.entries(data.classification_report).forEach(([className, metrics]) => {
-                    // 'accuracy', 'macro avg' gibi genel satırları atla, sadece sınıfları al
+                    // Skip aggregate rows such as 'accuracy' and 'macro avg'.
                     if (typeof metrics === 'object' && !['accuracy', 'macro avg', 'weighted avg'].includes(className)) {
                         reportBody.innerHTML += `
                             <tr class="border-bottom border-secondary border-opacity-10">
@@ -1130,7 +1097,7 @@ async function calculateManeuver() {
                     const rowLabel = data.classes[i].length > 5 ? data.classes[i].substring(0, 5) + '.' : data.classes[i];
                     cmHtml += `<tr><th class="p-1 text-info opacity-75" style="text-align:left" title="${data.classes[i]}">${rowLabel}</th>`;
                     row.forEach((val, j) => {
-                        // Isı haritası rengi (Doğru tahminler mavi tonlarında, yanlışlar kırmızımsı)
+                        // Diagonal (correct) cells in blue, misclassifications in red.
                         const maxInRow = Math.max(...row) || 1;
                         const intensity = Math.min(val / maxInRow, 1);
                         const bgColor = i === j
@@ -1170,7 +1137,6 @@ async function calculateManeuver() {
 
     }
 
-    // ============== Yer İstasyonu Kapasite Planlama ==============
 
     async function initGroundStationMap() {
         gsMap = L.map('gs-map', {zoomControl: true, attributionControl: false}).setView([20, 20], 2);
@@ -1202,7 +1168,7 @@ async function calculateManeuver() {
                             radius: 3, color: '#0aff60', fillColor: '#0aff60', fillOpacity: 0.8, weight: 1
                         }).addTo(gsMap).bindPopup(`<strong>${sat.sat_name}</strong><br>Uydu`);
                     }
-                } catch (e) { /* tekil uydu hatasını yut, haritanın kalanı yüklensin */ }
+                } catch (e) { /* skip satellites that fail to propagate */ }
             }
         } catch (e) { console.error("Uydu görselleştirme yüklenemedi:", e); }
     }
@@ -1215,8 +1181,7 @@ async function calculateManeuver() {
         const unreachable = (result.additional_stations_for_target === null || result.additional_stations_for_target === undefined);
         const extraEl = document.getElementById('gs-extra-stations');
         extraEl.innerText = unreachable ? 'Havuz Yetersiz' : `+${result.additional_stations_for_target} İstasyon`;
-        // Renk semantiği sonuca göre: hedefe ulaşılabiliyorsa yeşil (başarı), ulaşılamıyorsa
-        // sarı (uyarı) — "Havuz Yetersiz" olumsuz bir bulgu olduğu için yeşil göstermek yanıltıcıydı.
+        // Green when the target is reachable, amber when the candidate pool is insufficient.
         extraEl.className = `h3 fw-bold my-1 ${unreachable ? 'text-warning' : 'text-success'}`;
 
         const noteEl = document.getElementById('gs-extra-stations-note');
@@ -1277,9 +1242,7 @@ async function calculateManeuver() {
             if (!path || path.length === 0) {
                 pathCell = '<span class="opacity-50">—</span>';
             } else {
-                // Greedy'nin gerçekten en iyiyi seçip seçmediğini görünür kılmak için
-                // istasyon adlarını sıra numarasıyla birlikte, kutup-bölgesi istasyonları
-                // (Svalbard/Punta Arenas/Reykjavik/Fairbanks) işaretlenmiş şekilde listeliyoruz.
+                // List greedy picks in order and flag polar stations.
                 const POLAR_STATIONS = ['Svalbard', 'Punta Arenas', 'Reykjavik', 'Fairbanks'];
                 const steps = path.map((name, idx) => {
                     const isPolar = POLAR_STATIONS.includes(name);
@@ -1301,8 +1264,7 @@ async function calculateManeuver() {
                     <td>${pathCell}</td>
                 </tr>`;
         });
-        // Yeni eklenen rozet tooltip'lerini etkinleştir (tablo dinamik olarak
-        // yeniden oluşturulduğu için DOMContentLoaded'daki tek seferlik init bunları kapsamıyor).
+        // Rows are re-rendered, so their tooltips must be initialised again.
         body.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
     }
 
@@ -1347,9 +1309,6 @@ async function calculateManeuver() {
         });
     }
 
-    // ════════════════════════════════════════════════════════════════════════
-    // BAKIM ETKİ ANALİZİ
-    // ════════════════════════════════════════════════════════════════════════
 
     function _maintSetState(state) {
         // state: 'empty' | 'loading' | 'results'
@@ -1401,7 +1360,7 @@ async function calculateManeuver() {
     }
 
     function _fmtWindow(startUtc, endUtc) {
-        // "26 Haz 14:00 → 18:00 UTC" gibi kısa format
+        // Short form, e.g. "26 Haz 14:00 → 18:00 UTC".
         const s = new Date(startUtc);
         const e = new Date(endUtc);
         const dateStr = s.toLocaleDateString('tr-TR', { day:'numeric', month:'short' });
@@ -1411,14 +1370,12 @@ async function calculateManeuver() {
     }
 
     function _renderMaintenanceResults(data) {
-        // Özet istatistikler
         document.getElementById('maint-stat-passes').textContent  = data.total_passes_in_period;
         document.getElementById('maint-stat-contact').textContent = data.total_contact_minutes.toFixed(0);
         document.getElementById('maint-stat-windows').textContent = data.candidate_windows_evaluated;
         document.getElementById('maint-stat-compute').textContent =
             `${data.total_satellites_analyzed} uydu · ${data.computation_time_s}s`;
 
-        // En İyi Zaman Aralıkları
         const bestBody = document.getElementById('maint-best-body');
         bestBody.innerHTML = '';
         data.best_windows.forEach(w => {
@@ -1450,7 +1407,6 @@ async function calculateManeuver() {
             bestBody.innerHTML = '<tr><td colspan="5" class="text-center opacity-50">Sonuç yok</td></tr>';
         }
 
-        // En Kötü Zaman Aralıkları
         const worstBody = document.getElementById('maint-worst-body');
         worstBody.innerHTML = '';
         data.worst_windows.forEach(w => {
@@ -1471,7 +1427,6 @@ async function calculateManeuver() {
             worstBody.innerHTML = '<tr><td colspan="5" class="text-center opacity-50">Sonuç yok</td></tr>';
         }
 
-        // Uydu Ağırlık Detayları
         const weightsBody = document.getElementById('maint-weights-body');
         weightsBody.innerHTML = '';
         const weightColor = { 3.0: 'text-danger', 2.0: 'text-warning', 1.0: 'text-success' };

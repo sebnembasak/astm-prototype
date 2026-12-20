@@ -1,22 +1,8 @@
-import sys
-import os
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-
 from processing.ground_station import PassWindow
 from service.capacity_planning_service import CapacityPlanningService
-
-"""
-_stations_needed_for_target, gerçek SGP4/astropy çağırmadan, GREEDY
-EN-İYİ-İSTASYON seçiminin sabit liste sırası değil gerçek kayıp-azaltma
-etkisine göre çalıştığını doğrulayan testler. compute_all_pass_windows
-mock'lanarak her aday istasyonun "kendi başına" üreteceği pencereler
-sabitlenir; CANDIDATE_GROUND_STATIONS da test içinde sahte bir havuzla
-değiştirilir (liste sırası kasıtlı olarak en iyi adayı SON sıraya koyar,
-böylece eski sıralı yaklaşım yanlış sonucu, greedy ise doğru sonucu verir).
-"""
 
 EPOCH = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -30,17 +16,14 @@ def make_window(sat_id, station_name, aos_offset_s, los_offset_s):
     )
 
 
-# Liste sırası kasıtlı olarak en kötü (Worse) önce, en iyi (Big) en sonda —
-# eski "sıralı ekleme" yaklaşımı Worse'u seçer, greedy ise Big'i seçmeli.
+# Ordered worst-first so that picking by list order would choose the wrong station.
 FAKE_STATION_POOL = [
     {"name": "Worse", "lat_deg": 0.0, "lon_deg": 0.0},
     {"name": "Small", "lat_deg": 10.0, "lon_deg": 10.0},
     {"name": "Big", "lat_deg": 20.0, "lon_deg": 20.0},
 ]
 
-# Her aday istasyonun "kendi başına" (çakışmasız) üreteceği pencere sayısı.
-# Daha çok çakışmasız pencere -> toplam geçiş sayısını daha çok seyrelterek
-# genel kapasite kaybı oranını daha çok düşürür.
+# Conflict-free windows each candidate contributes; more windows dilute the loss ratio further.
 CANDIDATE_WINDOW_COUNTS = {"Worse": 0, "Small": 1, "Big": 5}
 
 
@@ -53,9 +36,7 @@ def fake_compute_all_pass_windows(satellites, stations, start_utc, end_utc, prop
     ]
 
 
-# base_station_count ile havuz kısaltmasını (CANDIDATE_GROUND_STATIONS[base_station_count:])
-# test etmek için: en güçlü aday kasıtlı olarak listenin İLK sırasında — "zaten kullanılmış"
-# bir istasyon gibi davranıp havuzdan çıkarılması gerekiyor.
+# Strongest candidate first: it represents an already deployed station and must be skipped.
 FAKE_STATION_POOL_BEST_FIRST = [
     {"name": "BestButAlreadyUsed", "lat_deg": 0.0, "lon_deg": 0.0},
     {"name": "SecondBest", "lat_deg": 10.0, "lon_deg": 10.0},
@@ -77,7 +58,7 @@ class TestStationsNeededForTargetGreedy:
 
     def setup_method(self):
         self.svc = CapacityPlanningService()
-        # base: aynı istasyonda çakışan 2 geçiş -> 1 atanır, 1 kaybedilir (loss=0.5)
+        # Two overlapping passes on one station: one is lost, loss ratio 0.5.
         self.base_windows = [
             make_window(sat_id=1, station_name="Base", aos_offset_s=0, los_offset_s=100),
             make_window(sat_id=2, station_name="Base", aos_offset_s=50, los_offset_s=150),
@@ -91,9 +72,6 @@ class TestStationsNeededForTargetGreedy:
             base_loss_ratio=0.5, start_utc=EPOCH, end_utc=EPOCH + timedelta(hours=24),
             reduction_pct=50.0,
         )
-        # Hedef: loss <= 0.5 * (1 - 0.5) = 0.25.
-        # "Worse" (liste sırasında ilk) eklenirse loss değişmez (0.5 > 0.25).
-        # Greedy, sıradaki değil EN ÇOK azaltan "Big"i (loss=1/7≈0.143) seçmeli.
         assert path[0] == "Big"
         assert extra == 1
 
@@ -103,10 +81,9 @@ class TestStationsNeededForTargetGreedy:
         extra, path = self.svc._stations_needed_for_target(
             satellites=[], base_station_count=0, base_windows=self.base_windows,
             base_loss_ratio=0.5, start_utc=EPOCH, end_utc=EPOCH + timedelta(hours=24),
-            reduction_pct=99.0,  # loss <= 0.005 -- bu sahte havuzla asla ulaşılamaz
+            reduction_pct=99.0,
         )
         assert extra is None
-        # Tüm adaylar tükenene kadar denenmiş olmalı, en iyiden en kötüye sırayla.
         assert path == ["Big", "Small", "Worse"]
 
     def test_zero_base_loss_returns_zero_without_computing(self):
@@ -120,12 +97,6 @@ class TestStationsNeededForTargetGreedy:
     @patch("service.capacity_planning_service.compute_all_pass_windows",
            side_effect=fake_compute_all_pass_windows_best_first)
     def test_base_station_count_excludes_already_used_candidates(self, mock_compute):
-        # remaining_pool = CANDIDATE_GROUND_STATIONS[base_station_count:] mantığını doğrular.
-        # FAKE_STATION_POOL_BEST_FIRST'te en güçlü aday ("BestButAlreadyUsed") listenin
-        # İLK sırasında — base_station_count=1 ile "zaten kullanılmış" (örn. Ankara
-        # konumundaki gerçek 1. istasyon) sayılıp havuzdan ÇIKARILMALI. Eğer dilimleme
-        # bozulsaydı (örn. tüm havuz kullanılsaydı), greedy bu en güçlü adayı seçer ve
-        # path[0] "BestButAlreadyUsed" olurdu — bu test tam olarak bunu yakalar.
         extra, path = self.svc._stations_needed_for_target(
             satellites=[], base_station_count=1, base_windows=self.base_windows,
             base_loss_ratio=0.5, start_utc=EPOCH, end_utc=EPOCH + timedelta(hours=24),
@@ -139,11 +110,10 @@ class TestStationsNeededForTargetGreedy:
     @patch("service.capacity_planning_service.compute_all_pass_windows",
            side_effect=fake_compute_all_pass_windows_best_first)
     def test_base_station_count_two_excludes_two_already_used_candidates(self, mock_compute):
-        # base_station_count=2 -> havuzda sadece ["Worst"] kalmalı (ilk 2 aday hariç).
         extra, path = self.svc._stations_needed_for_target(
             satellites=[], base_station_count=2, base_windows=self.base_windows,
             base_loss_ratio=0.5, start_utc=EPOCH, end_utc=EPOCH + timedelta(hours=24),
-            reduction_pct=99.0,  # bu havuzla (sadece Worst, 0 pencere) asla ulaşılamaz
+            reduction_pct=99.0,
         )
         assert extra is None
         assert path == ["Worst"]

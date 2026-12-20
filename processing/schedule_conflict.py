@@ -3,16 +3,10 @@ from typing import Dict, List, Tuple
 
 from processing.ground_station import PassWindow
 
-"""
-Aynı yer istasyonunda zaman içinde çakışan geçiş pencerelerini tespit eder.
-Bir istasyon aynı anda sadece bir uydudan veri indirebileceği için, [aos, los)
-aralığı çakışan iki PassWindow, istasyonun kapasitesini aşan bir taleptir.
-"""
-
 
 @dataclass
 class ConflictPair:
-    """Aynı istasyonda çakışan iki geçiş penceresi."""
+    """Two passes that overlap in time at the same station."""
     station_name: str
     window_a: PassWindow
     window_b: PassWindow
@@ -29,11 +23,10 @@ def _windows_overlap(a: PassWindow, b: PassWindow) -> bool:
 
 
 def detect_conflicts(windows: List[PassWindow]) -> List[ConflictPair]:
-    """
-    Geçiş pencerelerini istasyona göre gruplayıp, her grup içinde AOS zamanına
-    göre sıralı bir tarama (sweep) ile çakışan çiftleri bulur. Karşılaştırma
-    sayısı istasyon başına geçiş sayısının karesi ile orantılıdır; prototip
-    ölçeğinde (80 uydu x birkaç istasyon, günlük geçiş sayısı) bu yeterlidir.
+    """Overlapping pass pairs per station, found with an AOS-ordered sweep.
+
+    A station can serve one satellite at a time, so every overlap is demand
+    beyond its capacity.
     """
     by_station: Dict[str, List[PassWindow]] = {}
     for w in windows:
@@ -45,7 +38,7 @@ def detect_conflicts(windows: List[PassWindow]) -> List[ConflictPair]:
         for i in range(len(ordered)):
             for j in range(i + 1, len(ordered)):
                 if ordered[j].aos >= ordered[i].los:
-                    break  # AOS sıralı olduğundan, bu noktadan sonrası da çakışmaz
+                    break
                 if _windows_overlap(ordered[i], ordered[j]):
                     conflicts.append(ConflictPair(station_name, ordered[i], ordered[j]))
 
@@ -53,10 +46,7 @@ def detect_conflicts(windows: List[PassWindow]) -> List[ConflictPair]:
 
 
 def conflict_ratio(windows: List[PassWindow]) -> float:
-    """
-    Çakışmaya taraf olan (en az bir başka geçişle örtüşen) geçişlerin oranını
-    döner. Örn. 0.0 -> hiç çakışma yok, 0.5 -> geçişlerin yarısı çakışıyor.
-    """
+    """Fraction of passes that overlap at least one other pass at the same station."""
     if not windows:
         return 0.0
 

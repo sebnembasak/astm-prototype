@@ -1,3 +1,8 @@
+"""Capacity-planning scenarios for a growing constellation with limited ground stations.
+
+Measures the share of passes lost to station conflicts for satellite/station
+count combinations and searches for the extra stations needed to halve that loss.
+"""
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
@@ -16,35 +21,29 @@ from processing.ground_station import GroundStation, compute_all_pass_windows
 from processing.propagate_wrapper import propagate_satrec_single
 from service.tle_service import tle_service
 
-"""
-Büyüyen bir pocketqube/IoT uydu constellation operatörü için kapasite
-planlama senaryo motoru: farklı uydu sayısı (3/10/30/80) x farklı istasyon
-sayısı (1/2/3) kombinasyonlarında, geçişlerin ne kadarının çakışmadan
-kaybedildiğini (kapasite kaybı) hesaplar ve "bu kaybı %50 azaltmak için kaç
-ek istasyon gerekir" sorusuna geriye-doğru arama ile cevap üretir.
-"""
-
 
 @dataclass
 class ScenarioResult:
-    num_satellites: int  # talep edilen uydu sayısı
-    actual_satellites_used: int  # DB'de mevcut olup gerçekten kullanılan sayı
+    """Capacity loss for one satellite/station combination.
+
+    ``additional_stations_for_target`` is ``None`` when the candidate pool is
+    exhausted before the loss reduction target is reached.
+    """
+    num_satellites: int
+    actual_satellites_used: int
     num_stations: int
     total_passes: int
     missed_passes: int
     capacity_loss_pct: float
-    additional_stations_for_target: Optional[int]  # kaybı hedef oranda azaltmak için gereken EK istasyon sayısı
-    # None -> CANDIDATE_GROUND_STATIONS havuzu / MAX_ADDITIONAL_STATIONS_SEARCH içinde hedefe ulaşılamadı
-    additional_stations_path: Optional[List[str]]  # greedy aramanın seçtiği istasyonlar, eklenme sırasıyla
+    additional_stations_for_target: Optional[int]
+    additional_stations_path: Optional[List[str]]  # In the order chosen by the greedy search.
 
 
 class CapacityPlanningService:
+    """Runs capacity-loss scenarios over the reference orbit population."""
 
     def _load_satellites(self, count: int) -> List[Tuple[int, str, object]]:
-        """tle_service'ten 525km/97.5° SSO referans profiline yakın
-        GERÇEK TLE'leri okur (bkz. tle_service.get_satellites_by_orbit_profile),
-        sgp4 Satrec'e çevirir. Katalogda bu yörünge bandında istenen sayıdan az
-        nesne varsa mevcut olanlarla devam eder."""
+        """Load up to ``count`` real objects closest to the reference SSO profile."""
         rows = tle_service.get_satellites_by_orbit_profile(limit=count)
         satellites = []
         for row in rows:
@@ -54,7 +53,7 @@ class CapacityPlanningService:
         return satellites
 
     def _build_stations(self, count: int) -> List[GroundStation]:
-        """CANDIDATE_GROUND_STATIONS havuzundan ilk `count` istasyonu GroundStation olarak döner."""
+        """Return the first ``count`` candidate stations."""
         pool = CANDIDATE_GROUND_STATIONS[:count]
         return [GroundStation(name=s["name"], lat_deg=s["lat_deg"], lon_deg=s["lon_deg"]) for s in pool]
 
@@ -68,29 +67,15 @@ class CapacityPlanningService:
             end_utc: datetime,
             reduction_pct: float = TARGET_CAPACITY_LOSS_REDUCTION_PCT,
     ) -> Tuple[Optional[int], List[str]]:
-        """
-        Mevcut istasyonlara kaç istasyon EKLENİRSE kapasite kaybının
-        `reduction_pct` kadar azalacağını GREEDY EN-İYİ-İSTASYON aramasıyla
-        bulur: her adımda, havuzdaki KULLANILMAMIŞ tüm adaylar tek tek
-        denenir (mevcut kümeye eklenmiş gibi kapasite kaybı hesaplanır) ve
-        kaybı EN ÇOK azaltan aday seçilir — CANDIDATE_GROUND_STATIONS
-        listesindeki sabit sırayla (Ankara->Svalbard->Punta Arenas->...)
-        deneyen eski yaklaşımın yerine geçer.
+        """Greedily add the candidate station that reduces capacity loss the most.
 
-        Eski sıralı yaklaşımın yanlışlığı: SSO/polar uydularda kutup-bölgesi
-        istasyonları (Svalbard, Punta Arenas) kaybı AZALTMAK yerine
-        ARTIRABİLİYOR (bkz. "Kutup İstasyonu Darboğazı" bulgusu) — sabit
-        sırayla deneme, bu istasyonları "sıradaki" oldukları için seçip
-        gerçekte en iyi seçenekleri hiç denemeden None ile sonuçlanabiliyordu.
+        Each step evaluates every unused candidate, because polar stations can
+        increase loss for SSO populations and a fixed order would pick them.
+        Pass windows per candidate are computed once and reused across steps.
 
-        Zaten kayıp yoksa (0, []) döner. Havuz veya
-        MAX_ADDITIONAL_STATIONS_SEARCH sınırı içinde hedefe ulaşılamazsa
-        (None, denenen_istasyonlar) döner.
-
-        Performans: her adayın KENDİ BAŞINA pass window'ları BİR KEZ
-        hesaplanır ve önbelleğe alınır (`candidate_windows`); greedy seçim
-        adımları sadece ucuz `schedule_passes` karşılaştırması yapar, pahalı
-        astropy hesaplaması tekrarlanmaz.
+        Returns:
+            ``(0, [])`` when there is no loss, ``(n, path)`` when the target is
+            reached after ``n`` stations, otherwise ``(None, path)``.
         """
         if base_loss_ratio <= 0.0:
             return 0, []
@@ -134,7 +119,7 @@ class CapacityPlanningService:
             num_stations: int,
             duration_hours: int = DEFAULT_SCENARIO_DURATION_HOURS,
     ) -> ScenarioResult:
-        """Tek bir (uydu sayısı, istasyon sayısı) kombinasyonu için kapasite kaybı senaryosu çalıştırır."""
+        """Compute capacity loss and the extra stations needed for one combination."""
         start_utc = datetime.now(timezone.utc)
         end_utc = start_utc + timedelta(hours=duration_hours)
 
@@ -165,8 +150,7 @@ class CapacityPlanningService:
             station_counts: List[int] = None,
             duration_hours: int = DEFAULT_SCENARIO_DURATION_HOURS,
     ) -> List[ScenarioResult]:
-        """Büyüme hedefine paralel uydu sayıları x istasyon sayıları
-        ızgarasını tarayıp, her kombinasyon için kapasite kaybı senaryosu üretir."""
+        """Run a scenario for every satellite-count x station-count combination."""
         satellite_counts = satellite_counts or SCENARIO_SATELLITE_COUNTS
         station_counts = station_counts or SCENARIO_STATION_COUNTS
 
@@ -177,7 +161,7 @@ class CapacityPlanningService:
         ]
 
     def save_scenario_results(self, scenario_label: str, num_stations: int, num_satellites: int) -> None:
-        """Tekil bir senaryonun çizelgeleme atamalarını scheduling_results tablosuna kalıcı olarak yazar."""
+        """Persist the schedule assignments of one scenario to ``scheduling_results``."""
         start_utc = datetime.now(timezone.utc)
         end_utc = start_utc + timedelta(hours=DEFAULT_SCENARIO_DURATION_HOURS)
 
@@ -202,5 +186,4 @@ class CapacityPlanningService:
         conn.close()
 
 
-# Singleton instance
 capacity_planning_service = CapacityPlanningService()

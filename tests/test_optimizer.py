@@ -1,8 +1,4 @@
-import sys
-import os
 from datetime import datetime, timezone, timedelta
-
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 import numpy as np
 import pytest
@@ -17,7 +13,7 @@ from planner.optimizer import (
 
 EPOCH = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
-# ~400 km irtifa, dairesel yörünge yarıçapı ve hızı (MU_EARTH=398600.4418 km^3/s^2)
+# Circular orbit at about 400 km altitude.
 R_CIRC = 6778.0
 V_CIRC = float(np.sqrt(398600.4418 / R_CIRC))
 
@@ -60,15 +56,11 @@ class TestRvToOrbitAndPropagate:
         orbit = rv_to_orbit(r, v, EPOCH)
         r_after = propagate_orbit_to(orbit, EPOCH + timedelta(seconds=300))
         assert np.linalg.norm(r_after) == pytest.approx(R_CIRC, abs=1e-2)
-        # 300 saniyede dairesel yörüngede konum değişmiş olmalı
         assert np.linalg.norm(r_after - r) > 1.0
 
 
 class TestComputeMissDistanceAfterBurn:
-    """
-    'our' ve 'target' uydular aynı hızla (rel v=0), 0.5 km z-ofsetiyle co-moving.
-    burn_time != tca_time olduğu için DV'nin Keplerian etkisi (delta_r) ölçülebilir.
-    """
+    """Co-moving pair 0.5 km apart in z; burn precedes TCA so the delta-v effect is observable."""
 
     def _make_pair(self):
         burn_time = EPOCH
@@ -83,14 +75,11 @@ class TestComputeMissDistanceAfterBurn:
         miss, rel_vel = compute_miss_distance_after_burn(
             target, our, burn_time, np.zeros(3), tca_time, propagate
         )
-        # DV=0 -> delta_r=0 -> miss tam olarak başlangıç ofsetine (0.5km) eşit olmalı
         assert miss == pytest.approx(0.5, abs=1e-6)
         assert rel_vel == pytest.approx(0.0, abs=1e-6)
 
     def test_nonzero_dv_changes_miss_distance(self):
-        # Yörünge düzlemine dik (z) bir DV, kısa vade için periyodik/doğrusal-olmayan bir
-        # konum etkisi yaratır (out-of-plane salınım); bu yüzden yönünü değil, sadece
-        # DV=0 temel çizgisinden FARKLI bir sonuç ürettiğini doğruluyoruz.
+        # Out-of-plane delta-v causes an oscillation, so only a change from baseline is asserted.
         our, target, burn_time, tca_time = self._make_pair()
         propagate = make_linear_propagator()
         miss_a, _ = compute_miss_distance_after_burn(
@@ -101,7 +90,6 @@ class TestComputeMissDistanceAfterBurn:
         )
         assert miss_a != pytest.approx(0.5, abs=1e-6)
         assert miss_b != pytest.approx(0.5, abs=1e-6)
-        # +z ve -z dv'ler birbirinin simetriği olduğu için farklı sonuç vermeli
         assert miss_a != pytest.approx(miss_b, abs=1e-6)
 
 
@@ -116,10 +104,7 @@ class TestFindMinimalDv:
         assert "Optimizer Error" in proposal.message
 
     def test_small_dv_bound_cannot_reach_far_target(self):
-        # Başlangıç mesafesi 0.5km; hedef 5km, çok uzak. dv_bound küçük (1 m/s, 300s)
-        # olduğu için hedefe ulaşılamamalı (success=False). `bounds` her eksene ayrı
-        # ayrı uygulandığından (küresel değil kutu kısıt), vektör büyüklüğü en fazla
-        # dv_bound*sqrt(3) olabilir.
+        # Bounds are per axis, so the delta-v magnitude can reach dv_bound * sqrt(3).
         our = make_satrec([R_CIRC, 0.0, 0.0], [0.0, V_CIRC, 0.0])
         target = make_satrec([R_CIRC, 0.0, 0.5], [0.0, V_CIRC, 0.0])
         propagate = make_linear_propagator()
@@ -133,7 +118,6 @@ class TestFindMinimalDv:
         assert proposal.predicted_miss_km < 5.0
 
     def test_sufficient_dv_bound_reaches_target(self):
-        # Aynı senaryo ama dv_bound bol (100 m/s) -> hedefe ulaşılabilmeli (success=True)
         our = make_satrec([R_CIRC, 0.0, 0.0], [0.0, V_CIRC, 0.0])
         target = make_satrec([R_CIRC, 0.0, 0.5], [0.0, V_CIRC, 0.0])
         propagate = make_linear_propagator()
@@ -145,19 +129,13 @@ class TestFindMinimalDv:
         assert proposal.predicted_miss_km >= 1.0 - 0.001
 
     def test_already_safe_target_does_not_leak_raw_scipy_message(self):
-        # target_miss_km, manevrasız (dv=0) zaten sağlanıyorsa: maliyet fonksiyonu
-        # np.linalg.norm(dv) tam dv=0'da türevsiz (kink) olduğundan, L-BFGS-B bu
-        # noktadan ilerleyemeyip scipy'nin "ABNORMAL: " gibi ham/anlaşılmaz dahili
-        # durum mesajıyla başarısız (res.success=False) dönebiliyor — ama is_success
-        # ölçütümüze göre sonuç YİNE doğru (hedef zaten karşılanmış, dv=0 optimal).
-        # Bu testte mesajın scipy'nin ham çıktısını değil, anlamlı bir Türkçe
-        # açıklamayı içerdiğini doğruluyoruz.
+        # The cost has a kink at dv=0, where L-BFGS-B may stop with a raw "ABNORMAL" status.
         our = make_satrec([R_CIRC, 0.0, 0.0], [0.0, V_CIRC, 0.0])
         target = make_satrec([R_CIRC, 0.0, 0.5], [0.0, V_CIRC, 0.0])
         propagate = make_linear_propagator()
         proposal = find_minimal_dv(
             target, our, EPOCH, EPOCH + timedelta(seconds=300), propagate,
-            target_miss_km=0.1, dv_bound_km_s=0.002  # başlangıç mesafesi (0.5km) zaten yeterli
+            target_miss_km=0.1, dv_bound_km_s=0.002
         )
         assert proposal.success is True
         assert proposal.dv_mag_km_s == pytest.approx(0.0, abs=1e-9)

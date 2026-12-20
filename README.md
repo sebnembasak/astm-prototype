@@ -131,6 +131,12 @@ Demo videosuna ve rapora ```docs``` dizininden ulaşabilirsiniz. Demo videosunu 
     ```
     Sunucu varsayılan olarak `http://127.0.0.1:8000` adresinde başlayacaktır.
 
+    Dashboard'u farklı bir origin'den sunacaksanız izin verilen origin'leri
+    virgülle ayırarak belirtin (varsayılan: `http://localhost:8000`, `http://127.0.0.1:8000`):
+    ```bash
+    ALLOWED_ORIGINS="https://astm.example.com" uvicorn main:app
+    ```
+
 ### Erişilebilirlik
 
 * **Web Arayüzü:** `http://127.0.0.1:8000/`

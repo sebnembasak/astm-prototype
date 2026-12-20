@@ -27,32 +27,32 @@ class SSAPredictionSchema(BaseModel):
 
 
 @router.post("/train")
-async def train_ssa():
+def train_ssa():
     msg = ssa_service.train_model()
     return {"message": msg}
 
 
 @router.post("/run-analysis")
-async def run_analysis():
+def run_analysis():
     count = ssa_service.analyze_all_satellites()
     return {"status": "Analysis completed", "processed_satellites": count}
 
 
 @router.get("/results", response_model=Page[SSAResultSchema])
-async def get_ssa_results(params: PageParams = Depends(page_params)):
+def get_ssa_results(params: PageParams = Depends(page_params)):
     items, total = ssa_service.list_results(params.limit, params.offset)
     return Page.build(items, total, params)
 
 
 @router.get("/regimes")
-async def get_regimes():
-    """cluster_id -> {name, color, icon} eşlemesi (küme merkezlerinden dinamik hesaplanır)."""
+def get_regimes():
+    """Return the cluster id to orbit regime mapping derived from the trained model."""
     ssa_service.ensure_models_loaded()
     return ssa_service.regime_map
 
 
 @router.get("/prediction/{sat_id}", response_model=SSAPredictionSchema)
-async def get_ssa_prediction(sat_id: int):
+def get_ssa_prediction(sat_id: int):
     prediction = ssa_service.get_prediction(sat_id)
     if prediction is None:
         raise HTTPException(status_code=404, detail=f"No prediction for satellite {sat_id}")
@@ -60,18 +60,18 @@ async def get_ssa_prediction(sat_id: int):
 
 
 @router.get("/status")
-async def get_ssa_status():
-    """Kaç uydu sınıflandırılmamış, toplam kaç uydu var."""
+def get_ssa_status():
+    """Return the number of unclassified and total catalogued objects."""
     return ssa_service.get_pending_classification_count()
 
 
 @router.get("/heatmap")
-async def get_heatmap():
+def get_heatmap():
     return ssa_service.get_regime_heatmap_data()
 
 
 @router.get("/performance-report")
-async def get_performance_report():
+def get_performance_report():
     report = ssa_service.get_metrics()
     if not report:
         raise HTTPException(status_code=404, detail="Henüz bir eğitim yapılmadı.")

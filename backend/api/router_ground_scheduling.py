@@ -61,8 +61,8 @@ def _parse_counts(raw: Optional[str], name: str, upper: int) -> List[int]:
 
 
 @router.get("/stations", response_model=List[GroundStationOut])
-async def list_ground_stations():
-    """Kullanıcı tarafından kaydedilmiş gerçek yer istasyonlarını döner."""
+def list_ground_stations():
+    """Return user-registered ground stations."""
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("SELECT id, name, lat, lon, alt_km, min_elevation_deg, created_at FROM ground_stations ORDER BY id")
@@ -72,8 +72,8 @@ async def list_ground_stations():
 
 
 @router.post("/stations", response_model=GroundStationOut)
-async def create_ground_station(station: GroundStationIn):
-    """Yeni bir yer istasyonu kaydeder (Dashboard'daki Leaflet harita üzerinde gösterim için)."""
+def create_ground_station(station: GroundStationIn):
+    """Register a ground station."""
     conn = get_conn()
     cur = conn.cursor()
     now = datetime.now(timezone.utc).isoformat()
@@ -88,21 +88,18 @@ async def create_ground_station(station: GroundStationIn):
 
 
 @router.get("/candidate-stations")
-async def get_candidate_stations():
-    """
-    Kapasite planlama senaryolarında 'ek istasyon' aranırken kullanılan
-    aday istasyon havuzunu döner (dashboard haritasında referans gösterim için).
-    """
+def get_candidate_stations():
+    """Return the candidate station pool used by capacity-planning scenarios."""
     return CANDIDATE_GROUND_STATIONS
 
 
 @router.get("/scenario", response_model=ScenarioResultOut)
-async def run_single_scenario(
+def run_single_scenario(
         num_satellites: int = Query(..., ge=1, le=MAX_SCENARIO_SATELLITES),
         num_stations: int = Query(..., ge=1, le=MAX_SCENARIO_STATIONS),
         duration_hours: int = Query(DEFAULT_SCENARIO_DURATION_HOURS, ge=1, le=MAX_SCENARIO_DURATION_HOURS),
 ):
-    """Tek bir (uydu sayısı, istasyon sayısı) kombinasyonu için kapasite kaybı senaryosu çalıştırır."""
+    """Run a capacity-loss scenario for one satellite and station count."""
     try:
         result = capacity_planning_service.run_scenario(num_satellites, num_stations, duration_hours)
         return result.__dict__
@@ -111,17 +108,12 @@ async def run_single_scenario(
 
 
 @router.get("/scenarios", response_model=List[ScenarioResultOut])
-async def run_scenario_grid(
+def run_scenario_grid(
         satellite_counts: Optional[str] = Query(None, description="Virgülle ayrılmış uydu sayıları, örn: 3,10,30,80"),
         station_counts: Optional[str] = Query(None, description="Virgülle ayrılmış istasyon sayıları, örn: 1,2,3"),
         duration_hours: int = Query(DEFAULT_SCENARIO_DURATION_HOURS, ge=1, le=MAX_SCENARIO_DURATION_HOURS),
 ):
-    """
-    Büyüme hedefine paralel uydu sayıları (varsayılan 3/10/30/80)
-    x istasyon sayıları (varsayılan 1/2/3) ızgarasını tarayıp, her kombinasyon
-    için kapasite kaybı senaryosu üretir. Dashboard'daki senaryo karşılaştırma
-    grafiğinin veri kaynağıdır.
-    """
+    """Run capacity-loss scenarios over a grid of satellite and station counts."""
     sat_counts = _parse_counts(satellite_counts, "satellite_counts", MAX_SCENARIO_SATELLITES) or SCENARIO_SATELLITE_COUNTS
     stat_counts = _parse_counts(station_counts, "station_counts", MAX_SCENARIO_STATIONS) or SCENARIO_STATION_COUNTS
     if len(sat_counts) * len(stat_counts) > MAX_SCENARIO_GRID_SIZE:

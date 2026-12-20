@@ -32,14 +32,14 @@ class ManeuverEventSchema(BaseModel):
 
 
 @router.post("/run", response_model=DetectionRunResponse)
-async def run_detection():
+def run_detection():
     """Scan consecutive archived TLE epochs and store newly detected maneuvers."""
     new_count = maneuver_detection_service.detect_all_satellites()
     return {"status": "completed", "new_events": new_count}
 
 
 @router.get("/events", response_model=Page[ManeuverEventSchema])
-async def get_events(
+def get_events(
         params: PageParams = Depends(page_params),
         sat_id: Optional[int] = Query(None, ge=1),
 ):

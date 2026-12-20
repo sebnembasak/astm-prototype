@@ -19,15 +19,11 @@ CANDIDATE_STEP_MINUTES = 30
 DEFAULT_SATELLITE_LIMIT = 30
 TOP_N = 3
 
-# Weight thresholds from requirements
-_WEIGHT_HIGH = 3.0    # lifetime < 180 days
-_WEIGHT_MED  = 2.0    # lifetime 180–365 days
-_WEIGHT_LOW  = 1.0    # lifetime > 365 days or unknown
+_WEIGHT_HIGH = 3.0  # Lifetime under 180 days.
+_WEIGHT_MED = 2.0  # Lifetime 180-365 days.
+_WEIGHT_LOW = 1.0  # Lifetime over 365 days or unknown.
 
-# ─── Atmospheric Model ───────────────────────────────────────────────────────
-# Piecewise-exponential fit to 1976 US Standard Atmosphere (150–1000 km).
-# Each row: (base_alt_km, density_at_base_kg_m3, scale_height_km)
-# Source: Vallado, "Fundamentals of Astrodynamics", Table 8-4.
+# (base altitude km, density at base kg/m^3, scale height km); Vallado, Table 8-4.
 _ATM_LAYERS: List[Tuple[float, float, float]] = [
     (150,  2.07e-9,  22.5),
     (200,  2.79e-10, 29.7),
@@ -44,21 +40,18 @@ _ATM_LAYERS: List[Tuple[float, float, float]] = [
     (1000, 3.56e-15, 90.0),
 ]
 
-# Calibration anchor: B* = 1e-4 /Re at 400 km → ~365 days lifetime.
-# Derived from historical CubeSat reentry data in mid-solar-activity conditions
-# (e.g., NOAA-reported Fsat catalogue decay statistics 2015–2020).
-# Scaling: T_life ∝ 1 / (B* × ρ(h)), so for any (B*, h):
-#   T_life = T_CAL × (ρ_CAL / ρ(h)) × (B*_CAL / B*)
-_T_CAL_DAYS    = 365.0
-_BSTAR_CAL     = 1.0e-4   # 1/Re
-_RHO_CAL_KG_M3 = 4.17e-12 # ρ(400 km)
+# Calibration anchor: B* = 1e-4 1/Re at 400 km gives roughly one year of lifetime
+# under mid solar activity; lifetime is scaled as 1 / (B* * rho(h)) from this point.
+_T_CAL_DAYS = 365.0
+_BSTAR_CAL = 1.0e-4
+_RHO_CAL_KG_M3 = 4.17e-12  # Density at 400 km.
 
 _EARTH_RADIUS_KM = 6378.137
-_GM_KM3_S2       = 398600.4418
+_GM_KM3_S2 = 398600.4418
 
 
 def _atm_density_kg_m3(h_km: float) -> float:
-    """Exponential atmosphere density at altitude h_km [kg/m³]."""
+    """Piecewise-exponential atmospheric density in kg/m^3."""
     layer = _ATM_LAYERS[0]
     for entry in _ATM_LAYERS:
         if entry[0] <= h_km:
@@ -70,28 +63,18 @@ def _atm_density_kg_m3(h_km: float) -> float:
 
 
 def _orbital_altitude_km(satrec) -> float:
-    """
-    Derive mean orbital altitude from TLE mean motion.
-    satrec.no_kozai is in rad/min (sgp4 ≥ 2.20).
-    a = (GM / n²)^(1/3), h = a − Re.
-    """
-    n_rad_s = satrec.no_kozai / 60.0          # rad/min → rad/s
+    """Mean altitude from the TLE mean motion via Kepler's third law."""
+    n_rad_s = satrec.no_kozai / 60.0
     a_km = (_GM_KM3_S2 / n_rad_s ** 2) ** (1.0 / 3.0)
     return a_km - _EARTH_RADIUS_KM
 
 
 def _estimate_lifetime_days(bstar_1_per_re: float, altitude_km: float) -> float:
-    """
-    Calibrated scaling estimate of remaining orbital lifetime.
+    """Order-of-magnitude remaining lifetime in days.
 
-    Physics basis: for a circular orbit in an exponential atmosphere the
-    altitude decay rate is dh/dt ∝ B* × ρ(h), so lifetime scales as
-    1 / (B* × ρ(h)). The calibration anchor fixes the proportionality
-    constant without requiring knowledge of SGP4's internal ρ₀ normalisation.
-
-    Returns inf for zero/negative B* (no measurable drag) or h > 1200 km
-    (Vallado scale height table boundary; solar radiation pressure dominates
-    above ~800 km anyway).
+    For a circular orbit dh/dt is proportional to B* * rho(h); the calibration
+    anchor fixes the constant. Returns ``inf`` when B* is not positive or the
+    altitude is outside the density table's useful range.
     """
     if bstar_1_per_re <= 0 or altitude_km > 1200 or altitude_km < 0:
         return math.inf
@@ -104,19 +87,15 @@ def _estimate_lifetime_days(bstar_1_per_re: float, altitude_km: float) -> float:
 
 
 def _bstar_regression(norad_id: int, now_utc: datetime) -> Tuple[Optional[float], int, str]:
-    """
-    Queries tle_history for `norad_id`, parses B* from each snapshot, fits a
-    linear trend (B* vs time), and projects to now_utc.
+    """Project B* to ``now_utc`` from a linear fit over the satellite's TLE history.
 
-    Returns (projected_bstar, n_valid_points, source) where source is
-    "regression" when ≥3 valid points were found, "snapshot" otherwise.
+    A rising trend yields a shorter, more conservative lifetime than the latest
+    snapshot. The projection is clipped to ``[1e-7, 2 * mean]`` to bound
+    extrapolation noise.
 
-    Physics rationale: B* absorbs atmospheric drag plus solar-flux variation.
-    A rising B* trend signals faster-than-current-snapshot decay; projecting
-    to now gives a more conservative (shorter) lifetime than the latest TLE alone.
-
-    Cap: projected B* is clipped to [1e-7, 2 × historical_mean] to prevent
-    extrapolation noise from producing implausible values.
+    Returns:
+        ``(projected_bstar, valid_points, source)``; ``source`` is ``"regression"``
+        with at least three valid points, otherwise ``"snapshot"`` and B* is ``None``.
     """
     conn = get_conn()
     cur = conn.cursor()
@@ -176,18 +155,16 @@ def _weight_from_lifetime(lifetime_days: float) -> float:
     return _WEIGHT_LOW
 
 
-# ─── Data classes ────────────────────────────────────────────────────────────
-
 @dataclass
 class SatelliteWeightDetail:
     norad_id: int
     sat_name: str
     altitude_km: float
     bstar: float
-    estimated_lifetime_days: Optional[float]  # None = inf (no measurable drag)
+    estimated_lifetime_days: Optional[float]  # None when drag is not measurable.
     weight: float
     bstar_history_points: int = 0
-    bstar_source: str = "snapshot"  # "regression" | "snapshot"
+    bstar_source: str = "snapshot"  # "regression" or "snapshot".
 
 
 @dataclass
@@ -230,12 +207,11 @@ class MaintenanceAnalysisResult:
     computation_time_s: float
 
 
-# ─── Service ─────────────────────────────────────────────────────────────────
-
 class MaintenanceService:
+    """Ranks ground-station maintenance windows by the weighted contact time they would cost."""
 
     def _resolve_station(self, name: str) -> Optional[GroundStation]:
-        """DB → config cascade. Returns None if name not found anywhere."""
+        """Look the station up in the database, then in the candidate configuration."""
         conn = get_conn()
         cur = conn.cursor()
         cur.execute(
@@ -297,19 +273,7 @@ class MaintenanceService:
     def _build_weights(
         self, satellites: List[Tuple[int, str, object]], now_utc: datetime
     ) -> Tuple[Dict[int, float], List[SatelliteWeightDetail]]:
-        """
-        Phase 2: derive per-satellite weight from B* drag term and altitude.
-
-        B* (satrec.bstar, units: 1/Re) combined with atmospheric density at
-        current altitude gives an order-of-magnitude orbital lifetime estimate.
-        Satellites with shorter predicted lifetimes receive higher weights —
-        their contact windows are harder to recover if missed.
-
-        Weight ladder:
-          < 180 days → 3.0  (approaching reentry, every pass matters)
-          180–365 days → 2.0  (within-year decay risk)
-          > 365 days → 1.0  (operationally stable; safe default for B*=0)
-        """
+        """Weight each satellite by estimated lifetime; short-lived ones lose more per missed pass."""
         weights: Dict[int, float] = {}
         details: List[SatelliteWeightDetail] = []
 
@@ -347,10 +311,7 @@ class MaintenanceService:
         all_passes: List[PassWindow],
         weights: Dict[int, float],
     ) -> Tuple[float, List[PassLostDetail]]:
-        """
-        Cost = Σ (pass.duration_s × weight) for all passes overlapping window.
-        Overlap: pass.aos < win_end AND pass.los > win_start.
-        """
+        """Sum of ``duration_s * weight`` over passes overlapping the window."""
         lost: List[PassLostDetail] = []
         cost = 0.0
         for pw in all_passes:

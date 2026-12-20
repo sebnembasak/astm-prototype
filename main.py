@@ -1,67 +1,90 @@
 import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import List
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-# Statik dosyaları servis etmek için gerekli kütüphaneler
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse
-from pathlib import Path
 
-from backend.api import router_conjunctions, router_ground_scheduling, router_maneuver, router_maneuver_detection, \
-    router_tle, router_propagate, router_ssa, router_maintenance
+from backend.api import (
+    router_conjunctions,
+    router_ground_scheduling,
+    router_maintenance,
+    router_maneuver,
+    router_maneuver_detection,
+    router_propagate,
+    router_ssa,
+    router_tle,
+)
 from backend.models.db import init_db
 
-# Uygulama başladığında DByi kur
-init_db()
+BASE_DIR = Path(__file__).resolve().parent
+DASHBOARD_DIR = BASE_DIR / "dashboard"
 
-app = FastAPI(
-    title="ASTM Prototype API",
-    description="ASTM",
-    version="2.0.0",
+DEFAULT_ALLOWED_ORIGINS = ("http://localhost:8000", "http://127.0.0.1:8000")
+ALLOWED_METHODS = ("GET", "POST")
+ALLOWED_HEADERS = ("Content-Type",)
+
+ROUTERS = (
+    router_tle,
+    router_conjunctions,
+    router_maneuver,
+    router_maneuver_detection,
+    router_propagate,
+    router_ssa,
+    router_ground_scheduling,
+    router_maintenance,
 )
 
-# CORS ayarları — production'da ALLOWED_ORIGINS env değişkeni set edilmeli
-_origins_env = os.getenv("ALLOWED_ORIGINS", "")
-allow_origins = [o.strip() for o in _origins_env.split(",") if o.strip()] or ["*"]
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=allow_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+def allowed_origins() -> List[str]:
+    """Origins permitted by CORS, from the comma-separated ``ALLOWED_ORIGINS`` variable.
 
-app.include_router(router_tle.router)
-app.include_router(router_conjunctions.router)
-app.include_router(router_maneuver.router)
-app.include_router(router_maneuver_detection.router)
-app.include_router(router_propagate.router)
-app.include_router(router_ssa.router)
-app.include_router(router_ground_scheduling.router)
-app.include_router(router_maintenance.router)
-
-# Statik dosyaları kök dizinine göre ayarla
-app.mount("/assets", StaticFiles(directory="dashboard/assets"), name="assets")
+    Falls back to the local dashboard origins when the variable is unset.
+    """
+    configured = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+    return configured or list(DEFAULT_ALLOWED_ORIGINS)
 
 
-# index.html dosyasını döndür
-@app.get("/", tags=["Root"], response_class=HTMLResponse)
-async def read_dashboard():
-    dashboard_path = Path("dashboard/index.html")
-    if not dashboard_path.exists():
-        return HTMLResponse("<h1>Dashboard dosyası (dashboard/index.html) bulunamadı.</h1>", status_code=404)
-
-    with open(dashboard_path, "r", encoding="utf-8") as f:
-        return f.read()
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    yield
 
 
-@app.get("/health")
-async def health_check():
-    return {"status": "OK", "services": ["api", "database"]}
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title="ASTM Prototype API",
+        description="Advanced Space Traffic Management",
+        version="2.0.0",
+        lifespan=lifespan,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins(),
+        allow_methods=list(ALLOWED_METHODS),
+        allow_headers=list(ALLOWED_HEADERS),
+    )
+
+    for module in ROUTERS:
+        app.include_router(module.router)
+
+    app.mount("/assets", StaticFiles(directory=DASHBOARD_DIR / "assets"), name="assets")
+
+    @app.get("/", include_in_schema=False)
+    def read_dashboard() -> FileResponse:
+        return FileResponse(DASHBOARD_DIR / "index.html")
+
+    @app.get("/health", tags=["Root"])
+    async def health_check():
+        return {"status": "OK", "services": ["api", "database"]}
+
+    return app
 
 
-# Uygulama Uvicorn ile çalıştırılabilir:
-# uvicorn backend.app.main:app --reload
+app = create_app()
 
 if __name__ == "__main__":
     import uvicorn

@@ -1,8 +1,4 @@
-import sys
-import os
 from datetime import datetime, timedelta, timezone
-
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 import numpy as np
 import pytest
@@ -27,11 +23,7 @@ def make_window(sat_id, station_name, aos_offset_s, los_offset_s, max_elev=45.0,
 
 
 class TestElevationDeg:
-    """
-    elevation_deg, coord_utils.teme_pos_to_latlon ile aynı astropy TEME->ITRS
-    zincirini kullanır; burada gerçek SGP4 yerine bilinen geometrik
-    noktalarla (round-trip ITRS->TEME) doğrulanır.
-    """
+    """Checked against points with known geometry converted ITRS -> TEME."""
 
     def test_point_directly_overhead_has_high_elevation(self):
         from astropy.time import Time
@@ -42,7 +34,6 @@ class TestElevationDeg:
         station = GroundStation(name="Equator", lat_deg=0.0, lon_deg=0.0)
         loc = EarthLocation(lat=0.0 * u.deg, lon=0.0 * u.deg, height=0.0 * u.km)
 
-        # İstasyonun tam üstünde, 500km irtifada bir nokta (ITRS) -> TEME'e çevir
         zenith_ecef = loc.itrs.cartesian.xyz.to(u.m).value
         zenith_ecef = zenith_ecef + zenith_ecef / np.linalg.norm(zenith_ecef) * 500_000.0
         itrs_point = ITRS(CartesianRepresentation(zenith_ecef * u.m), obstime=t)
@@ -61,7 +52,6 @@ class TestElevationDeg:
         station = GroundStation(name="Equator", lat_deg=0.0, lon_deg=0.0)
         loc = EarthLocation(lat=0.0 * u.deg, lon=0.0 * u.deg, height=0.0 * u.km)
 
-        # Dünyanın tam karşı tarafında (antipod) 500km irtifada bir nokta
         antipode_loc = EarthLocation(lat=0.0 * u.deg, lon=180.0 * u.deg, height=0.0 * u.km)
         antipode_ecef = antipode_loc.itrs.cartesian.xyz.to(u.m).value
         antipode_ecef = antipode_ecef + antipode_ecef / np.linalg.norm(antipode_ecef) * 500_000.0
@@ -74,15 +64,10 @@ class TestElevationDeg:
 
 
 class TestFindPassWindows:
-    """
-    Gerçek SGP4/astropy yerine, propagate_func ve elevation_func dependency
-    injection ile tamamen deterministik bir elevasyon profili enjekte edilip
-    AOS/LOS tespit + lineer interpolasyon mantığı sınanır (conjunction.py'deki
-    propagate_func injection testleriyle aynı yaklaşım).
-    """
+    """AOS/LOS detection and interpolation against an injected elevation profile."""
 
     STEP_SECONDS = 60
-    # t=0,60,...,600s için trapezoid elevasyon profili (eşik=10 derece)
+    # Trapezoid profile sampled every 60 s; the threshold is 10 degrees.
     ELEVATIONS = [-20, -20, -5, 10, 25, 25, 10, -5, -20, -20, -20]
 
     def make_fake_funcs(self):
@@ -130,13 +115,12 @@ class TestFindPassWindows:
         assert windows == []
 
     def test_incomplete_trailing_pass_is_dropped(self):
-        # Tarama penceresi bitene kadar LOS'a ulaşmayan bir geçiş sonuçlara dahil edilmemeli
         def fake_propagate(satrec, t):
             return np.zeros(3), np.zeros(3)
 
         def fake_elevation_rising(r, t, station):
             sec = (t - EPOCH).total_seconds()
-            return -50.0 + sec  # sürekli yükseliyor, hiç düşmüyor
+            return -50.0 + sec
 
         station = GroundStation(name="TestStation", lat_deg=0.0, lon_deg=0.0, min_elevation_deg=10.0)
         windows = find_pass_windows(
@@ -193,8 +177,6 @@ class TestSchedulePasses:
         assert result.station_utilization["A"] == 2
 
     def test_overlapping_passes_at_same_station_one_is_missed(self):
-        # w1 (0-100) ve w2 (50-150) çakışıyor; EFT-greedy LOS'a göre sıralar,
-        # w1 önce biter, w1 atanır, w2 (aos=50 < w1.los=100) kaçırılır.
         w1 = make_window(sat_id=1, station_name="A", aos_offset_s=0, los_offset_s=100)
         w2 = make_window(sat_id=2, station_name="A", aos_offset_s=50, los_offset_s=150)
         result = schedule_passes([w1, w2])
@@ -209,11 +191,8 @@ class TestSchedulePasses:
         assert len(missed) == 1 and missed[0].sat_id == 2
 
     def test_a_window_is_never_assigned_to_a_different_station(self):
-        # Bir pencere yalnızca kendi station_name'ine atanabilir; başka bir
-        # istasyonun kuyruğu boş olsa bile o pencereye "ödünç verilmez".
         w1 = make_window(sat_id=1, station_name="A", aos_offset_s=0, los_offset_s=100)
         w2 = make_window(sat_id=2, station_name="A", aos_offset_s=50, los_offset_s=150)
-        # B istasyonu tamamen boş, ama w2 B'nin geometrisine ait değil -> kaçırılmalı
         result = schedule_passes([w1, w2])
 
         missed = [a for a in result.assignments if not a.assigned]
@@ -228,7 +207,7 @@ class TestSchedulePasses:
 
         result = schedule_passes([w1, w2, w3])
 
-        assert result.missed_passes == 1  # sadece A'daki çakışma kaybedilir
+        assert result.missed_passes == 1
         assert result.station_utilization["A"] == 1
         assert result.station_utilization["B"] == 1
 

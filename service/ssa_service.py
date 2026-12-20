@@ -17,10 +17,7 @@ from processing.propagator import tle_to_satrec
 
 
 class SSAService:
-    """
-    Uzay Durum Farkındalığı (SSA) Analiz Servisi
-    Ham TLE verilerini kullanarak uyduların davranışlarını ve amaçlarını analiz eder.
-    """
+    """Space situational awareness: purpose classification, regime clustering and anomaly detection."""
 
     def __init__(self):
         self.model_path = Path("data/ssa_model.joblib")
@@ -51,9 +48,10 @@ class SSAService:
         self.regime_map = {}
 
     def _build_regime_map(self, cluster_model):
-        """
-        Küme merkezlerini fiziksel rejimlere bijektif (1-1) atar.
-        Özellik sırası train_model() ile aynı: [Inclination, Eccentricity, Period_minutes, Perigee, Apogee]
+        """Assign each mixture component to exactly one orbit regime via the Hungarian algorithm.
+
+        Component means are expected in the ``train_model`` feature order:
+        inclination, eccentricity, period, perigee, apogee.
         """
         from scipy.optimize import linear_sum_assignment
 
@@ -68,9 +66,7 @@ class SSAService:
             for j, key in enumerate(regime_keys):
                 alt_a, ecc_a = self.REGIME_ANCHORS[key]
                 d_alt = np.log10(alt_c) - np.log10(max(alt_a, 1.0))
-                # HEO'nun irtifası MEO ile örtüşebilir (Molniya apojesi ~40.000 km ama
-                # perijesi ~500 km, ortalama ~20.000 km), ayrımı sağlayan yüksek
-                # eksantriklik (>0.7). Ağırlığı artırmak HEO-MEO karışıklığını giderir.
+                # HEO mean altitude overlaps MEO; eccentricity is the discriminator, hence the weight.
                 d_ecc = (ecc_c - ecc_a) * 5
                 cost[i, j] = d_alt ** 2 + d_ecc ** 2
 
@@ -82,10 +78,7 @@ class SSAService:
         return regime_map
 
     def _preprocess(self, df):
-        """
-        Ham UCS CSV'den temiz özellik matrisi üretir.
-        train_model() ve harici kullanım için ortak ön işleme adımları.
-        """
+        """Build the feature matrix from the raw UCS CSV; perigee/apogee are derived from period and eccentricity."""
         mapping = {
             'Purpose': 'Purpose',
             'Inclination (degrees)': 'Inclination',
@@ -116,12 +109,14 @@ class SSAService:
         return df, features
 
     def _compute_class_weights(self, y, label_encoder):
+        """Inverse square-root class frequency weights, normalised to a mean of 1."""
         counts = np.bincount(y)
         weights = 1.0 / np.sqrt(np.maximum(counts, 1))
-        weights = weights / weights.sum() * len(weights)  # normalize et
+        weights = weights / weights.sum() * len(weights)
         return {i: w for i, w in enumerate(weights)}
 
     def _consolidate_rare_purposes(self, df, min_samples=10):
+        """Merge purposes with fewer than ``min_samples`` rows into ``Other``."""
         counts = df['Purpose'].value_counts()
         rare = counts[counts < min_samples].index
         df = df.copy()
@@ -129,9 +124,12 @@ class SSAService:
         return df
 
     def train_model(self):
-        """
-        UCS veri setinden Random Forest + GMM + anomali tespiti modellerini eğitir.
-        Kaynak: https://www.kaggle.com/datasets/mexwell/ucs-satellite-database/data
+        """Train the purpose classifier, regime mixture model and anomaly detectors on the UCS dataset.
+
+        Dataset: https://www.kaggle.com/datasets/mexwell/ucs-satellite-database/data
+
+        Returns:
+            Human-readable status message.
         """
         if not self.data_path.exists():
             return "Hata: Veri seti bulunamadı."
@@ -145,10 +143,9 @@ class SSAService:
 
             df, features = self._preprocess(df_raw)
 
-            # Nadir sınıfları birleştir (≥10 örnek yok → 'Other')
             df = self._consolidate_rare_purposes(df, min_samples=10)
 
-            # 1 örnekli sınıfları çıkar (kalibrasyon için minimum 2 gerekli)
+            # Calibration needs at least two samples per class.
             df = df[df.groupby('Purpose')['Purpose'].transform('count') > 1]
 
             X = df[features]
@@ -161,10 +158,10 @@ class SSAService:
             class_weights = self._compute_class_weights(y_train, self.label_encoder)
 
             best_model = RandomForestClassifier(
-                n_estimators=300,  # Daha fazla ağaç → daha kararlı tahmin
-                class_weight=class_weights,  # Kök-ters ağırlık (dominant sınıf baskısı)
-                max_features='sqrt',  # Her ağaçta rastgele özellik alt kümesi
-                min_samples_leaf=3,  # Çok nadir sınıflara aşırı uydurma önler
+                n_estimators=300,
+                class_weight=class_weights,
+                max_features='sqrt',
+                min_samples_leaf=3,
                 random_state=42
             )
             best_model.fit(X_train, y_train)
@@ -178,7 +175,6 @@ class SSAService:
                 except Exception:
                     return 0.0
 
-            # Kalibrasyon
             train_class_counts = np.bincount(y_train)
             min_train_count = int(train_class_counts[train_class_counts > 0].min())
             calibration_applied = False
@@ -213,12 +209,11 @@ class SSAService:
             with open(self.metrics_path, "w") as f:
                 json.dump(metrics, f)
 
-            # Kümeleme ve Anomali Tespiti
             X_scaled = self.scaler.fit_transform(X)
             cluster_model = GaussianMixture(
                 n_components=5,
                 covariance_type='diag',
-                n_init=5,  # 5 farklı başlangıçla en iyisini seç
+                n_init=5,
                 random_state=42
             ).fit(X_scaled)
 
@@ -247,7 +242,7 @@ class SSAService:
             return f"Eğitim Hatası: {str(e)}"
 
     def ensure_models_loaded(self):
-        """Modeller bellekte yoksa diskten yükler."""
+        """Load models from disk unless already in memory; returns whether they are available."""
         if (self.model is not None and self.cluster_model is not None
                 and self.iso_forest is not None and self.lof is not None):
             return True
@@ -270,7 +265,7 @@ class SSAService:
             return False
 
     def analyze_all_satellites(self):
-        """Eğitilmiş modelleri kullanarak canlı TLE verilerini analiz eder."""
+        """Classify every catalogued TLE and upsert the results; returns the number processed."""
         if not self.ensure_models_loaded():
             return 0
 
@@ -299,7 +294,7 @@ class SSAService:
 
                 incl = float(line2[8:16])
                 ecc = float("0." + line2[26:33].strip())
-                mm = float(line2[52:63])  # mean motion (devir/gün)
+                mm = float(line2[52:63])  # Revolutions per day.
 
                 period_min = 1440.0 / mm
                 semi_major = (398600.44 / ((mm * 2 * np.pi / 86400) ** 2)) ** (1 / 3)
@@ -319,7 +314,6 @@ class SSAService:
                 is_anomaly_lof = self.lof.predict(scaled)[0] == -1
                 is_anomaly = 1 if (is_anomaly_if or is_anomaly_lof) else 0
 
-                # Sönümlenme riski
                 if alt < 350 and bstar > 0.0005:
                     decay_risk = "YÜKSEK"
                 elif alt < 400:
@@ -357,6 +351,7 @@ class SSAService:
         return count
 
     def get_metrics(self):
+        """Return the metrics of the last training run, or ``None``."""
         if self.metrics_path.exists():
             with open(self.metrics_path, "r") as f:
                 return json.load(f)
@@ -403,6 +398,7 @@ class SSAService:
         return dict(row) if row else None
 
     def get_pending_classification_count(self):
+        """Return how many catalogued objects have no stored prediction."""
         conn = get_conn()
         cur = conn.cursor()
         cur.execute("SELECT COUNT(*) FROM raw_tles WHERE id NOT IN (SELECT sat_id FROM satellite_intelligence)")
@@ -413,6 +409,7 @@ class SSAService:
         return {"pending": pending, "total": total}
 
     def get_regime_heatmap_data(self):
+        """Return inclination/altitude points with their cluster id for the regime heatmap."""
         conn = get_conn()
         cur = conn.cursor()
         cur.execute("""

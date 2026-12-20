@@ -7,13 +7,10 @@ from processing.maneuver_detection import detect_maneuver
 
 
 class ManeuverDetectionService:
+    """Maneuver detection over archived TLE histories."""
 
     def detect_for_satellite(self, sat_id: int) -> List[Dict[str, Any]]:
-        """
-        Bir uydunun tle_history zaman serisindeki ardışık epoch çiftlerini
-        tarar, manevra olarak işaretlenenleri (is_maneuver=True) dict olarak
-        döner.
-        """
+        """Return maneuvers detected between consecutive TLE epochs of one satellite."""
         sat = tle_service.get_satellite_by_id(sat_id)
         if not sat:
             return []
@@ -33,11 +30,12 @@ class ManeuverDetectionService:
         return results
 
     def detect_all_satellites(self) -> int:
-        """
-        tle_history'de en az bir arşiv kaydı olan tüm uyduları tarar,
-        tespit edilen manevraları maneuver_events tablosuna ekler.
-        UNIQUE index sayesinde aynı çift tekrar taramada eklenmez.
-        Eklenen yeni satır sayısını döner.
+        """Scan every satellite with TLE history and store new maneuver events.
+
+        Already stored epoch pairs are skipped by the table's unique index.
+
+        Returns:
+            Number of newly inserted events.
         """
         conn = get_conn()
         cur = conn.cursor()
@@ -101,5 +99,4 @@ class ManeuverDetectionService:
         return [dict(row) for row in rows], total
 
 
-# Singleton instance
 maneuver_detection_service = ManeuverDetectionService()

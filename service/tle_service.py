@@ -11,9 +11,10 @@ from ground_scheduling_config import (
 
 
 class TleService:
+    """Read and refresh access to the TLE catalogue."""
 
     def update_tles_from_source(self) -> int:
-        """Celestrak veya tanımlı kaynaktan TLE verilerini çeker ve DB'yi günceller."""
+        """Fetch TLEs from Celestrak and upsert them; returns the number of records received."""
         count = fetch_and_store()
         return count
 
@@ -49,14 +50,11 @@ class TleService:
             target_altitude_km: float = REFERENCE_ORBIT_ALTITUDE_KM,
             target_inclination_deg: float = REFERENCE_ORBIT_INCLINATION_DEG,
     ) -> List[Dict[str, Any]]:
-        """
-        DB'deki tüm TLE kataloğundan, verilen inklinasyon/irtifa bandına
-        (varsayılan: 525km/97.5° SSO referans profiline yakın LEO polar/SSO
-        bandı) düşen GERÇEK nesneleri döner; alakasız debris/ISS gibi farklı
-        yörünge ailelerini eler. Bant içindekiler, hedef profile (irtifa +
-        inklinasyon, normalize edilmiş öklid uzaklığı) en yakın olandan en
-        uzağa sıralanır, böylece N istendiğinde en temsili N nesne seçilir
-        (alfabetik/rastgele değil).
+        """Return catalogue objects inside an inclination/altitude band, closest to the target profile first.
+
+        Distance to the target is the Euclidean norm of altitude and inclination
+        offsets, each normalised by its band width, so the first ``limit`` rows
+        are the most representative of the reference orbit.
         """
         conn = get_conn()
         cur = conn.cursor()
@@ -87,7 +85,7 @@ class TleService:
         return [row for _, row in candidates[:limit]]
 
     def get_total_count(self) -> int:
-        """Veritabanındaki toplam uydu sayısını döner."""
+        """Return the number of catalogued objects."""
         conn = get_conn()
         cur = conn.cursor()
         try:
@@ -117,7 +115,7 @@ class TleService:
         return [dict(row) for row in rows], total
 
     def get_satellite_by_id(self, sat_id: int) -> Optional[Dict[str, Any]]:
-        """ID'ye göre tek bir uydu verisini döner."""
+        """Return the catalogue row for ``sat_id``, or ``None``."""
         conn = get_conn()
         cur = conn.cursor()
         cur.execute("SELECT * FROM raw_tles WHERE id = ?", (sat_id,))
@@ -128,11 +126,7 @@ class TleService:
         return None
 
     def get_tle_history(self, sat_id: int) -> List[Dict[str, Any]]:
-        """
-        Bir uydunun arşivlenmiş geçmiş TLE'lerini + güncel TLE'sini epoch'a göre
-        artan sırada döner. Manevra tespiti (Faz 3) bu zaman serisini ardışık
-        epoch'lar arasındaki orbital element farkını incelemek için kullanacak.
-        """
+        """Return archived TLEs followed by the current one, in ascending epoch order."""
         sat = self.get_satellite_by_id(sat_id)
         if not sat:
             return []
@@ -148,7 +142,6 @@ class TleService:
         history = [dict(row) for row in cur.fetchall()]
         conn.close()
 
-        # Güncel TLE'yi de zaman serisinin son elemanı olarak ekle
         history.append({
             "norad_id": sat["norad_id"],
             "sat_name": sat["sat_name"],
@@ -162,12 +155,11 @@ class TleService:
         return history
 
     def get_satrec_by_id(self, sat_id: int):
-        """Hesaplamalar için doğrudan sgp4 Satrec nesnesi döner."""
+        """Return the SGP4 record for ``sat_id``, or ``None``."""
         sat_data = self.get_satellite_by_id(sat_id)
         if not sat_data:
             return None
         return tle_to_satrec(sat_data["line1"], sat_data["line2"])
 
 
-# Singleton instance
 tle_service = TleService()

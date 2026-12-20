@@ -1,22 +1,22 @@
 from pathlib import Path
 import sqlite3
 
-# Proje dizin yapısına göre veritabanı yolunu ayarla
 DB_PATH = Path(__file__).resolve().parents[2] / "data" / "astm.db"
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 
 def get_conn():
+    """Open a connection to the application database with ``sqlite3.Row`` rows."""
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_db():
+    """Create missing tables and indexes; safe to run on every start."""
     conn = get_conn()
     curr = conn.cursor()
 
-    # TLE Tablosu
     curr.execute("""
         CREATE TABLE IF NOT EXISTS raw_tles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -29,22 +29,17 @@ def init_db():
             fetched_at TEXT
         )
     """)
-    # Migration: mevcut veritabanlarına norad_id sütunu ekle
     try:
         curr.execute("ALTER TABLE raw_tles ADD COLUMN norad_id INTEGER")
     except sqlite3.OperationalError:
-        pass  # sütun zaten var
-    # Partial index ON CONFLICT ile çalışmıyor; tam UNIQUE index gerekli.
-    # SQLite NULL'ları distinct sayar, yani birden fazla NULL'a izin verir.
+        pass  # Column already exists.
+    # Upserts need a full UNIQUE index; a partial one is not accepted by ON CONFLICT.
     curr.execute("DROP INDEX IF EXISTS idx_raw_tles_norad_id")
     curr.execute("""
         CREATE UNIQUE INDEX IF NOT EXISTS idx_raw_tles_norad_id
         ON raw_tles(norad_id)
     """)
 
-    # Conjunction Alerts Tablosu
-    # Varsayılan değer 'COLLISION'
-    # Docking olayları için 'DOCKING' yazacağız
     curr.execute("""
         CREATE TABLE IF NOT EXISTS conjunction_alerts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,9 +69,7 @@ def init_db():
         )
     """)
 
-    # TLE Geçmişi: bir uydunun epoch'u değiştiğinde (yani yeni bir yörünge
-    # tahmini geldiğinde) eski TLE buraya arşivlenir. Manevra tespiti (Faz 3)
-    # için ardışık epoch'lar arasındaki orbital element farkına bakılacak.
+    # Superseded TLEs, archived whenever a newer epoch arrives.
     curr.execute("""
         CREATE TABLE IF NOT EXISTS tle_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -95,8 +88,6 @@ def init_db():
         ON tle_history(norad_id, epoch)
     """)
 
-    # Manevra Tespiti (Faz 3): tle_history'deki ardışık epoch çiftleri arasında
-    # SGP4 artık-hız (residual velocity) yöntemiyle tespit edilen manevralar.
     curr.execute("""
         CREATE TABLE IF NOT EXISTS maneuver_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -135,7 +126,6 @@ def init_db():
         )
     """)
 
-    # Ground Station Scheduling & Capacity Planning (Faz 6)
     curr.execute("""
         CREATE TABLE IF NOT EXISTS ground_stations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -148,7 +138,6 @@ def init_db():
         )
     """)
 
-    # Bir uydunun bir istasyon üzerinden hesaplanan geçiş penceresi (AOS/LOS).
     curr.execute("""
         CREATE TABLE IF NOT EXISTS pass_windows (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -168,8 +157,6 @@ def init_db():
         ON pass_windows(station_id, aos)
     """)
 
-    # Bir senaryo koşusunun çizelgeleme çıktısı: hangi geçiş hangi istasyona
-    # atandı (assigned=1) veya çakışmadan kaybedildi (assigned=0).
     curr.execute("""
         CREATE TABLE IF NOT EXISTS scheduling_results (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

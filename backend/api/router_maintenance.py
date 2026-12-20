@@ -9,8 +9,6 @@ from service.maintenance_service import maintenance_service, DEFAULT_SATELLITE_L
 router = APIRouter(prefix="/maintenance", tags=["Maintenance Impact Analysis"])
 
 
-# ─── Request ────────────────────────────────────────────────────────────────
-
 class AnalyzeRequest(BaseModel):
     station_name: str = Field(..., examples=["Ankara"])
     duration_hours: float = Field(..., gt=0, le=72, examples=[4.0])
@@ -25,14 +23,12 @@ class AnalyzeRequest(BaseModel):
     )
 
 
-# ─── Response ───────────────────────────────────────────────────────────────
-
 class SatelliteWeightDetailOut(BaseModel):
     norad_id: int
     sat_name: str
     altitude_km: float
     bstar: float
-    estimated_lifetime_days: Optional[float]  # null = no measurable drag (stable)
+    estimated_lifetime_days: Optional[float]  # None when drag is not measurable
     weight: float
     bstar_history_points: int = 0
     bstar_source: str = "snapshot"
@@ -75,22 +71,13 @@ class AnalyzeResponse(BaseModel):
     computation_time_s: float
 
 
-# ─── Endpoint ───────────────────────────────────────────────────────────────
-
 @router.post("/analyze", response_model=AnalyzeResponse)
-async def analyze_maintenance_impact(req: AnalyzeRequest):
-    """
-    For a proposed maintenance window on a ground station, computes which
-    satellite passes would be lost across the next 7 days and returns the
-    three lowest-impact time slots (best windows) and highest-impact slots
-    (worst windows to avoid).
+def analyze_maintenance_impact(req: AnalyzeRequest):
+    """Rank maintenance windows at a station over the next 7 days by lost contact.
 
-    Phase 2 weights: cost = Σ (pass_duration_s × satellite_weight), where
-    weight is derived from the B* drag term and orbital altitude:
-      - estimated lifetime < 180 days  → weight 3.0
-      - lifetime 180–365 days          → weight 2.0
-      - lifetime > 365 days            → weight 1.0
-      - B* = 0 or unavailable          → weight 1.0 (safe default)
+    Window cost is the sum of overlapping pass durations, each weighted by the
+    satellite's estimated orbital lifetime: 3.0 below 180 days, 2.0 below 365
+    days and 1.0 otherwise or when drag is not measurable.
     """
     try:
         result = maintenance_service.analyze(

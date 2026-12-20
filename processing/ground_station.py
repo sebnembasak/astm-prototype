@@ -10,18 +10,10 @@ from astropy.time import Time
 from ground_scheduling_config import DEFAULT_MIN_ELEVATION_DEG, DEFAULT_PASS_SCAN_STEP_SECONDS, \
     DEFAULT_STATION_ALT_KM
 
-"""
-Yer istasyonu - uydu görüş geometrisi (AOS/LOS) hesaplama modülü.
-ASTM'in mevcut SGP4 propagasyon (processing/propagator.py) ve koordinat
-dönüşümü (processing/coord_utils.py) altyapısını DEĞİŞTİRMEDEN, sadece
-import edip kullanır; bu dosya sadece topocentric (yer istasyonu merkezli)
-elevasyon hesabını ekler — coord_utils.py'de bu hesap yoktu.
-"""
-
 
 @dataclass
 class GroundStation:
-    """Bir yer istasyonunun konumu ve minimum görüş açısı eşiği."""
+    """Ground station location and minimum usable elevation."""
     name: str
     lat_deg: float
     lon_deg: float
@@ -31,12 +23,12 @@ class GroundStation:
 
 @dataclass
 class PassWindow:
-    """Bir uydunun bir istasyon üzerinden tek bir geçişi (AOS -> LOS)."""
+    """A single satellite pass over a station, from AOS to LOS."""
     sat_id: int
     sat_name: str
     station_name: str
-    aos: datetime  # Acquisition of Signal
-    los: datetime  # Loss of Signal
+    aos: datetime
+    los: datetime
     max_elevation_deg: float
 
     @property
@@ -45,14 +37,7 @@ class PassWindow:
 
 
 def elevation_deg(r_km, time_utc: datetime, station: GroundStation) -> float:
-    """
-    Uydunun TEME konum vektöründen (r_km, propagator.py'nin ürettiği format),
-    verilen yer istasyonuna göre topocentric elevasyon açısını (derece) hesaplar.
-
-    coord_utils.teme_pos_to_latlon ile aynı TEME->ITRS dönüşüm zincirini izler,
-    farkı ITRS sonrasında EarthLocation merkezli AltAz çerçevesine geçmesidir
-    (uydunun mutlak konumu değil, istasyondan görünen açısı hesaplanır).
-    """
+    """Topocentric elevation (deg) of a TEME position as seen from ``station``."""
     r_m = [x * 1000.0 for x in r_km]
     t = Time(time_utc.strftime('%Y-%m-%dT%H:%M:%S.%f'), format="isot", scale="utc")
     vec = CartesianRepresentation(r_m * u.m)
@@ -67,12 +52,9 @@ def elevation_deg(r_km, time_utc: datetime, station: GroundStation) -> float:
 
 
 def elevation_deg_batch(rs_km: np.ndarray, times_utc: List[datetime], station: GroundStation) -> np.ndarray:
-    """
-    elevation_deg ile aynı matematiği, bir (uydu, istasyon) çifti için TÜM
-    zaman örneklerine TEK bir astropy dönüşüm çağrısında (vektörize) uygular.
-    Tek tek Time/transform_to çağrısı astropy'de pahalı olduğundan (her
-    çağrıda ERFA rotasyon hesabı tekrarlanır), find_pass_windows içinde
-    varsayılan (gerçek) elevasyon hesabı için bu kullanılır — ~8x hızlanma.
+    """Vectorised :func:`elevation_deg` over all samples of one satellite.
+
+    A single astropy transform amortises its fixed per-call setup cost.
     """
     rs_m = np.asarray(rs_km, dtype=float) * 1000.0
     t = Time(times_utc)
@@ -88,22 +70,15 @@ def elevation_deg_batch(rs_km: np.ndarray, times_utc: List[datetime], station: G
 
 
 def elevation_deg_batch_multi(rs_km: np.ndarray, times_utc: List[datetime], station: GroundStation) -> np.ndarray:
-    """
-    elevation_deg_batch ile aynı matematiği, BİRDEN FAZLA uydunun aynı zaman
-    ızgarasındaki konum vektörlerine TEK bir astropy dönüşüm çağrısında
-    uygular. rs_km şekli (n_sat, n_time, 3); dönüş şekli (n_sat, n_time).
+    """Vectorised :func:`elevation_deg` for several satellites on a shared time grid.
 
-    Astropy'nin TEME->ITRS->AltAz zincirinde her transform_to çağrısı, veri
-    miktarından bağımsız sabit bir ERFA rotasyon-matrisi kurulum maliyeti
-    taşır (ölçüldü: ~0.38s/çağrı). elevation_deg_batch zaten bunu zaman
-    örnekleri için tek çağrıya indirmişti; burada AYNI zaman ızgarasını
-    paylaşan tüm uydular da aynı tek çağrıya batch'leniyor, böylece sabit
-    maliyet uydu sayısına bölünüyor (~0.38s/uydu -> ~0.05s/uydu, 80 uydu
-    için ölçülen ~7x hızlanma). Sonuç, ayrı ayrı çağrılan elevation_deg_batch
-    ile bit-bit aynıdır; bu sadece astropy çağrı sayısını azaltan bir
-    performans optimizasyonudur.
+    Args:
+        rs_km: TEME positions with shape ``(n_sat, n_time, 3)``.
+
+    Returns:
+        Elevations with shape ``(n_sat, n_time)``.
     """
-    rs_m = np.asarray(rs_km, dtype=float) * 1000.0  # (n_sat, n_time, 3)
+    rs_m = np.asarray(rs_km, dtype=float) * 1000.0
     t = Time(times_utc)
     vec = CartesianRepresentation(rs_m[:, :, 0] * u.m, rs_m[:, :, 1] * u.m, rs_m[:, :, 2] * u.m)
     teme_coord = TEME(vec, obstime=t)
@@ -124,18 +99,11 @@ def _windows_from_elevations(
         elevations: List[float],
         step_seconds: int,
 ) -> List[PassWindow]:
-    """
-    Bir uydunun tek bir istasyona göre zaten hesaplanmış elevasyon dizisinden
-    (times ile aynı uzunlukta), eşik (min_elevation_deg) yukarı/aşağı kesişim
-    anlarını (ardışık örnekler arası lineer interpolasyonla saniye
-    hassasiyetinde) AOS/LOS olarak işaretleyip PassWindow listesi üretir.
+    """Turn an elevation series into passes.
 
-    find_pass_windows VE compute_all_pass_windows tarafından ortak kullanılan
-    çekirdek mantık; elevasyonun NASIL hesaplandığından (tek uydu astropy
-    çağrısı mı, çok-uydu batch mi, yoksa test enjeksiyonu mu) bağımsızdır.
-
-    Not: Tarama aralığının sonunda hâlâ devam eden (LOS'a ulaşmamış) bir geçiş
-    varsa, tamamlanmamış olduğu için sonuçlara dahil edilmez.
+    AOS and LOS are the upward and downward crossings of the station's minimum
+    elevation, linearly interpolated between samples. A pass still in
+    progress at the end of the series is discarded.
     """
     windows: List[PassWindow] = []
     in_pass = False
@@ -178,26 +146,18 @@ def find_pass_windows(
         step_seconds: int = DEFAULT_PASS_SCAN_STEP_SECONDS,
         elevation_func: Callable[[np.ndarray, datetime, GroundStation], float] = elevation_deg,
 ) -> List[PassWindow]:
-    """
-    [start_utc, end_utc] aralığını step_seconds adımlarla tarayıp, elevasyonun
-    station.min_elevation_deg eşiğini yukarı kestiği an AOS, aşağı kestiği an
-    LOS kabul edilir.
+    """Passes of one satellite over one station within ``[start_utc, end_utc]``.
 
-    propagate_func ve elevation_func dependency injection ile alınır
-    (propagate_func, processing/propagate_wrapper.py içindeki
-    propagate_satrec_single ile aynı imza); bu sayede gerçek SGP4/astropy
-    çağırmadan sahte/deterministik fonksiyonlarla test edilebilir.
+    ``propagate_func`` and ``elevation_func`` are injectable so the scan can be
+    tested without SGP4 or astropy.
     """
     n_steps = int((end_utc - start_utc).total_seconds() // step_seconds) + 1
     times = [start_utc + timedelta(seconds=i * step_seconds) for i in range(n_steps)]
     rs = [propagate_func(satrec, t)[0] for t in times]
 
     if elevation_func is elevation_deg:
-        # Varsayılan (gerçek astropy) elevasyon hesabı: tüm örnekleri tek seferde
-        # vektörize ederek hesapla (bkz. elevation_deg_batch docstring'i).
         elevations = list(elevation_deg_batch(np.array(rs), times, station))
     else:
-        # Test/enjeksiyon amaçlı sahte elevation_func: örnek başına çağrılır.
         elevations = [elevation_func(r, t, station) for r, t in zip(rs, times)]
 
     return _windows_from_elevations(sat_id, sat_name, station, times, elevations, step_seconds)
@@ -212,18 +172,11 @@ def compute_all_pass_windows(
         step_seconds: int = DEFAULT_PASS_SCAN_STEP_SECONDS,
         elevation_func: Callable[[np.ndarray, datetime, GroundStation], float] = elevation_deg,
 ) -> List[PassWindow]:
-    """
-    Birden fazla uydu x birden fazla istasyon için tüm geçiş pencerelerini
-    toplu hesaplar.
+    """Passes of every satellite over every station.
 
-    Performans: varsayılan (gerçek astropy) elevation_func kullanıldığında,
-    her istasyon için TÜM uyduların TEME konumları tek bir astropy
-    transform_to çağrısında batch'lenir (bkz. elevation_deg_batch_multi) —
-    istasyon başına uydu sayısı kadar ayrı astropy çağrısı yapmak yerine TEK
-    çağrı yapılır. Ölçülen etki: 80 uydu x 1 istasyon için ~30s -> ~4.3s.
-    Test/enjeksiyon amaçlı sahte elevation_func verildiğinde (gerçek astropy
-    çağrılmadığından batch'lemeye gerek/imkan yok), eski uydu-başına-çağrı
-    yoluna (find_pass_windows) düşülür.
+    With the default elevation function all satellites are transformed per
+    station in one batched astropy call; an injected function falls back to
+    per-satellite scanning.
     """
     if elevation_func is not elevation_deg:
         all_windows: List[PassWindow] = []
@@ -241,14 +194,11 @@ def compute_all_pass_windows(
     n_steps = int((end_utc - start_utc).total_seconds() // step_seconds) + 1
     times = [start_utc + timedelta(seconds=i * step_seconds) for i in range(n_steps)]
 
-    # (n_sat, n_time, 3) — tüm uydular için TEME konumları, tüm istasyonlarda
-    # paylaşılan aynı zaman ızgarasında (istasyona bağlı değildir, bu yüzden
-    # istasyon döngüsünün dışında bir kere hesaplanır).
     rs_all = np.array([[propagate_func(satrec, t)[0] for t in times] for _, _, satrec in satellites])
 
     all_windows: List[PassWindow] = []
     for station in stations:
-        elevations_all = elevation_deg_batch_multi(rs_all, times, station)  # (n_sat, n_time)
+        elevations_all = elevation_deg_batch_multi(rs_all, times, station)
         for sat_idx, (sat_id, sat_name, _) in enumerate(satellites):
             all_windows.extend(_windows_from_elevations(
                 sat_id, sat_name, station, times, elevations_all[sat_idx], step_seconds

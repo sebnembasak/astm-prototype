@@ -5,23 +5,6 @@ from typing import Dict, List
 
 from processing.ground_station import PassWindow
 
-"""
-Bir istasyonda aynı anda yalnızca bir uydudan veri indirilebilir. Her
-PassWindow zaten kendi station_name'ine özgü bir geometridir (AOS/LOS, o
-istasyonun lat/lon'una göre hesaplanmıştır) — bir pencere başka bir
-istasyona "aktarılamaz", çünkü o istasyonun o anda o uyduyla görüş hattı
-olduğu garanti değildir. Bu nedenle çizelgeleme, istasyon başına bağımsız
-bir tek-kaynak (single-resource) problemdir.
-
-Algoritma: Earliest-Finish-Time (EFT) greedy. Tek kaynak için bu, çakışmasız
-maksimum geçiş sayısını seçmede ispatlanmış optimaldir (klasik interval
-scheduling teoremi) — ILP/OR-Tools gibi ağır bağımlılıklar gerekmez.
-
-İstasyon sayısının kapasiteyi artırması, çakışmaların istasyonlar arasında
-"dağıtılmasından" değil, her istasyonun (farklı coğrafi konumda, dolayısıyla
-farklı/örtüşen uydu kümesini gören) kendi kuyruğunun küçülmesinden gelir.
-"""
-
 
 @dataclass
 class ScheduleAssignment:
@@ -39,16 +22,16 @@ class ScheduleResult:
     total_passes: int
     missed_passes: int
     missed_duration_s: float
-    capacity_loss_ratio: float  # missed_passes / total_passes
-    station_utilization: Dict[str, int]  # istasyon adı -> atanan geçiş sayısı
+    capacity_loss_ratio: float
+    station_utilization: Dict[str, int]
 
 
 def schedule_passes(windows: List[PassWindow]) -> ScheduleResult:
-    """
-    Geçişleri kendi istasyonlarına göre gruplar, her istasyonun kuyruğunda
-    LOS zamanına göre (earliest finish time) sıralı greedy atama yapar:
-    istasyon o anda boşsa geçiş atanır, değilse (önceki geçiş henüz
-    bitmediyse) çakışmadan kaybedilmiş sayılır.
+    """Assign passes per station with earliest-finish-time greedy scheduling.
+
+    Each station is an independent single resource, and EFT maximises the
+    number of non-overlapping passes it can serve. Passes that cannot be
+    assigned count as missed.
     """
     by_station: Dict[str, List[PassWindow]] = defaultdict(list)
     for w in windows:
