@@ -55,7 +55,7 @@ Gerçek dünyada SSO ağırlıklı yer gözlem operatörleri bu nedenle kutup/ya
 #### Veri ve Varsayımlar Şeffaflığı
 | Parametre | Etiket |
 |---|---|
-| TLE verisi | **Gerçek** (Celestrak `stations`/`visual`/`debris`/`resource`, canlı fetch) |
+| TLE verisi | **Gerçek** (Celestrak `stations`/`active`/`resource` ve dört parçalanma enkazı grubu, canlı fetch; grup başına en fazla iki saatte bir) |
 | Senaryo uydu seçimi | **Gerçek veri**, referans SSO profiline en yakın nesneler — operatörün kendi constellation'ı değil, benzer yörünge fiziğine sahip gerçek nesneler |
 | İstasyon koordinatları | **Gerçek koordinat**, varsayımsal aday havuzu (fiilen kurulu istasyon iddiası yok) |
 | `min_elevation_deg=10°` | **Mühendislik varsayımı**, SATCOM endüstri pratiğine uygun (ITU-R P.618), operatöre özgü kalibre edilmemiş |

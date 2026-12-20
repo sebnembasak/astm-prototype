@@ -25,12 +25,21 @@ MIN_FETCH_INTERVAL = timedelta(hours=2)
 RETRY_AFTER_FAILURE = timedelta(minutes=15)
 TLE_LINE_LENGTH = 69
 
+CELESTRAK_GP_URL = "https://celestrak.org/NORAD/elements/gp.php?GROUP={group}&FORMAT=tle"
+
 CELESTRAK_GROUPS = {
-    "stations": "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle",
-    "active": "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle",
-    "debris": "https://celestrak.org/NORAD/elements/gp.php?GROUP=debris&FORMAT=tle",
-    # Mostly sun-synchronous Earth-observation satellites; the pool for ground-scheduling scenarios.
-    "resource": "https://celestrak.org/NORAD/elements/gp.php?GROUP=resource&FORMAT=tle",
+    group: CELESTRAK_GP_URL.format(group=group)
+    for group in (
+        "stations",
+        "active",
+        # Mostly sun-synchronous Earth-observation satellites; the pool for ground-scheduling scenarios.
+        "resource",
+        # Celestrak has no catch-all debris group; these are the fragmentation events it tracks.
+        "fengyun-1c-debris",
+        "cosmos-2251-debris",
+        "iridium-33-debris",
+        "cosmos-1408-debris",
+    )
 }
 
 TleRecord = Tuple[str, str, str]
