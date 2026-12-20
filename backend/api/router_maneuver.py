@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import datetime
 from service.maneuver_service import maneuver_service
 
@@ -7,10 +7,10 @@ router = APIRouter(prefix="/maneuver", tags=["Maneuver Optimization"])
 
 
 class ManeuverRequest(BaseModel):
-    sat_id_primary: int
-    sat_id_secondary: int
+    sat_id_primary: int = Field(..., ge=1)
+    sat_id_secondary: int = Field(..., ge=1)
     tca: datetime
-    target_miss_km: float = 1.0
+    target_miss_km: float = Field(1.0, gt=0, le=100)
 
 
 class ManeuverResponse(BaseModel):

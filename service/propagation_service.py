@@ -24,7 +24,9 @@ class PropagationService:
                 Düşük değer = Daha pürüzsüz çizgi ama daha çok işlemci yükü.
         """
 
-        # uydunun sgp4 modelini TLE servisinden al
+        if step_seconds <= 0:
+            raise ValueError("step_seconds must be positive")
+
         satrec = tle_service.get_satrec_by_id(sat_id)
         if not satrec:
             raise ValueError(f"Bu id ile uydu bulunamadı. ID: {sat_id}")

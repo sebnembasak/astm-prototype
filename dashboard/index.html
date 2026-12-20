@@ -545,7 +545,7 @@
                                     <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
                                        title="Senaryoda kullanılacak uydu sayısı. 525km/97.5° SSO referans profiline en yakın gerçek Celestrak nesneleri seçilir"></i>
                                 </label>
-                                <input type="number" id="gs-num-satellites" class="form-control bg-dark text-white border-secondary" value="10" min="1">
+                                <input type="number" id="gs-num-satellites" class="form-control bg-dark text-white border-secondary" value="10" min="1" max="200">
                             </div>
                             <div class="mb-3">
                                 <label class="form-label small">
@@ -553,7 +553,7 @@
                                     <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
                                        title="Aday istasyon havuzundan (Ankara dahil, 12 lokasyon) ilk N tanesi kullanılır."></i>
                                 </label>
-                                <input type="number" id="gs-num-stations" class="form-control bg-dark text-white border-secondary" value="1" min="1" max="12">
+                                <input type="number" id="gs-num-stations" class="form-control bg-dark text-white border-secondary" value="1" min="1" max="13">
                             </div>
                             <div class="mb-3">
                                 <label class="form-label small">
@@ -561,7 +561,7 @@
                                     <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
                                        title="Geçişlerin hesaplanacağı zaman penceresi. Varsayılan 24 saat, günlük operasyon döngüsünü temsil eder."></i>
                                 </label>
-                                <input type="number" id="gs-duration-hours" class="form-control bg-dark text-white border-secondary" value="24" min="1">
+                                <input type="number" id="gs-duration-hours" class="form-control bg-dark text-white border-secondary" value="24" min="1" max="72">
                             </div>
                             <button class="btn btn-outline-info w-100 py-2" onclick="runGroundScenario()">
                                 <i class="fas fa-play me-2"></i>Senaryoyu Çalıştır
@@ -906,7 +906,7 @@
                         <div class="col-md-6">
                             <h6 class="text-info border-bottom border-secondary pb-2">Çözüm Hesapla</h6>
                             <label class="form-label small">Hedef Güvenli Mesafe (km):</label>
-                            <input type="number" id="target-miss" class="form-control bg-dark text-white border-secondary mb-3" value="2.0">
+                            <input type="number" id="target-miss" class="form-control bg-dark text-white border-secondary mb-3" value="2.0" min="0.1" max="100" step="0.1">
                             <button class="btn btn-warning w-100 py-2" onclick="calculateManeuver()">
                                 <i class="fas fa-calculator me-2"></i>Delta-V Hesapla
                             </button>

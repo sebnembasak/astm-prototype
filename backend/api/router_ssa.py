@@ -1,8 +1,29 @@
-from fastapi import APIRouter, HTTPException
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from backend.api.pagination import Page, PageParams, page_params
 from service.ssa_service import ssa_service
-from backend.models.db import get_conn  # Veritabanı bağlantısı için
 
 router = APIRouter(prefix="/ssa", tags=["SSA Intelligence"])
+
+
+class SSAResultSchema(BaseModel):
+    sat_name: Optional[str]
+    predicted_category: Optional[str]
+    confidence: Optional[float]
+    cluster_id: Optional[int]
+    is_anomaly: Optional[int]
+    predicted_country: Optional[str]
+    decay_risk: Optional[str]
+    regime_label: str
+
+
+class SSAPredictionSchema(BaseModel):
+    category: Optional[str]
+    confidence: Optional[float]
+    cluster_id: Optional[int]
 
 
 @router.post("/train")
@@ -17,32 +38,10 @@ async def run_analysis():
     return {"status": "Analysis completed", "processed_satellites": count}
 
 
-@router.get("/results")
-async def get_ssa_results(limit: int = 50, page: int = 1):
-    import math
-    offset = (page - 1) * limit
-    conn = get_conn()
-    cur = conn.cursor()
-    cur.execute("SELECT COUNT(*) FROM satellite_intelligence")
-    total = cur.fetchone()[0]
-    cur.execute("""
-        SELECT s.sat_name, si.predicted_category, si.confidence,
-               si.cluster_id, si.is_anomaly, si.predicted_country, si.decay_risk
-        FROM satellite_intelligence si
-        JOIN raw_tles s ON si.sat_id = s.id
-        ORDER BY si.predicted_at DESC LIMIT ? OFFSET ?
-    """, (limit, offset))
-    rows = cur.fetchall()
-    conn.close()
-
-    ssa_service.ensure_models_loaded()
-    items = []
-    for row in rows:
-        d = dict(row)
-        regime = ssa_service.regime_map.get(d['cluster_id'])
-        d['regime_label'] = regime['name'] if regime else "Bilinmeyen Yörünge"
-        items.append(d)
-    return {"items": items, "total": total, "page": page, "limit": limit, "pages": math.ceil(total / limit)}
+@router.get("/results", response_model=Page[SSAResultSchema])
+async def get_ssa_results(params: PageParams = Depends(page_params)):
+    items, total = ssa_service.list_results(params.limit, params.offset)
+    return Page.build(items, total, params)
 
 
 @router.get("/regimes")
@@ -52,18 +51,12 @@ async def get_regimes():
     return ssa_service.regime_map
 
 
-@router.get("/prediction/{sat_id}")
+@router.get("/prediction/{sat_id}", response_model=SSAPredictionSchema)
 async def get_ssa_prediction(sat_id: int):
-    conn = get_conn()
-    cur = conn.cursor()
-    cur.execute(
-        "SELECT predicted_category as category, confidence, cluster_id FROM satellite_intelligence WHERE sat_id = ? ORDER BY predicted_at DESC LIMIT 1",
-        (sat_id,))
-    row = cur.fetchone()
-    conn.close()
-    if not row:
-        return None
-    return dict(row)
+    prediction = ssa_service.get_prediction(sat_id)
+    if prediction is None:
+        raise HTTPException(status_code=404, detail=f"No prediction for satellite {sat_id}")
+    return prediction
 
 
 @router.get("/status")

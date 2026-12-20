@@ -1,7 +1,6 @@
 import logging
-import math
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 from sgp4.api import Satrec
@@ -66,11 +65,11 @@ class ConjunctionService:
                     sat1_name=names[id1],
                     sat2_name=names[id2],
                 )
-            except (RuntimeError, ValueError):
+            except RuntimeError:
                 logger.warning("Conjunction assessment failed for pair %s-%s", id1, id2, exc_info=True)
                 continue
 
-            if conj is not None and self._should_save(conj):
+            if self._should_save(conj):
                 alerts.append((
                     id1, id2, conj.tca.isoformat(), conj.miss_distance_km,
                     conj.rel_velocity_km_s, conj.score, conj.event_type, created_at,
@@ -137,17 +136,16 @@ class ConjunctionService:
         finally:
             conn.close()
 
-    def get_alerts(self, limit: int = 50, event_type: str = "COLLISION", page: int = 1) -> Dict[str, Any]:
-        """Return a page of alerts filtered by a comma-separated list of event types."""
-        event_types = [t.strip() for t in event_type.split(",") if t.strip()]
+    def get_alerts(
+            self, event_types: Sequence[str], limit: int, offset: int,
+    ) -> Tuple[List[Dict[str, Any]], int]:
+        """Return one page of alerts of the given event types, highest score first."""
         placeholders = ",".join("?" * len(event_types))
-        offset = (page - 1) * limit
-
         conn = get_conn()
         try:
             total = conn.execute(
                 f"SELECT COUNT(*) FROM conjunction_alerts WHERE event_type IN ({placeholders})",
-                event_types,
+                tuple(event_types),
             ).fetchone()[0]
             rows = conn.execute(f"""
                 SELECT a.id, a.sat1_id, a.sat2_id, a.tca, a.miss_distance_km, a.rel_velocity_km_s,
@@ -162,14 +160,7 @@ class ConjunctionService:
             """, (*event_types, limit, offset)).fetchall()
         finally:
             conn.close()
-
-        return {
-            "items": [dict(row) for row in rows],
-            "total": total,
-            "page": page,
-            "limit": limit,
-            "pages": math.ceil(total / limit) if limit else 1,
-        }
+        return [dict(row) for row in rows], total
 
 
 conjunction_service = ConjunctionService()

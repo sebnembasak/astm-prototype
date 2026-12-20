@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.models.db import get_conn
 from ground_scheduling_config import (
@@ -17,13 +17,18 @@ from service.capacity_planning_service import capacity_planning_service
 
 router = APIRouter(prefix="/ground-scheduling", tags=["Ground Station Scheduling"])
 
+MAX_SCENARIO_SATELLITES = 200
+MAX_SCENARIO_STATIONS = len(CANDIDATE_GROUND_STATIONS)
+MAX_SCENARIO_DURATION_HOURS = 72
+MAX_SCENARIO_GRID_SIZE = 20
+
 
 class GroundStationIn(BaseModel):
-    name: str
-    lat: float
-    lon: float
-    alt_km: float = DEFAULT_STATION_ALT_KM
-    min_elevation_deg: float = DEFAULT_MIN_ELEVATION_DEG
+    name: str = Field(..., min_length=1, max_length=100)
+    lat: float = Field(..., ge=-90, le=90)
+    lon: float = Field(..., ge=-180, le=180)
+    alt_km: float = Field(DEFAULT_STATION_ALT_KM, ge=-0.5, le=10)
+    min_elevation_deg: float = Field(DEFAULT_MIN_ELEVATION_DEG, ge=0, lt=90)
 
 
 class GroundStationOut(GroundStationIn):
@@ -40,6 +45,19 @@ class ScenarioResultOut(BaseModel):
     capacity_loss_pct: float
     additional_stations_for_target: Optional[int]
     additional_stations_path: Optional[List[str]]
+
+
+def _parse_counts(raw: Optional[str], name: str, upper: int) -> List[int]:
+    """Parse a comma-separated list of positive integers bounded by ``upper``."""
+    if not raw:
+        return []
+    try:
+        values = [int(part) for part in raw.split(",") if part.strip()]
+    except ValueError:
+        raise HTTPException(status_code=422, detail=f"{name} must be a comma-separated list of integers.")
+    if not values or any(not 1 <= v <= upper for v in values):
+        raise HTTPException(status_code=422, detail=f"{name} values must be between 1 and {upper}.")
+    return values
 
 
 @router.get("/stations", response_model=List[GroundStationOut])
@@ -66,7 +84,7 @@ async def create_ground_station(station: GroundStationIn):
     conn.commit()
     new_id = cur.lastrowid
     conn.close()
-    return {**station.dict(), "id": new_id, "created_at": now}
+    return {**station.model_dump(), "id": new_id, "created_at": now}
 
 
 @router.get("/candidate-stations")
@@ -80,9 +98,9 @@ async def get_candidate_stations():
 
 @router.get("/scenario", response_model=ScenarioResultOut)
 async def run_single_scenario(
-        num_satellites: int = Query(..., gt=0),
-        num_stations: int = Query(..., gt=0),
-        duration_hours: int = Query(DEFAULT_SCENARIO_DURATION_HOURS, gt=0),
+        num_satellites: int = Query(..., ge=1, le=MAX_SCENARIO_SATELLITES),
+        num_stations: int = Query(..., ge=1, le=MAX_SCENARIO_STATIONS),
+        duration_hours: int = Query(DEFAULT_SCENARIO_DURATION_HOURS, ge=1, le=MAX_SCENARIO_DURATION_HOURS),
 ):
     """Tek bir (uydu sayısı, istasyon sayısı) kombinasyonu için kapasite kaybı senaryosu çalıştırır."""
     try:
@@ -96,7 +114,7 @@ async def run_single_scenario(
 async def run_scenario_grid(
         satellite_counts: Optional[str] = Query(None, description="Virgülle ayrılmış uydu sayıları, örn: 3,10,30,80"),
         station_counts: Optional[str] = Query(None, description="Virgülle ayrılmış istasyon sayıları, örn: 1,2,3"),
-        duration_hours: int = Query(DEFAULT_SCENARIO_DURATION_HOURS, gt=0),
+        duration_hours: int = Query(DEFAULT_SCENARIO_DURATION_HOURS, ge=1, le=MAX_SCENARIO_DURATION_HOURS),
 ):
     """
     Büyüme hedefine paralel uydu sayıları (varsayılan 3/10/30/80)
@@ -104,8 +122,13 @@ async def run_scenario_grid(
     için kapasite kaybı senaryosu üretir. Dashboard'daki senaryo karşılaştırma
     grafiğinin veri kaynağıdır.
     """
-    sat_counts = [int(x) for x in satellite_counts.split(",")] if satellite_counts else SCENARIO_SATELLITE_COUNTS
-    stat_counts = [int(x) for x in station_counts.split(",")] if station_counts else SCENARIO_STATION_COUNTS
+    sat_counts = _parse_counts(satellite_counts, "satellite_counts", MAX_SCENARIO_SATELLITES) or SCENARIO_SATELLITE_COUNTS
+    stat_counts = _parse_counts(station_counts, "station_counts", MAX_SCENARIO_STATIONS) or SCENARIO_STATION_COUNTS
+    if len(sat_counts) * len(stat_counts) > MAX_SCENARIO_GRID_SIZE:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Scenario grid is limited to {MAX_SCENARIO_GRID_SIZE} combinations.",
+        )
 
     try:
         results = capacity_planning_service.run_all_scenarios(sat_counts, stat_counts, duration_hours)

@@ -1,6 +1,9 @@
-from fastapi import APIRouter, HTTPException, Query
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from typing import List, Optional, Dict, Any
+
+from backend.api.pagination import Page, PageParams, page_params
 from service.tle_service import tle_service
 
 router = APIRouter(prefix="/tle", tags=["TLE Data"])
@@ -11,17 +14,6 @@ class SatelliteSchema(BaseModel):
     sat_name: str
     epoch: Optional[str]
     source: Optional[str]
-
-
-class PageMeta(BaseModel):
-    total: int
-    page: int
-    limit: int
-    pages: int
-
-
-class SatellitePageResponse(PageMeta):
-    items: List[SatelliteSchema]
 
 
 class TLEUpdateResponse(BaseModel):
@@ -50,10 +42,11 @@ async def refresh_tles():
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/list", response_model=SatellitePageResponse)
-async def list_satellites(page: int = 1, limit: int = 50):
+@router.get("/list", response_model=Page[SatelliteSchema])
+async def list_satellites(params: PageParams = Depends(page_params)):
     """Sistemdeki uyduları sayfalı listeler."""
-    return tle_service.get_all_satellites(limit=limit, page=page)
+    items, total = tle_service.list_satellites(params.limit, params.offset)
+    return Page.build(items, total, params)
 
 
 @router.get("/count")
@@ -63,10 +56,14 @@ async def get_satellite_count():
     return {"count": count}
 
 
-@router.get("/search", response_model=SatellitePageResponse)
-async def search_satellites(q: str = Query(..., min_length=2), page: int = 1, limit: int = 50):
+@router.get("/search", response_model=Page[SatelliteSchema])
+async def search_satellites(
+        q: str = Query(..., min_length=2, max_length=100),
+        params: PageParams = Depends(page_params),
+):
     """Uydu ismine göre arama yapar, sayfalı döner."""
-    return tle_service.search_satellites(q, limit=limit, page=page)
+    items, total = tle_service.search_satellites(q, params.limit, params.offset)
+    return Page.build(items, total, params)
 
 
 @router.get("/history/{sat_id}", response_model=List[TLEHistoryEntrySchema])

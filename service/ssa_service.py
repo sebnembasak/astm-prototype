@@ -4,6 +4,7 @@ import json
 import joblib
 from pathlib import Path
 from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Tuple
 from sklearn.ensemble import RandomForestClassifier, IsolationForest
 from sklearn.mixture import GaussianMixture
 from sklearn.neighbors import LocalOutlierFactor
@@ -360,6 +361,46 @@ class SSAService:
             with open(self.metrics_path, "r") as f:
                 return json.load(f)
         return None
+
+    def list_results(self, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
+        """Return one page of stored predictions, newest first, labelled with their orbit regime."""
+        conn = get_conn()
+        try:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM satellite_intelligence si JOIN raw_tles s ON si.sat_id = s.id"
+            ).fetchone()[0]
+            rows = conn.execute("""
+                SELECT s.sat_name, si.predicted_category, si.confidence,
+                       si.cluster_id, si.is_anomaly, si.predicted_country, si.decay_risk
+                FROM satellite_intelligence si
+                JOIN raw_tles s ON si.sat_id = s.id
+                ORDER BY si.predicted_at DESC
+                LIMIT ? OFFSET ?
+            """, (limit, offset)).fetchall()
+        finally:
+            conn.close()
+
+        self.ensure_models_loaded()
+        items = []
+        for row in rows:
+            item = dict(row)
+            regime = self.regime_map.get(item["cluster_id"])
+            item["regime_label"] = regime["name"] if regime else "Bilinmeyen Yörünge"
+            items.append(item)
+        return items, total
+
+    def get_prediction(self, sat_id: int) -> Optional[Dict[str, Any]]:
+        """Return the latest stored prediction for a satellite, if any."""
+        conn = get_conn()
+        try:
+            row = conn.execute(
+                "SELECT predicted_category AS category, confidence, cluster_id "
+                "FROM satellite_intelligence WHERE sat_id = ? ORDER BY predicted_at DESC LIMIT 1",
+                (sat_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+        return dict(row) if row else None
 
     def get_pending_classification_count(self):
         conn = get_conn()

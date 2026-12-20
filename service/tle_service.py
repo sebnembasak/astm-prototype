@@ -1,4 +1,3 @@
-import sqlite3
 from typing import List, Optional, Dict, Any, Tuple
 from backend.models.db import get_conn
 from ingest.tle_fetcher import fetch_and_store
@@ -18,21 +17,18 @@ class TleService:
         count = fetch_and_store()
         return count
 
-    def get_all_satellites(self, limit: int = 50, page: int = 1) -> Dict[str, Any]:
-        """Kayıtlı uyduların sayfalı listesini döner."""
-        offset = (page - 1) * limit
+    def list_satellites(self, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
+        """Return one page of the catalogue ordered by name, together with the total count."""
         conn = get_conn()
-        cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) FROM raw_tles")
-        total = cur.fetchone()[0]
-        cur.execute(
-            "SELECT id, sat_name, epoch, source, fetched_at, line1, line2 FROM raw_tles ORDER BY sat_name LIMIT ? OFFSET ?",
-            (limit, offset),
-        )
-        items = [dict(row) for row in cur.fetchall()]
-        conn.close()
-        import math
-        return {"items": items, "total": total, "page": page, "limit": limit, "pages": math.ceil(total / limit) if limit else 1}
+        try:
+            total = conn.execute("SELECT COUNT(*) FROM raw_tles").fetchone()[0]
+            rows = conn.execute(
+                "SELECT id, sat_name, epoch, source, fetched_at FROM raw_tles ORDER BY sat_name LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+        finally:
+            conn.close()
+        return [dict(row) for row in rows], total
 
     def get_all_tles(self) -> List[Dict[str, Any]]:
         """Return every catalogued TLE without pagination, ordered by row id."""
@@ -103,21 +99,22 @@ class TleService:
         finally:
             conn.close()
 
-    def search_satellites(self, query: str, limit: int = 50, page: int = 1) -> Dict[str, Any]:
-        """İsme göre uydu arar, sayfalı döner."""
-        import math
-        offset = (page - 1) * limit
+    def search_satellites(self, query: str, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
+        """Case-insensitive substring search on satellite names."""
+        pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         conn = get_conn()
-        cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) FROM raw_tles WHERE sat_name LIKE ?", (f"%{query}%",))
-        total = cur.fetchone()[0]
-        cur.execute(
-            "SELECT id, sat_name, line1, line2, epoch, source FROM raw_tles WHERE sat_name LIKE ? LIMIT ? OFFSET ?",
-            (f"%{query}%", limit, offset),
-        )
-        items = [dict(row) for row in cur.fetchall()]
-        conn.close()
-        return {"items": items, "total": total, "page": page, "limit": limit, "pages": math.ceil(total / limit) if limit else 1}
+        try:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM raw_tles WHERE sat_name LIKE ? ESCAPE '\\'", (pattern,)
+            ).fetchone()[0]
+            rows = conn.execute(
+                "SELECT id, sat_name, epoch, source FROM raw_tles WHERE sat_name LIKE ? ESCAPE '\\' "
+                "ORDER BY sat_name LIMIT ? OFFSET ?",
+                (pattern, limit, offset),
+            ).fetchall()
+        finally:
+            conn.close()
+        return [dict(row) for row in rows], total
 
     def get_satellite_by_id(self, sat_id: int) -> Optional[Dict[str, Any]]:
         """ID'ye göre tek bir uydu verisini döner."""

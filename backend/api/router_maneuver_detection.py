@@ -1,6 +1,9 @@
-from fastapi import APIRouter
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from typing import Optional, Dict, Any
+
+from backend.api.pagination import Page, PageParams, page_params
 from service.maneuver_detection_service import maneuver_detection_service
 
 router = APIRouter(prefix="/maneuver-detection", tags=["Maneuver Detection"])
@@ -11,17 +14,38 @@ class DetectionRunResponse(BaseModel):
     new_events: int
 
 
+class ManeuverEventSchema(BaseModel):
+    id: int
+    norad_id: int
+    sat_name: Optional[str]
+    epoch_before: str
+    epoch_after: str
+    dt_hours: float
+    delta_semi_major_km: float
+    delta_inclination_deg: float
+    delta_eccentricity: float
+    velocity_residual_m_s: float
+    maneuver_type: str
+    confidence: float
+    estimated_dv_m_s: float
+    detected_at: str
+
+
 @router.post("/run", response_model=DetectionRunResponse)
 async def run_detection():
-    """
-    tle_history'deki ardışık epoch çiftlerini tarayarak manevra tespiti yapar.
-    Yeni tespit edilen olaylar maneuver_events tablosuna eklenir.
-    """
+    """Scan consecutive archived TLE epochs and store newly detected maneuvers."""
     new_count = maneuver_detection_service.detect_all_satellites()
     return {"status": "completed", "new_events": new_count}
 
 
-@router.get("/events")
-async def get_events(limit: int = 50, page: int = 1, sat_id: Optional[int] = None) -> Dict[str, Any]:
-    """Tespit edilen manevra olaylarını sayfalı döner (epoch_after DESC)."""
-    return maneuver_detection_service.get_maneuver_events(sat_id, limit=limit, page=page)
+@router.get("/events", response_model=Page[ManeuverEventSchema])
+async def get_events(
+        params: PageParams = Depends(page_params),
+        sat_id: Optional[int] = Query(None, ge=1),
+):
+    """Return a page of detected maneuvers, newest first."""
+    try:
+        items, total = maneuver_detection_service.get_maneuver_events(params.limit, params.offset, sat_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return Page.build(items, total, params)

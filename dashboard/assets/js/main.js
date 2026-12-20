@@ -205,9 +205,10 @@
             }
             searchTimeout = setTimeout(async () => {
                 try {
-                    const res = await fetch(`${API_BASE}/tle/search?q=${query}`);
+                    const res = await fetch(`${API_BASE}/tle/search?q=${encodeURIComponent(query)}&limit=8`);
+                    if (!res.ok) return;
                     const data = await res.json();
-                    renderMapSearchResults(data);
+                    renderMapSearchResults(data.items);
                 } catch(e) { console.error(e); }
             }, 300);
         });
@@ -1191,7 +1192,7 @@ async function calculateManeuver() {
         try {
             const satRes = await fetch(`${API_BASE}/tle/list?limit=15`);
             const satResp = await satRes.json();
-            const sats = satResp.items ?? satResp;
+            const sats = satResp.items;
             for (const sat of sats) {
                 try {
                     const pathRes = await fetch(`${API_BASE}/orbit/propagate/${sat.id}?duration_minutes=1&step_seconds=1`);
