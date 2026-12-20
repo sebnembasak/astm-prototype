@@ -29,17 +29,9 @@ class ScreeningResponse(BaseModel):
 
 @router.post("/run-screening", response_model=ScreeningResponse)
 async def run_screening():
-    """
-    Manuel olarak çarpışma taramasını tetikler.
-    O anki zamandan itibaren 2 saatlik pencereyi tarar.
-    """
+    """Run catalogue-wide conjunction screening for the next two hours."""
     try:
-        result = conjunction_service.run_conjunction_screening()
-        return {
-            "status": "completed",
-            "processed_pairs": result["processed_pairs"],
-            "alerts_saved": result["alerts_saved"]
-        }
+        return conjunction_service.run_conjunction_screening()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

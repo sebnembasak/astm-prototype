@@ -34,6 +34,17 @@ class TleService:
         import math
         return {"items": items, "total": total, "page": page, "limit": limit, "pages": math.ceil(total / limit) if limit else 1}
 
+    def get_all_tles(self) -> List[Dict[str, Any]]:
+        """Return every catalogued TLE without pagination, ordered by row id."""
+        conn = get_conn()
+        try:
+            rows = conn.execute(
+                "SELECT id, norad_id, sat_name, line1, line2, epoch FROM raw_tles ORDER BY id"
+            ).fetchall()
+        finally:
+            conn.close()
+        return [dict(row) for row in rows]
+
     def get_satellites_by_orbit_profile(
             self,
             limit: int = 100,

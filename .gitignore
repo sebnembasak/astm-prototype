@@ -24,9 +24,5 @@ data/
 # Diğer
 node_modules/
 
-# Yardımcı araç yapılandırma ve analiz klasörleri
-.claude_analysis/
-.claude/
-
 # Proje veritabanı (kök dizin)
 astm.db
