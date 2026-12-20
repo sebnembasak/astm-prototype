@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from backend.api.pagination import Page, PageParams, page_params
+from backend.api.security import PROTECTED
 from service.tle_service import tle_service
 
 router = APIRouter(prefix="/tle", tags=["TLE Data"])
@@ -32,7 +33,7 @@ class TLEHistoryEntrySchema(BaseModel):
     archived_at: Optional[str]
 
 
-@router.post("/refresh", response_model=TLEUpdateResponse)
+@router.post("/refresh", response_model=TLEUpdateResponse, dependencies=PROTECTED)
 def refresh_tles():
     """Fetch the latest TLEs from Celestrak and update the catalogue."""
     try:

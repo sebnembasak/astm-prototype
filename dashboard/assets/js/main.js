@@ -1,6 +1,8 @@
         const API_BASE = "http://localhost:8000";
 
         const PAGE_LIMIT = 50;
+        const API_KEY_HEADER = 'X-API-Key';
+        const API_KEY_STORAGE = 'astm.apiKey';
 
         let satCurrentPage    = 1;
         let alertCurrentPage  = 1;
@@ -174,6 +176,76 @@
             const el = document.getElementById('loadingOverlay');
             document.getElementById('loadingText').innerText = text;
             el.style.display = show ? 'flex' : 'none';
+        }
+
+        /** Asks the operator for the API key; resolves to null when cancelled. */
+        function requestApiKey(message) {
+            return new Promise(resolve => {
+                const modalEl = document.getElementById('apiKeyModal');
+                const form = document.getElementById('apiKeyForm');
+                const input = document.getElementById('apiKeyInput');
+                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                let key = null;
+
+                const onSubmit = event => {
+                    event.preventDefault();
+                    key = input.value.trim() || null;
+                    modal.hide();
+                };
+
+                document.getElementById('apiKeyMessage').textContent = message;
+                input.value = '';
+                form.addEventListener('submit', onSubmit);
+                modalEl.addEventListener('shown.bs.modal', () => input.focus(), { once: true });
+                modalEl.addEventListener('hidden.bs.modal', () => {
+                    form.removeEventListener('submit', onSubmit);
+                    resolve(key);
+                }, { once: true });
+                modal.show();
+            });
+        }
+
+        // The loading overlay sits above Bootstrap modals, so it is hidden while the key is entered.
+        async function withOverlayHidden(task) {
+            const overlay = document.getElementById('loadingOverlay');
+            const previous = overlay.style.display;
+            overlay.style.display = 'none';
+            try {
+                return await task();
+            } finally {
+                overlay.style.display = previous;
+            }
+        }
+
+        /**
+         * Calls a protected endpoint with the session's API key and returns the JSON body.
+         * Prompts for the key when none is stored or the server rejects it.
+         */
+        async function authorizedJson(url, options = {}) {
+            let message = 'Bu işlem için API anahtarı gerekiyor.';
+            for (;;) {
+                let key = sessionStorage.getItem(API_KEY_STORAGE);
+                if (!key) {
+                    key = await withOverlayHidden(() => requestApiKey(message));
+                    if (!key) throw new Error('API anahtarı girilmedi.');
+                    sessionStorage.setItem(API_KEY_STORAGE, key);
+                }
+
+                const res = await fetch(url, {
+                    ...options,
+                    headers: { ...options.headers, [API_KEY_HEADER]: key },
+                });
+                if (res.status === 401) {
+                    sessionStorage.removeItem(API_KEY_STORAGE);
+                    message = 'API anahtarı geçersiz, lütfen tekrar girin.';
+                    continue;
+                }
+                if (!res.ok) {
+                    const body = await res.json().catch(() => ({}));
+                    throw new Error(typeof body.detail === 'string' ? body.detail : res.statusText);
+                }
+                return res.json();
+            }
         }
 
         function initMap() {
@@ -674,23 +746,21 @@ async function calculateManeuver() {
         async function updateTLEs() {
             showLoading(true, "Celestrak Güncelleniyor...");
             try {
-                const res = await fetch(`${API_BASE}/tle/refresh`, { method: 'POST' });
-                const data = await res.json();
+                const data = await authorizedJson(`${API_BASE}/tle/refresh`, { method: 'POST' });
                 alert(data.message);
                 loadSatellites();
-            } catch(e) { alert(e); }
+            } catch(e) { alert(e.message); }
             finally { showLoading(false); }
         }
 
         async function runScreening() {
             showLoading(true, "Tarama Başlatıldı...");
             try {
-                const res = await fetch(`${API_BASE}/conjunctions/run-screening`, { method: 'POST' });
-                const data = await res.json();
+                const data = await authorizedJson(`${API_BASE}/conjunctions/run-screening`, { method: 'POST' });
                 alert(`Analiz Bitti. İşlenen: ${data.processed_pairs}`);
                 loadAlerts();
                 loadDashboardStats();
-            } catch(e) { alert(e); }
+            } catch(e) { alert(e.message); }
             finally { showLoading(false); }
         }
 
@@ -742,14 +812,11 @@ async function calculateManeuver() {
     async function trainSSA() {
         showLoading(true, "Yapay Zeka Modeli Eğitiliyor... (UCS Database)");
         try {
-            const res = await fetch(`${API_BASE}/ssa/train`, {
-                method: 'POST'
-            });
-            const data = await res.json();
+            const data = await authorizedJson(`${API_BASE}/ssa/train`, { method: 'POST' });
             alert("Başarılı: " + data.message);
         } catch (e) {
             console.error("Eğitim Hatası:", e);
-            alert("Model eğitilirken bir hata oluştu. Backend loglarını kontrol edin.");
+            alert("Model eğitilirken bir hata oluştu: " + e.message);
         } finally {
             showLoading(false);
         }
@@ -758,14 +825,13 @@ async function calculateManeuver() {
     async function runSSAAnalysis() {
         showLoading(true, "Yapay Zeka Sınıflandırması Yapılıyor...");
         try {
-            const res = await fetch(`${API_BASE}/ssa/run-analysis`, { method: 'POST' });
-            const data = await res.json();
+            const data = await authorizedJson(`${API_BASE}/ssa/run-analysis`, { method: 'POST' });
             alert(`Analiz Bitti! ${data.processed_satellites} uydu sınıflandırıldı.`);
             await fetchAndRenderSSAResults();
             await renderSpaceRegimeHeatmap();
             await checkSSAClassificationStatus();
         } catch (e) {
-            alert("Hata: " + e);
+            alert("Hata: " + e.message);
         } finally {
             showLoading(false);
         }
@@ -866,12 +932,11 @@ async function calculateManeuver() {
     async function runManeuverDetection() {
         showLoading(true, "Manevra Tespiti Taraması Yapılıyor...");
         try {
-            const res = await fetch(`${API_BASE}/maneuver-detection/run`, { method: 'POST' });
-            const data = await res.json();
+            const data = await authorizedJson(`${API_BASE}/maneuver-detection/run`, { method: 'POST' });
             alert(`Tarama Bitti. Yeni tespit edilen manevra: ${data.new_events}`);
             await loadManeuverEvents();
         } catch (e) {
-            alert("Hata: " + e);
+            alert("Hata: " + e.message);
         } finally {
             showLoading(false);
         }
@@ -1202,13 +1267,11 @@ async function calculateManeuver() {
 
         showLoading(true, "Geçiş pencereleri hesaplanıyor...");
         try {
-            const res = await fetch(`${API_BASE}/ground-scheduling/scenario?num_satellites=${numSatellites}&num_stations=${numStations}&duration_hours=${durationHours}`);
-            if (!res.ok) throw new Error(await res.text());
-            const result = await res.json();
+            const result = await authorizedJson(`${API_BASE}/ground-scheduling/scenario?num_satellites=${numSatellites}&num_stations=${numStations}&duration_hours=${durationHours}`);
             renderGroundScenarioStats(result);
         } catch (e) {
             console.error("Senaryo hatası:", e);
-            alert("Senaryo çalıştırılırken bir hata oluştu.");
+            alert("Senaryo çalıştırılırken bir hata oluştu: " + e.message);
         } finally {
             showLoading(false);
         }
@@ -1217,14 +1280,12 @@ async function calculateManeuver() {
     async function runGroundScenarioGrid() {
         showLoading(true, "Senaryo ızgarası taranıyor (3/10/30/80 uydu × 1/2/3 istasyon)...");
         try {
-            const res = await fetch(`${API_BASE}/ground-scheduling/scenarios`);
-            if (!res.ok) throw new Error(await res.text());
-            const results = await res.json();
+            const results = await authorizedJson(`${API_BASE}/ground-scheduling/scenarios`);
             renderGroundScenarioTable(results);
             renderGroundScenarioChart(results);
         } catch (e) {
             console.error("Senaryo ızgarası hatası:", e);
-            alert("Senaryo ızgarası çalıştırılırken bir hata oluştu.");
+            alert("Senaryo ızgarası çalıştırılırken bir hata oluştu: " + e.message);
         } finally {
             showLoading(false);
         }
@@ -1337,18 +1398,11 @@ async function calculateManeuver() {
         };
 
         try {
-            const res = await fetch(`${API_BASE}/maintenance/analyze`, {
+            const data = await authorizedJson(`${API_BASE}/maintenance/analyze`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
-
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({ detail: res.statusText }));
-                throw new Error(err.detail || res.statusText);
-            }
-
-            const data = await res.json();
             _renderMaintenanceResults(data);
             _maintSetState('results');
 

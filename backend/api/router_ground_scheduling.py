@@ -4,6 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from backend.api.security import PROTECTED
 from backend.models.db import get_conn
 from ground_scheduling_config import (
     CANDIDATE_GROUND_STATIONS,
@@ -71,7 +72,7 @@ def list_ground_stations():
     return rows
 
 
-@router.post("/stations", response_model=GroundStationOut)
+@router.post("/stations", response_model=GroundStationOut, dependencies=PROTECTED)
 def create_ground_station(station: GroundStationIn):
     """Register a ground station."""
     conn = get_conn()
@@ -93,7 +94,7 @@ def get_candidate_stations():
     return CANDIDATE_GROUND_STATIONS
 
 
-@router.get("/scenario", response_model=ScenarioResultOut)
+@router.get("/scenario", response_model=ScenarioResultOut, dependencies=PROTECTED)
 def run_single_scenario(
         num_satellites: int = Query(..., ge=1, le=MAX_SCENARIO_SATELLITES),
         num_stations: int = Query(..., ge=1, le=MAX_SCENARIO_STATIONS),
@@ -107,7 +108,7 @@ def run_single_scenario(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/scenarios", response_model=List[ScenarioResultOut])
+@router.get("/scenarios", response_model=List[ScenarioResultOut], dependencies=PROTECTED)
 def run_scenario_grid(
         satellite_counts: Optional[str] = Query(None, description="Virgülle ayrılmış uydu sayıları, örn: 3,10,30,80"),
         station_counts: Optional[str] = Query(None, description="Virgülle ayrılmış istasyon sayıları, örn: 1,2,3"),

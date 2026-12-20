@@ -18,6 +18,7 @@ from backend.api import (
     router_ssa,
     router_tle,
 )
+from backend.api.security import API_KEY_HEADER
 from backend.models.db import init_db
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -25,7 +26,7 @@ DASHBOARD_DIR = BASE_DIR / "dashboard"
 
 DEFAULT_ALLOWED_ORIGINS = ("http://localhost:8000", "http://127.0.0.1:8000")
 ALLOWED_METHODS = ("GET", "POST")
-ALLOWED_HEADERS = ("Content-Type",)
+ALLOWED_HEADERS = ("Content-Type", API_KEY_HEADER)
 
 ROUTERS = (
     router_tle,

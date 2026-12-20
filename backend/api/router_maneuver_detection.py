@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from backend.api.pagination import Page, PageParams, page_params
+from backend.api.security import PROTECTED
 from service.maneuver_detection_service import maneuver_detection_service
 
 router = APIRouter(prefix="/maneuver-detection", tags=["Maneuver Detection"])
@@ -31,7 +32,7 @@ class ManeuverEventSchema(BaseModel):
     detected_at: str
 
 
-@router.post("/run", response_model=DetectionRunResponse)
+@router.post("/run", response_model=DetectionRunResponse, dependencies=PROTECTED)
 def run_detection():
     """Scan consecutive archived TLE epochs and store newly detected maneuvers."""
     new_count = maneuver_detection_service.detect_all_satellites()

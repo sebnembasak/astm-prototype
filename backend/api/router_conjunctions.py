@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from backend.api.pagination import Page, PageParams, page_params
+from backend.api.security import PROTECTED
 from processing.conjunction import EVENT_TYPES
 from service.conjunction_service import conjunction_service
 
@@ -46,7 +47,7 @@ def event_types_param(
     return requested
 
 
-@router.post("/run-screening", response_model=ScreeningResponse)
+@router.post("/run-screening", response_model=ScreeningResponse, dependencies=PROTECTED)
 def run_screening():
     """Run catalogue-wide conjunction screening for the next two hours."""
     try:

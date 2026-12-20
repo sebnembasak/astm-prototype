@@ -4,6 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.api.security import PROTECTED
 from service.maintenance_service import maintenance_service, DEFAULT_SATELLITE_LIMIT
 
 router = APIRouter(prefix="/maintenance", tags=["Maintenance Impact Analysis"])
@@ -71,7 +72,7 @@ class AnalyzeResponse(BaseModel):
     computation_time_s: float
 
 
-@router.post("/analyze", response_model=AnalyzeResponse)
+@router.post("/analyze", response_model=AnalyzeResponse, dependencies=PROTECTED)
 def analyze_maintenance_impact(req: AnalyzeRequest):
     """Rank maintenance windows at a station over the next 7 days by lost contact.
 

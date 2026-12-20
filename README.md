@@ -137,6 +137,15 @@ Demo videosuna ve rapora ```docs``` dizininden ulaşabilirsiniz. Demo videosunu 
     ALLOWED_ORIGINS="https://astm.example.com" uvicorn main:app
     ```
 
+    Veri değiştiren ve ağır hesap yapan işlemler (TLE güncelleme, çarpışma taraması, SSA eğitimi
+    ve analizi, manevra tespiti, yer istasyonu kaydı ve senaryoları, bakım analizi) `X-API-Key`
+    başlığıyla korunur. Anahtar tanımlanmadan bu işlemler 503 döner; dashboard anahtarı ilk
+    korumalı işlemde sorar ve tarayıcı oturumu boyunca saklar:
+    ```bash
+    export ASTM_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+    uvicorn main:app
+    ```
+
 ### Erişilebilirlik
 
 * **Web Arayüzü:** `http://127.0.0.1:8000/`
