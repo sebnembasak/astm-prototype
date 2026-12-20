@@ -1,8 +1,34 @@
-        const API_BASE = "http://localhost:8000";
+        // The API serves this page, so requests go to the same origin.
+        const API_BASE = '';
 
         const PAGE_LIMIT = 50;
         const API_KEY_HEADER = 'X-API-Key';
         const API_KEY_STORAGE = 'astm.apiKey';
+
+        const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+        /** Escapes a value for HTML text or a quoted attribute; null and undefined become ''. */
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
+        }
+
+        /** Markup produced by `html`, inserted into other templates without being escaped again. */
+        class SafeHtml {
+            constructor(markup) { this.markup = markup; }
+            toString() { return this.markup; }
+        }
+
+        /**
+         * Tagged template for markup: every interpolated value is escaped unless it is itself
+         * the result of `html`. Arrays are rendered item by item.
+         */
+        function html(strings, ...values) {
+            const render = value => value instanceof SafeHtml ? value.markup
+                : Array.isArray(value) ? value.map(render).join('')
+                : escapeHtml(value);
+            return new SafeHtml(strings.reduce(
+                (out, part, i) => out + part + (i < values.length ? render(values[i]) : ''), ''));
+        }
 
         let satCurrentPage    = 1;
         let alertCurrentPage  = 1;
@@ -19,8 +45,13 @@
                 'margin-top:6px'
             ].join(';');
 
+            el.onclick = event => {
+                const button = event.target.closest('button[data-page]');
+                if (button && !button.disabled) onPage(Number(button.dataset.page));
+            };
+
             if (pages <= 1) {
-                el.innerHTML = `<small style="color:rgba(255,255,255,0.35);font-size:12px">${total.toLocaleString()} kayıt</small><span></span>`;
+                el.innerHTML = html`<small style="color:rgba(255,255,255,0.35);font-size:12px">${total.toLocaleString()} kayıt</small><span></span>`;
                 return;
             }
 
@@ -40,23 +71,21 @@
                         : 'border-color:rgba(255,255,255,0.12);background:transparent;color:rgba(255,255,255,0.6)',
             ].join(';');
 
-            const navBtn = (label, targetPage, disabled) =>
-                `<button onclick="if(!${disabled})(${onPage})(${targetPage})"
-                    style="${btnStyle(false, disabled)}">${label}</button>`;
+            const pageButton = (label, targetPage, active, disabled) =>
+                html`<button data-page="${targetPage}" ${disabled ? html`disabled` : ''}
+                    style="${btnStyle(active, disabled)}">${label}</button>`;
 
-            let inner = navBtn('‹', page - 1, page === 1);
+            const inner = [pageButton('‹', page - 1, false, page === 1)];
             let prev = 0;
             for (const p of sorted) {
                 if (prev && p - prev > 1)
-                    inner += `<span style="color:rgba(255,255,255,0.25);padding:0 3px;font-size:12px">…</span>`;
-                const isActive = p === page;
-                inner += `<button onclick="(${onPage})(${p})" ${isActive ? 'disabled' : ''}
-                    style="${btnStyle(isActive, isActive)}">${p}</button>`;
+                    inner.push(html`<span style="color:rgba(255,255,255,0.25);padding:0 3px;font-size:12px">…</span>`);
+                inner.push(pageButton(p, p, p === page, p === page));
                 prev = p;
             }
-            inner += navBtn('›', page + 1, page === pages);
+            inner.push(pageButton('›', page + 1, false, page === pages));
 
-            el.innerHTML = `
+            el.innerHTML = html`
                 <small style="color:rgba(255,255,255,0.35);font-size:12px">
                     ${total.toLocaleString()} kayıt &nbsp;·&nbsp; sayfa ${page} / ${pages}
                 </small>
@@ -124,12 +153,10 @@
                     const alt = p0.alt_km + frac * (p1.alt_km - p0.alt_km);
 
                     layer.marker.setLatLng([lat, lon]);
-                    layer.marker.setPopupContent(
-                        `<strong>${layer.meta.sat_name}</strong><br>` +
-                        `Anlık: ${lat.toFixed(3)}°, ${lon.toFixed(3)}°<br>` +
-                        `Yükseklik: ${alt.toFixed(1)} km<br>` +
-                        `<span class="text-muted" style="font-size:0.8em">${new Date(now).toLocaleTimeString()}</span>`
-                    );
+                    layer.marker.setPopupContent(html`<strong>${layer.meta.sat_name}</strong><br>
+                        Anlık: ${lat.toFixed(3)}°, ${lon.toFixed(3)}°<br>
+                        Yükseklik: ${alt.toFixed(1)} km<br>
+                        <span class="text-muted" style="font-size:0.8em">${new Date(now).toLocaleTimeString()}</span>`.toString());
                 });
             }, 1000);
             updateMapLiveBadge();
@@ -282,7 +309,7 @@
             data.slice(0, 8).forEach(sat => {
                 const div = document.createElement('div');
                 div.className = 'search-item';
-                div.innerHTML = `<i class="fas fa-satellite me-2"></i><strong>${sat.sat_name}</strong> <small class="ms-1 opacity-50">(${sat.id})</small>`;
+                div.innerHTML = html`<i class="fas fa-satellite me-2"></i><strong>${sat.sat_name}</strong> <small class="ms-1 opacity-50">(${sat.id})</small>`;
                 div.onclick = () => {
                     addSatelliteToMap(sat.id, sat.sat_name);
                     container.style.display = 'none';
@@ -394,15 +421,12 @@ const CLUSTER_COLORS = {
                     html: `<div style="width:14px;height:14px;background:${color};border-radius:50%;box-shadow:0 0 12px ${color};border:2px solid white;animation:pulse 1.5s infinite;"></div>`,
                     iconSize: [14, 14]
                 });
-                const geoNote = isGeo ? `<br><span style="color:#a78bfa;font-size:0.8em">♦ Jeostasyon — yer izine sabit</span>` : '';
+                const geoNote = isGeo ? html`<br><span style="color:#a78bfa;font-size:0.8em">♦ Jeostasyon — yer izine sabit</span>` : '';
                 const marker = L.marker(currentPt, {icon: icon}).addTo(map)
-                    .bindPopup(
-                        `<strong>${name}</strong><br>` +
-                        `Anlık: ${currentPt[0].toFixed(3)}°, ${currentPt[1].toFixed(3)}°<br>` +
-                        `Yükseklik: ${currentData.alt_km.toFixed(1)} km` +
-                        geoNote +
-                        `<br><span class="text-muted" style="font-size:0.8em">${new Date(currentData.time).toLocaleTimeString()}</span>`
-                    );
+                    .bindPopup(html`<strong>${name}</strong><br>
+                        Anlık: ${currentPt[0].toFixed(3)}°, ${currentPt[1].toFixed(3)}°<br>
+                        Yükseklik: ${currentData.alt_km.toFixed(1)} km${geoNote}
+                        <br><span class="text-muted" style="font-size:0.8em">${new Date(currentData.time).toLocaleTimeString()}</span>`.toString());
 
                 activeLayers[id] = { polyline, marker, color, meta, pathData };
                 updateActiveSatList();
@@ -472,14 +496,16 @@ const CLUSTER_COLORS = {
                 const div = document.createElement('div');
                 div.className = 'active-sat-item animate__animated animate__fadeIn';
                 div.style.borderLeftColor = sat.color;
-                div.innerHTML = `
-                    <div onclick="showSatDetails(${id})" style="cursor:pointer; flex-grow:1;">
+                div.innerHTML = html`
+                    <div class="active-sat-select" style="cursor:pointer; flex-grow:1;">
                         <span class="sat-color-dot" style="color:${sat.color}"></span>
                         <span class="fw-bold small">${sat.meta.sat_name}</span>
                         <small class="ms-2">${id}</small>
                     </div>
-                    <button class="btn btn-sm btn-link text-secondary p-0" onclick="removeSatellite(${id})"><i class="fas fa-times"></i></button>
+                    <button class="btn btn-sm btn-link text-secondary p-0 active-sat-remove"><i class="fas fa-times"></i></button>
                 `;
+                div.querySelector('.active-sat-select').addEventListener('click', () => showSatDetails(id));
+                div.querySelector('.active-sat-remove').addEventListener('click', () => removeSatellite(id));
                 list.appendChild(div);
             });
         }
@@ -575,20 +601,24 @@ const CLUSTER_COLORS = {
                 tbody.innerHTML = `<tr><td colspan="4" class="text-center">Kayıt bulunamadı.</td></tr>`;
                 return;
             }
-            items.forEach(s => {
-                tbody.innerHTML += `
+            tbody.innerHTML = html`${items.map((s, i) => html`
                     <tr>
                         <td class="font-mono small">${s.id}</td>
                         <td class="fw-bold">${s.sat_name}</td>
                         <td class="small" style="max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${s.source || ''}">${s.source || 'N/A'}</td>
                         <td>
-                            <button class="btn btn-sm btn-outline-info" onclick="goToMapWithSat(${s.id}, '${s.sat_name}')">
+                            <button class="btn btn-sm btn-outline-info" data-index="${i}">
                                 <i class="fas fa-eye"></i> İncele
                             </button>
                         </td>
                     </tr>
-                `;
-            });
+                `)}`;
+            tbody.onclick = event => {
+                const button = event.target.closest('button[data-index]');
+                if (!button) return;
+                const sat = items[Number(button.dataset.index)];
+                goToMapWithSat(sat.id, sat.sat_name);
+            };
         }
 
         function goToMapWithSat(id, name) {
@@ -641,35 +671,38 @@ const CLUSTER_COLORS = {
                     return;
                 }
 
-                data.forEach(a => {
-                    let badgeHtml, distClass, actionButtons;
+                const viewButton = (i, style, label) =>
+                    html`<button class="btn btn-sm ${style}" data-action="view" data-index="${i}"><i class="fas fa-eye${label ? html` me-1` : ''}"></i>${label}</button>`;
+
+                tbody.innerHTML = html`${data.map((a, i) => {
+                    let badge, distClass, actionButtons;
 
                     if (a.event_type === 'DOCKING') {
-                        badgeHtml  = `<span class="badge bg-info text-dark">KENETLENME</span>`;
-                        distClass  = 'text-info';
-                        actionButtons = `<button class="btn btn-sm btn-outline-info" onclick="visualizeConjunction(${a.sat1_id}, '${a.sat1_name}', ${a.sat2_id}, '${a.sat2_name}', '${a.tca}')"><i class="fas fa-eye me-1"></i> İzle</button>`;
+                        badge = html`<span class="badge bg-info text-dark">KENETLENME</span>`;
+                        distClass = 'text-info';
+                        actionButtons = viewButton(i, 'btn-outline-info', ' İzle');
                     } else if (a.event_type === 'GEO_NEIGHBOR') {
-                        badgeHtml  = `<span class="badge text-white" style="background:#7c3aed;">GEO KOMŞU</span>`;
-                        distClass  = 'text-secondary';
-                        actionButtons = `<button class="btn btn-sm btn-outline-secondary" onclick="visualizeConjunction(${a.sat1_id}, '${a.sat1_name}', ${a.sat2_id}, '${a.sat2_name}', '${a.tca}')"><i class="fas fa-eye me-1"></i> İzle</button>`;
+                        badge = html`<span class="badge text-white" style="background:#7c3aed;">GEO KOMŞU</span>`;
+                        distClass = 'text-secondary';
+                        actionButtons = viewButton(i, 'btn-outline-secondary', ' İzle');
                     } else if (a.event_type === 'FORMATION') {
-                        badgeHtml  = `<span class="badge bg-warning text-dark">FORMASYON</span>`;
-                        distClass  = 'text-warning';
-                        actionButtons = `<button class="btn btn-sm btn-outline-warning" onclick="visualizeConjunction(${a.sat1_id}, '${a.sat1_name}', ${a.sat2_id}, '${a.sat2_name}', '${a.tca}')"><i class="fas fa-eye me-1"></i> İzle</button>`;
+                        badge = html`<span class="badge bg-warning text-dark">FORMASYON</span>`;
+                        distClass = 'text-warning';
+                        actionButtons = viewButton(i, 'btn-outline-warning', ' İzle');
                     } else {
-                        const bc  = a.score >= 0.8 ? 'bg-danger' : (a.score >= 0.4 ? 'bg-warning text-dark' : 'bg-success');
+                        const bc = a.score >= 0.8 ? 'bg-danger' : (a.score >= 0.4 ? 'bg-warning text-dark' : 'bg-success');
                         // floor, not round, so 99.77 is not shown as 100.
-                        badgeHtml  = `<span class="badge ${bc}">${Math.floor(a.score * 100)}%</span>`;
-                        distClass  = 'text-danger';
-                        actionButtons = `<div class="btn-group">
-                                <button class="btn btn-sm btn-outline-info" onclick="visualizeConjunction(${a.sat1_id}, '${a.sat1_name}', ${a.sat2_id}, '${a.sat2_name}', '${a.tca}')"><i class="fas fa-eye"></i></button>
-                                <button class="btn btn-sm btn-outline-warning" onclick='openManeuverModal(${JSON.stringify(a)})'><i class="fas fa-tools"></i></button>
+                        badge = html`<span class="badge ${bc}">${Math.floor(a.score * 100)}%</span>`;
+                        distClass = 'text-danger';
+                        actionButtons = html`<div class="btn-group">
+                                ${viewButton(i, 'btn-outline-info', '')}
+                                <button class="btn btn-sm btn-outline-warning" data-action="maneuver" data-index="${i}"><i class="fas fa-tools"></i></button>
                            </div>`;
                     }
 
-                    tbody.innerHTML += `
+                    return html`
                         <tr class="animate__animated animate__fadeIn">
-                            <td>${badgeHtml}</td>
+                            <td>${badge}</td>
                             <td>
                                 <div class="fw-bold">${a.sat1_name}</div>
                                 <div class="small font-mono">${a.sat1_id}</div>
@@ -683,7 +716,15 @@ const CLUSTER_COLORS = {
                             <td>${actionButtons}</td>
                         </tr>
                     `;
-                });
+                })}`;
+
+                tbody.onclick = event => {
+                    const button = event.target.closest('button[data-action]');
+                    if (!button) return;
+                    const a = data[Number(button.dataset.index)];
+                    if (button.dataset.action === 'maneuver') openManeuverModal(a);
+                    else visualizeConjunction(a.sat1_id, a.sat1_name, a.sat2_id, a.sat2_name, a.tca);
+                };
             } catch(e) { console.error(e); }
         }
 
@@ -792,15 +833,13 @@ async function calculateManeuver() {
                 if(alerts.length === 0) {
                      tbody.innerHTML = `<tr><td colspan="4" class="text-center">Aktif uyarı yok.</td></tr>`;
                 } else {
-                    alerts.forEach(a => {
-                        tbody.innerHTML += `
+                    tbody.innerHTML = html`${alerts.map(a => html`
                             <tr>
                                 <td class="text-info">${a.sat1_name}</td>
                                 <td class="text-warning">${a.sat2_name}</td>
                                 <td class="font-mono small">${new Date(a.tca).toLocaleTimeString()}</td>
                                 <td><span class="badge bg-danger">${a.miss_distance_km.toFixed(2)} km</span></td>
-                            </tr>`;
-                    });
+                            </tr>`)}`;
                 }
             } catch(e) {
                  document.getElementById('stat-alert-count').innerText = "!";
@@ -897,17 +936,17 @@ async function calculateManeuver() {
                 return;
             }
 
-            data.forEach(ev => {
+            tbody.innerHTML = html`${data.map(ev => {
                 const badge = MANEUVER_TYPE_BADGES[ev.maneuver_type] || { class: 'bg-secondary', label: ev.maneuver_type };
                 const conf = (ev.confidence * 100).toFixed(0);
 
-                tbody.innerHTML += `
+                return html`
                     <tr class="animate__animated animate__fadeIn">
                         <td>
                             <div class="fw-bold">${ev.sat_name}</div>
                             <div class="small font-mono">${ev.norad_id}</div>
                         </td>
-                        <td><span class="badge ${badge.class}" ${badge.style ? `style="${badge.style}"` : ''}>${badge.label}</span></td>
+                        <td><span class="badge ${badge.class}" style="${badge.style || ''}">${badge.label}</span></td>
                         <td class="font-mono small">${new Date(ev.epoch_before).toLocaleString()} → ${new Date(ev.epoch_after).toLocaleString()}</td>
                         <td class="font-mono">${ev.delta_semi_major_km.toFixed(3)}</td>
                         <td class="font-mono">${ev.delta_inclination_deg.toFixed(4)}</td>
@@ -922,7 +961,7 @@ async function calculateManeuver() {
                             </div>
                         </td>
                     </tr>`;
-            });
+            })}`;
         } catch(e) {
             console.error("Manevra Tespiti Tablo Hatası:", e);
             tbody.innerHTML = `<tr><td colspan="8" class="text-danger text-center">Veri alınamadı</td></tr>`;
@@ -970,13 +1009,13 @@ async function calculateManeuver() {
                 function(p) { fetchAndRenderSSAResults(p); });
             tbody.innerHTML = "";
 
-            data.forEach(item => {
+            tbody.innerHTML = html`${data.map(item => {
                 const conf = (item.confidence * 100).toFixed(1);
                 const regime = SSA_REGIMES[item.cluster_id] || { name: "Tanımsız Bölge", color: "#666", icon: "fa-question" };
                 const riskClass = item.decay_risk === 'KRİTİK' ? 'bg-danger animate__animated animate__flash animate__infinite' :
                                  (item.decay_risk === 'ORTA' ? 'bg-warning text-dark' : 'bg-success opacity-50');
 
-                tbody.innerHTML += `
+                return html`
                     <tr class="animate__animated animate__fadeIn">
                         <td>
                             <div class="fw-bold text-white">
@@ -984,7 +1023,7 @@ async function calculateManeuver() {
                                 ${item.sat_name}
                             </div>
                             <div class="small text-info opacity-75">
-                              ${item.predicted_country === 'Bilinmiyor' ? '' : (" " + item.predicted_country || '')}
+                              ${item.predicted_country === 'Bilinmiyor' ? '' : item.predicted_country}
                             </div>
                         </td>
                         <td>
@@ -1003,7 +1042,7 @@ async function calculateManeuver() {
                             </div>
                         </td>
                     </tr>`;
-            });
+            })}`;
         } catch (e) { console.error("SSA Tablo Hatası:", e); }
     }
 
@@ -1089,7 +1128,7 @@ async function calculateManeuver() {
 
             const dbStatsContainer = document.getElementById('db-stats-content');
             if (dbStatsContainer) {
-                dbStatsContainer.innerHTML = `
+                dbStatsContainer.innerHTML = html`
                     <div class="d-flex justify-content-between mb-1"><span>Veri Kaynağı:</span><span class="text-info font-mono">UCS Database</span></div>
                     <div class="d-flex justify-content-between mb-1"><span>Toplam Sınıf:</span><span class="text-info font-mono">${data.classes.length} Birim</span></div>
                     <div class="d-flex justify-content-between mb-1"><span>Özellik (Features):</span><span class="text-info font-mono">${Object.keys(data.feature_importance).length} Parametre</span></div>
@@ -1103,7 +1142,7 @@ async function calculateManeuver() {
                 Object.entries(data.classification_report).forEach(([className, metrics]) => {
                     // Skip aggregate rows such as 'accuracy' and 'macro avg'.
                     if (typeof metrics === 'object' && !['accuracy', 'macro avg', 'weighted avg'].includes(className)) {
-                        reportBody.innerHTML += `
+                        reportBody.innerHTML += html`
                             <tr class="border-bottom border-secondary border-opacity-10">
                                 <td class="fw-bold text-info" style="max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${className}">${className}</td>
                                 <td class="font-mono">${metrics.precision.toFixed(2)}</td>
@@ -1154,13 +1193,13 @@ async function calculateManeuver() {
                 let cmHtml = '<table class="table table-bordered table-sm text-center m-0" style="border-color: #334155; font-size: 0.65rem;"><thead><tr><th></th>';
                 data.classes.forEach(c => {
                     const shortName = c.length > 5 ? c.substring(0, 5) + '.' : c;
-                    cmHtml += `<th class="p-1 text-info opacity-75" title="${c}">${shortName}</th>`;
+                    cmHtml += html`<th class="p-1 text-info opacity-75" title="${c}">${shortName}</th>`;
                 });
                 cmHtml += '</tr></thead><tbody>';
 
                 data.confusion_matrix.forEach((row, i) => {
                     const rowLabel = data.classes[i].length > 5 ? data.classes[i].substring(0, 5) + '.' : data.classes[i];
-                    cmHtml += `<tr><th class="p-1 text-info opacity-75" style="text-align:left" title="${data.classes[i]}">${rowLabel}</th>`;
+                    cmHtml += html`<tr><th class="p-1 text-info opacity-75" style="text-align:left" title="${data.classes[i]}">${rowLabel}</th>`;
                     row.forEach((val, j) => {
                         // Diagonal (correct) cells in blue, misclassifications in red.
                         const maxInRow = Math.max(...row) || 1;
@@ -1169,7 +1208,7 @@ async function calculateManeuver() {
                             ? `rgba(0, 243, 255, ${0.1 + intensity * 0.6})`
                             : (val > 0 ? `rgba(255, 0, 85, ${0.1 + intensity * 0.3})` : 'transparent');
 
-                        cmHtml += `<td style="background: ${bgColor}; color: ${val > 0 ? 'white' : 'rgba(255,255,255,0.1)'}; font-weight: ${i === j ? 'bold' : 'normal'}">${val}</td>`;
+                        cmHtml += html`<td style="background: ${bgColor}; color: ${val > 0 ? 'white' : 'rgba(255,255,255,0.1)'}; font-weight: ${i === j ? 'bold' : 'normal'}">${val}</td>`;
                     });
                     cmHtml += '</tr>';
                 });
@@ -1182,7 +1221,7 @@ async function calculateManeuver() {
                 container.innerHTML = "";
                 Object.entries(data.feature_importance).sort((a,b) => b[1] - a[1]).forEach(([feat, val]) => {
                     const pct = (val * 100).toFixed(1);
-                    container.innerHTML += `
+                    container.innerHTML += html`
                         <div class="mb-2">
                             <div class="d-flex justify-content-between small text-white mb-1">
                                 <span>${feat}</span>
@@ -1216,7 +1255,7 @@ async function calculateManeuver() {
             stations.forEach(s => {
                 L.circleMarker([s.lat_deg, s.lon_deg], {
                     radius: 7, color: '#00f3ff', fillColor: '#00f3ff', fillOpacity: 0.6, weight: 2
-                }).addTo(gsMap).bindPopup(`<strong>${s.name}</strong><br>Yer İstasyonu (Aday)`);
+                }).addTo(gsMap).bindPopup(html`<strong>${s.name}</strong><br>Yer İstasyonu (Aday)`.toString());
             });
         } catch (e) { console.error("İstasyon haritası yüklenemedi:", e); }
 
@@ -1231,7 +1270,7 @@ async function calculateManeuver() {
                     if (path && path.length) {
                         L.circleMarker([path[0].lat, path[0].lon], {
                             radius: 3, color: '#0aff60', fillColor: '#0aff60', fillOpacity: 0.8, weight: 1
-                        }).addTo(gsMap).bindPopup(`<strong>${sat.sat_name}</strong><br>Uydu`);
+                        }).addTo(gsMap).bindPopup(html`<strong>${sat.sat_name}</strong><br>Uydu`.toString());
                     }
                 } catch (e) { /* skip satellites that fail to propagate */ }
             }
@@ -1296,25 +1335,25 @@ async function calculateManeuver() {
         body.innerHTML = "";
         results.forEach((r, i) => {
             const unreachable = (r.additional_stations_for_target === null || r.additional_stations_for_target === undefined);
-            const extra = unreachable ? '<span class="text-secondary">Havuz Yetersiz</span>' : `+${r.additional_stations_for_target}`;
+            const extra = unreachable ? html`<span class="text-secondary">Havuz Yetersiz</span>` : `+${r.additional_stations_for_target}`;
             const path = r.additional_stations_path;
 
             let pathCell;
             if (!path || path.length === 0) {
-                pathCell = '<span class="opacity-50">—</span>';
+                pathCell = html`<span class="opacity-50">—</span>`;
             } else {
                 // List greedy picks in order and flag polar stations.
                 const POLAR_STATIONS = ['Svalbard', 'Punta Arenas', 'Reykjavik', 'Fairbanks'];
                 const steps = path.map((name, idx) => {
                     const isPolar = POLAR_STATIONS.includes(name);
-                    return `<span class="badge ${isPolar ? 'bg-warning text-dark' : 'bg-secondary'} bg-opacity-75 me-1 mb-1" `
-                         + `title="${isPolar ? 'Kutup-bölgesi istasyonu — SSO uydularını her turda görür' : 'Orta/düşük enlem istasyonu'}" `
-                         + `data-bs-toggle="tooltip">${idx + 1}. ${name}</span>`;
+                    return html`<span class="badge ${isPolar ? 'bg-warning text-dark' : 'bg-secondary'} bg-opacity-75 me-1 mb-1"
+                        title="${isPolar ? 'Kutup-bölgesi istasyonu — SSO uydularını her turda görür' : 'Orta/düşük enlem istasyonu'}"
+                        data-bs-toggle="tooltip">${idx + 1}. ${name}</span>`;
                 });
-                pathCell = `<div style="max-width: 360px; line-height: 1.9;">${steps.join('')}</div>`;
+                pathCell = html`<div style="max-width: 360px; line-height: 1.9;">${steps}</div>`;
             }
 
-            body.innerHTML += `
+            body.innerHTML += html`
                 <tr>
                     <td>${r.num_satellites}</td>
                     <td>${r.num_stations}</td>
@@ -1434,9 +1473,9 @@ async function calculateManeuver() {
         bestBody.innerHTML = '';
         data.best_windows.forEach(w => {
             const noPassBadge = w.passes_lost === 0
-                ? '<span class="badge bg-success bg-opacity-25 text-success ms-2">Sıfır Kayıp</span>'
+                ? html`<span class="badge bg-success bg-opacity-25 text-success ms-2">Sıfır Kayıp</span>`
                 : '';
-            bestBody.innerHTML += `
+            bestBody.innerHTML += html`
                 <tr style="background: rgba(10,255,96,0.07);">
                     <td class="fw-bold text-success">#${w.rank}</td>
                     <td class="font-mono small">
@@ -1464,7 +1503,7 @@ async function calculateManeuver() {
         const worstBody = document.getElementById('maint-worst-body');
         worstBody.innerHTML = '';
         data.worst_windows.forEach(w => {
-            worstBody.innerHTML += `
+            worstBody.innerHTML += html`
                 <tr style="background: rgba(255,42,42,0.07);">
                     <td class="fw-bold text-danger">#${w.rank}</td>
                     <td class="font-mono small">${_fmtWindow(w.start_utc, w.end_utc)}</td>
@@ -1487,12 +1526,12 @@ async function calculateManeuver() {
         (data.satellite_weight_details || []).forEach(d => {
             const lifetimeStr = d.estimated_lifetime_days != null
                 ? `${d.estimated_lifetime_days.toFixed(0)} gün`
-                : '<span class="opacity-40">—</span>';
+                : html`<span class="opacity-40">—</span>`;
             const srcBadge = d.bstar_source === 'regression'
-                ? `<span class="badge bg-info bg-opacity-25 text-info">Regresyon <span class="opacity-75">${d.bstar_history_points}pt</span></span>`
-                : `<span class="badge bg-secondary bg-opacity-25 text-secondary">Anlık TLE</span>`;
+                ? html`<span class="badge bg-info bg-opacity-25 text-info">Regresyon <span class="opacity-75">${d.bstar_history_points}pt</span></span>`
+                : html`<span class="badge bg-secondary bg-opacity-25 text-secondary">Anlık TLE</span>`;
             const wClass = weightColor[d.weight] || 'text-white';
-            weightsBody.innerHTML += `
+            weightsBody.innerHTML += html`
                 <tr>
                     <td>${d.sat_name}</td>
                     <td class="text-center font-mono">${d.altitude_km.toFixed(0)} km</td>

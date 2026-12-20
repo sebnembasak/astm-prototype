@@ -107,15 +107,23 @@ Demo videosuna ve rapora ```docs``` dizininden ulaşabilirsiniz. Demo videosunu 
     python -m venv .venv
     source .venv/bin/activate
     
-    # Bağımlılıkları yükle
-    pip install -r requirements.txt
+    # Sabitlenmiş bağımlılıkları yükle (geliştirme ve testler için requirements-dev.txt)
+    pip install -r requirements-dev.txt
+    pytest
     ```
 
-3.  **Veritabanını Başlatma:**
-    Veritabanı tablolarını (`raw_tles`, `conjunction_alerts`) oluşturur.
+    Bağımlılıklar `pyproject.toml`'da tanımlıdır; `requirements.txt` (çalışma zamanı) ve
+    `requirements-dev.txt` (çalışma zamanı + test) bu tanımdan üretilen kilit dosyalarıdır.
+    Bir bağımlılık eklendiğinde veya güncellendiğinde kilitler `pip-tools` ile yeniden üretilir:
     ```bash
-    python backend/models/db.py
-    # Çıktı: Veritabanı tabloları başarıyla oluşturuldu/güncellendi.
+    pip-compile --strip-extras -o requirements.txt pyproject.toml
+    pip-compile --extra dev --strip-extras -o requirements-dev.txt pyproject.toml
+    ```
+
+3.  **Veritabanını Başlatma (isteğe bağlı):**
+    Tablolar sunucu açılışında da otomatik oluşturulur.
+    ```bash
+    python -m backend.models.db
     ```
 
 4.  **TLE Verilerini Çekme (İlk Yükleme):**
