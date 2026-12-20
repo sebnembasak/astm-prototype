@@ -1,6 +1,7 @@
 import pytest
 
-from ingest.tle_fetcher import save_tles
+from ingest.tle_fetcher import GroupResult, GroupStatus, IngestReport, TleIngestError, save_tles
+from service.tle_service import tle_service
 from tests.tle_samples import GOES_16, ISS, with_norad_id
 
 PAGED_ENDPOINTS = (
@@ -112,3 +113,29 @@ def test_ground_station_creation_validates_coordinates(client, payload):
 def test_maneuver_rejects_out_of_range_target_distance(client, target):
     payload = {"sat_id_primary": 1, "sat_id_secondary": 2, "tca": "2026-07-01T03:00:00Z", "target_miss_km": target}
     assert client.post("/maneuver/calculate", json=payload).status_code == 422
+
+
+def _report(*groups):
+    return IngestReport([GroupResult(name, status, stored=stored) for name, status, stored in groups])
+
+
+def test_tle_refresh_reports_each_group(client, monkeypatch):
+    report = _report(("stations", GroupStatus.FETCHED, 12), ("debris", GroupStatus.FAILED, 0))
+    monkeypatch.setattr(tle_service, "update_tles_from_source", lambda: report)
+
+    body = client.post("/tle/refresh").json()
+
+    assert body["count"] == 12
+    assert "debris" in body["message"]
+    assert [(g["group"], g["status"]) for g in body["groups"]] == [("stations", "fetched"), ("debris", "failed")]
+
+
+def test_tle_refresh_returns_bad_gateway_when_every_group_fails(client, monkeypatch):
+    report = _report(("stations", GroupStatus.FAILED, 0))
+
+    def fail():
+        raise TleIngestError(report)
+
+    monkeypatch.setattr(tle_service, "update_tles_from_source", fail)
+
+    assert client.post("/tle/refresh").status_code == 502

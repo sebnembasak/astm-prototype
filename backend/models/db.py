@@ -40,6 +40,18 @@ def init_db():
         ON raw_tles(norad_id)
     """)
 
+    # Last fetch per Celestrak group, used to respect its polling limits.
+    curr.execute("""
+        CREATE TABLE IF NOT EXISTS tle_fetch_log (
+            group_name TEXT PRIMARY KEY,
+            last_attempt_at TEXT NOT NULL,
+            last_success_at TEXT,
+            last_status TEXT NOT NULL,
+            record_count INTEGER NOT NULL DEFAULT 0,
+            error TEXT
+        )
+    """)
+
     curr.execute("""
         CREATE TABLE IF NOT EXISTS conjunction_alerts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from backend.api.pagination import Page, PageParams, page_params
 from backend.api.security import PROTECTED
+from ingest.tle_fetcher import GroupStatus, TleIngestError
 from service.tle_service import tle_service
 
 router = APIRouter(prefix="/tle", tags=["TLE Data"])
@@ -17,9 +18,19 @@ class SatelliteSchema(BaseModel):
     source: Optional[str]
 
 
+class TLEGroupResultSchema(BaseModel):
+    group: str
+    status: GroupStatus
+    received: int
+    stored: int
+    rejected: int
+    error: Optional[str]
+
+
 class TLEUpdateResponse(BaseModel):
     message: str
     count: int
+    groups: List[TLEGroupResultSchema]
 
 
 class TLEHistoryEntrySchema(BaseModel):
@@ -35,12 +46,20 @@ class TLEHistoryEntrySchema(BaseModel):
 
 @router.post("/refresh", response_model=TLEUpdateResponse, dependencies=PROTECTED)
 def refresh_tles():
-    """Fetch the latest TLEs from Celestrak and update the catalogue."""
+    """Refresh the catalogue from every Celestrak group that is due, reporting each group."""
     try:
-        count = tle_service.update_tles_from_source()
-        return {"message": "TLE verileri başarıyla yüklendi", "count": count}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        report = tle_service.update_tles_from_source()
+    except TleIngestError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    failed = [g.group for g in report.groups if g.status is GroupStatus.FAILED]
+    if report.total_stored:
+        message = f"{report.total_stored} TLE kaydı güncellendi."
+    else:
+        message = "Yeni TLE alınmadı; Celestrak grupları en fazla iki saatte bir sorgulanır."
+    if failed:
+        message += f" Alınamayan gruplar: {', '.join(failed)}."
+    return {"message": message, "count": report.total_stored, "groups": report.groups}
 
 
 @router.get("/list", response_model=Page[SatelliteSchema])

@@ -1,6 +1,6 @@
 from typing import List, Optional, Dict, Any, Tuple
 from backend.models.db import get_conn
-from ingest.tle_fetcher import fetch_and_store
+from ingest.tle_fetcher import IngestReport, fetch_and_store
 from processing.propagator import tle_to_satrec, orbit_params_from_tle
 from ground_scheduling_config import (
     REFERENCE_ORBIT_ALTITUDE_KM,
@@ -13,10 +13,13 @@ from ground_scheduling_config import (
 class TleService:
     """Read and refresh access to the TLE catalogue."""
 
-    def update_tles_from_source(self) -> int:
-        """Fetch TLEs from Celestrak and upsert them; returns the number of records received."""
-        count = fetch_and_store()
-        return count
+    def update_tles_from_source(self) -> IngestReport:
+        """Refresh the catalogue from every Celestrak group that is due.
+
+        Raises:
+            TleIngestError: If no group could be refreshed.
+        """
+        return fetch_and_store()
 
     def list_satellites(self, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
         """Return one page of the catalogue ordered by name, together with the total count."""

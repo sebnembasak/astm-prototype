@@ -121,7 +121,7 @@ Demo videosuna ve rapora ```docs``` dizininden ulaşabilirsiniz. Demo videosunu 
 4.  **TLE Verilerini Çekme (İlk Yükleme):**
     Celestrak'tan güncel uydu verilerini çeker ve yerel veritabanına kaydeder.
     ```bash
-    python ingest/tle_fetcher.py
+    python -m ingest.tle_fetcher
     ```
 
 5.  **API Sunucusunu Başlatma:**
