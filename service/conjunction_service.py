@@ -5,7 +5,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from sgp4.api import Satrec
 
-from backend.models.db import get_conn
+from backend.models.db import connection
+from backend.repositories import conjunctions
 from processing.conjunction import Conjunction, compute_conjunction_for_pair
 from processing.propagate_wrapper import propagate_satrec_single
 from processing.propagator import tle_to_satrec
@@ -21,7 +22,6 @@ COLLISION_MIN_SCORE = 0.05
 ALWAYS_SAVED_EVENT_TYPES = frozenset({"DOCKING", "FORMATION", "GEO_NEIGHBOR"})
 
 StateVector = Tuple[np.ndarray, np.ndarray]
-AlertRow = Tuple[int, int, str, float, float, float, str, str]
 
 
 class ConjunctionService:
@@ -55,7 +55,7 @@ class ConjunctionService:
         window_sec = duration_hours * 3600.0
         created_at = utc_now().isoformat()
 
-        alerts: List[AlertRow] = []
+        alerts: List[conjunctions.AlertRow] = []
         for id1, id2 in candidate_pairs:
             (r1, v1), (r2, v2) = states[id1], states[id2]
             try:
@@ -76,7 +76,8 @@ class ConjunctionService:
                     conj.rel_velocity_km_s, conj.score, conj.event_type, created_at,
                 ))
 
-        self._replace_alerts(alerts)
+        with connection() as conn:
+            conjunctions.replace_alerts(conn, alerts, archived_at=utc_now().isoformat())
         logger.info(
             "Conjunction screening finished: %d objects, %d candidate pairs, %d alerts",
             len(states), len(candidate_pairs), len(alerts),
@@ -113,55 +114,12 @@ class ConjunctionService:
             return True
         return conj.score >= COLLISION_MIN_SCORE and conj.miss_distance_km < COLLISION_SAVE_THRESHOLD_KM
 
-    @staticmethod
-    def _replace_alerts(alerts: List[AlertRow]) -> None:
-        archived_at = utc_now().isoformat()
-        conn = get_conn()
-        try:
-            with conn:
-                conn.execute("""
-                    INSERT INTO conjunction_alerts_archive
-                        (sat1_id, sat2_id, tca, miss_distance_km, rel_velocity_km_s,
-                         score, event_type, created_at, archived_at)
-                    SELECT sat1_id, sat2_id, tca, miss_distance_km, rel_velocity_km_s,
-                           score, event_type, created_at, ?
-                    FROM conjunction_alerts
-                """, (archived_at,))
-                conn.execute("DELETE FROM conjunction_alerts")
-                conn.executemany("""
-                    INSERT INTO conjunction_alerts
-                        (sat1_id, sat2_id, tca, miss_distance_km, rel_velocity_km_s,
-                         score, event_type, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, alerts)
-        finally:
-            conn.close()
-
     def get_alerts(
             self, event_types: Sequence[str], limit: int, offset: int,
     ) -> Tuple[List[Dict[str, Any]], int]:
         """Return one page of alerts of the given event types, highest score first."""
-        placeholders = ",".join("?" * len(event_types))
-        conn = get_conn()
-        try:
-            total = conn.execute(
-                f"SELECT COUNT(*) FROM conjunction_alerts WHERE event_type IN ({placeholders})",
-                tuple(event_types),
-            ).fetchone()[0]
-            rows = conn.execute(f"""
-                SELECT a.id, a.sat1_id, a.sat2_id, a.tca, a.miss_distance_km, a.rel_velocity_km_s,
-                       a.score, a.event_type, a.created_at,
-                       s1.sat_name AS sat1_name, s2.sat_name AS sat2_name
-                FROM conjunction_alerts a
-                JOIN raw_tles s1 ON a.sat1_id = s1.id
-                JOIN raw_tles s2 ON a.sat2_id = s2.id
-                WHERE a.event_type IN ({placeholders})
-                ORDER BY a.score DESC, a.tca ASC
-                LIMIT ? OFFSET ?
-            """, (*event_types, limit, offset)).fetchall()
-        finally:
-            conn.close()
-        return [dict(row) for row in rows], total
+        with connection() as conn:
+            return conjunctions.list_alerts(conn, event_types, limit, offset)
 
 
 conjunction_service = ConjunctionService()

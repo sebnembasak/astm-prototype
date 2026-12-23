@@ -2,7 +2,6 @@ import pandas as pd
 import numpy as np
 import json
 import logging
-import sqlite3
 import joblib
 from typing import Any, Dict, List, Optional, Tuple
 from sklearn.ensemble import RandomForestClassifier, IsolationForest
@@ -13,7 +12,8 @@ from sklearn.preprocessing import LabelEncoder, StandardScaler
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, f1_score, roc_auc_score, confusion_matrix, classification_report
 from backend.config import get_settings
-from backend.models.db import get_conn
+from backend.models.db import connection
+from backend.repositories import intelligence, satellites
 from processing.errors import InvalidTleError
 from processing.propagator import tle_to_satrec
 from processing.timeutil import utc_now
@@ -289,24 +289,28 @@ class SSAService:
                           .set_index('NORAD Number')['Country of Operator/Owner']
                           .to_dict())
 
-        conn = get_conn()
-        try:
-            rows = conn.execute("SELECT id, line1, line2 FROM raw_tles").fetchall()
-            count = 0
-            for sid, line1, line2 in rows:
-                try:
-                    features, bstar, norad_id = self._orbit_features(line1, line2)
-                except (ValueError, ZeroDivisionError) as e:
-                    logger.warning("Skipped catalogue entry %s: %s", sid, e)
-                    continue
-                self._classify_and_store(conn, sid, features, bstar, country_lookup.get(norad_id, "Bilinmiyor"))
-                count += 1
-            conn.commit()
-        finally:
-            conn.close()
+        with connection() as conn:
+            catalogue = satellites.list_all(conn)
 
-        logger.info("SSA analysis finished: %d of %d objects classified", count, len(rows))
-        return count
+        predictions = []
+        for sat in catalogue:
+            try:
+                features, bstar, norad_id = self._orbit_features(sat["line1"], sat["line2"])
+            except (ValueError, ZeroDivisionError) as e:
+                logger.warning("Skipped catalogue entry %s: %s", sat["id"], e)
+                continue
+            predictions.append({
+                "sat_id": sat["id"],
+                "predicted_country": country_lookup.get(norad_id, "Bilinmiyor"),
+                **self._classify(features, bstar),
+            })
+
+        # Classification takes minutes, so the write lock is held only for the final step.
+        with connection() as conn:
+            intelligence.upsert_many(conn, predictions)
+
+        logger.info("SSA analysis finished: %d of %d objects classified", len(predictions), len(catalogue))
+        return len(predictions)
 
     @staticmethod
     def _orbit_features(line1: str, line2: str) -> Tuple[List[float], float, int]:
@@ -332,9 +336,7 @@ class SSAService:
         bstar = tle_to_satrec(line1, line2).bstar
         return [incl, ecc, period_min, perigee, apogee], bstar, int(line2[2:7])
 
-    def _classify_and_store(
-            self, conn: sqlite3.Connection, sat_id: int, features: List[float], bstar: float, country: str,
-    ) -> None:
+    def _classify(self, features: List[float], bstar: float) -> Dict[str, Any]:
         input_raw = np.array([features])
         scaled = self.scaler.transform(input_raw)
 
@@ -351,21 +353,14 @@ class SSAService:
         else:
             decay_risk = "DÜŞÜK"
 
-        values = (category, confidence, cluster_id, is_anomaly, country, decay_risk,
-                  utc_now().isoformat(), sat_id)
-        updated = conn.execute("""
-            UPDATE satellite_intelligence
-            SET predicted_category=?, confidence=?, cluster_id=?, is_anomaly=?,
-                predicted_country=?, decay_risk=?, predicted_at=?
-            WHERE sat_id=?
-        """, values).rowcount
-        if not updated:
-            conn.execute("""
-                INSERT INTO satellite_intelligence
-                (predicted_category, confidence, cluster_id, is_anomaly,
-                 predicted_country, decay_risk, predicted_at, sat_id)
-                VALUES (?,?,?,?,?,?,?,?)
-            """, values)
+        return {
+            "predicted_category": category,
+            "confidence": confidence,
+            "cluster_id": cluster_id,
+            "is_anomaly": is_anomaly,
+            "decay_risk": decay_risk,
+            "predicted_at": utc_now().isoformat(),
+        }
 
     def get_metrics(self):
         """Return the metrics of the last training run, or ``None``."""
@@ -376,66 +371,32 @@ class SSAService:
 
     def list_results(self, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
         """Return one page of stored predictions, newest first, labelled with their orbit regime."""
-        conn = get_conn()
-        try:
-            total = conn.execute(
-                "SELECT COUNT(*) FROM satellite_intelligence si JOIN raw_tles s ON si.sat_id = s.id"
-            ).fetchone()[0]
-            rows = conn.execute("""
-                SELECT s.sat_name, si.predicted_category, si.confidence,
-                       si.cluster_id, si.is_anomaly, si.predicted_country, si.decay_risk
-                FROM satellite_intelligence si
-                JOIN raw_tles s ON si.sat_id = s.id
-                ORDER BY si.predicted_at DESC
-                LIMIT ? OFFSET ?
-            """, (limit, offset)).fetchall()
-        finally:
-            conn.close()
+        with connection() as conn:
+            items, total = intelligence.list_page(conn, limit, offset)
 
         self.ensure_models_loaded()
-        items = []
-        for row in rows:
-            item = dict(row)
+        for item in items:
             regime = self.regime_map.get(item["cluster_id"])
             item["regime_label"] = regime["name"] if regime else "Bilinmeyen Yörünge"
-            items.append(item)
         return items, total
 
     def get_prediction(self, sat_id: int) -> Optional[Dict[str, Any]]:
         """Return the latest stored prediction for a satellite, if any."""
-        conn = get_conn()
-        try:
-            row = conn.execute(
-                "SELECT predicted_category AS category, confidence, cluster_id "
-                "FROM satellite_intelligence WHERE sat_id = ? ORDER BY predicted_at DESC LIMIT 1",
-                (sat_id,),
-            ).fetchone()
-        finally:
-            conn.close()
-        return dict(row) if row else None
+        with connection() as conn:
+            return intelligence.get(conn, sat_id)
 
     def get_pending_classification_count(self):
         """Return how many catalogued objects have no stored prediction."""
-        conn = get_conn()
-        cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) FROM raw_tles WHERE id NOT IN (SELECT sat_id FROM satellite_intelligence)")
-        pending = cur.fetchone()[0]
-        cur.execute("SELECT COUNT(*) FROM raw_tles")
-        total = cur.fetchone()[0]
-        conn.close()
-        return {"pending": pending, "total": total}
+        with connection() as conn:
+            return {"pending": intelligence.count_unclassified(conn), "total": satellites.count(conn)}
 
     def get_regime_heatmap_data(self):
         """Return inclination/altitude points with their cluster id for the regime heatmap."""
-        conn = get_conn()
-        cur = conn.cursor()
-        cur.execute("""
-            SELECT r.line2, si.cluster_id
-            FROM raw_tles r
-            INNER JOIN satellite_intelligence si ON si.sat_id = r.id
-        """)
+        with connection() as conn:
+            clusters = intelligence.list_clusters(conn)
+
         data = []
-        for line2, cluster_id in cur.fetchall():
+        for line2, cluster_id in clusters:
             try:
                 incl = float(line2[8:16])
                 mm = float(line2[52:63])
@@ -448,7 +409,6 @@ class SSAService:
                     })
             except (ValueError, ZeroDivisionError):
                 continue
-        conn.close()
         return data
 
 

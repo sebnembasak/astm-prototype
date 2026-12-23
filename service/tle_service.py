@@ -1,6 +1,7 @@
 import logging
 from typing import List, Optional, Dict, Any, Tuple
-from backend.models.db import get_conn
+from backend.models.db import connection
+from backend.repositories import satellites
 from ingest.tle_fetcher import IngestReport, fetch_and_store
 from processing.errors import InvalidTleError
 from processing.propagator import tle_to_satrec, orbit_params_from_tle
@@ -27,27 +28,13 @@ class TleService:
 
     def list_satellites(self, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
         """Return one page of the catalogue ordered by name, together with the total count."""
-        conn = get_conn()
-        try:
-            total = conn.execute("SELECT COUNT(*) FROM raw_tles").fetchone()[0]
-            rows = conn.execute(
-                "SELECT id, sat_name, epoch, source, fetched_at FROM raw_tles ORDER BY sat_name LIMIT ? OFFSET ?",
-                (limit, offset),
-            ).fetchall()
-        finally:
-            conn.close()
-        return [dict(row) for row in rows], total
+        with connection() as conn:
+            return satellites.list_page(conn, limit, offset), satellites.count(conn)
 
     def get_all_tles(self) -> List[Dict[str, Any]]:
         """Return every catalogued TLE without pagination, ordered by row id."""
-        conn = get_conn()
-        try:
-            rows = conn.execute(
-                "SELECT id, norad_id, sat_name, line1, line2, epoch FROM raw_tles ORDER BY id"
-            ).fetchall()
-        finally:
-            conn.close()
-        return [dict(row) for row in rows]
+        with connection() as conn:
+            return satellites.list_all(conn)
 
     def get_satellites_by_orbit_profile(
             self,
@@ -63,11 +50,7 @@ class TleService:
         offsets, each normalised by its band width, so the first ``limit`` rows
         are the most representative of the reference orbit.
         """
-        conn = get_conn()
-        cur = conn.cursor()
-        cur.execute("SELECT id, sat_name, epoch, source, fetched_at, line1, line2 FROM raw_tles")
-        rows = [dict(row) for row in cur.fetchall()]
-        conn.close()
+        rows = self.get_all_tles()
 
         inc_min, inc_max = inclination_range_deg
         alt_min, alt_max = altitude_range_km
@@ -97,70 +80,29 @@ class TleService:
 
     def get_total_count(self) -> int:
         """Return the number of catalogued objects."""
-        conn = get_conn()
-        cur = conn.cursor()
-        try:
-            cur.execute("SELECT COUNT(*) FROM raw_tles")
-            return cur.fetchone()[0]
-        finally:
-            conn.close()
+        with connection() as conn:
+            return satellites.count(conn)
 
     def search_satellites(self, query: str, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
         """Case-insensitive substring search on satellite names."""
-        pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        conn = get_conn()
-        try:
-            total = conn.execute(
-                "SELECT COUNT(*) FROM raw_tles WHERE sat_name LIKE ? ESCAPE '\\'", (pattern,)
-            ).fetchone()[0]
-            rows = conn.execute(
-                "SELECT id, sat_name, epoch, source FROM raw_tles WHERE sat_name LIKE ? ESCAPE '\\' "
-                "ORDER BY sat_name LIMIT ? OFFSET ?",
-                (pattern, limit, offset),
-            ).fetchall()
-        finally:
-            conn.close()
-        return [dict(row) for row in rows], total
+        with connection() as conn:
+            return satellites.search(conn, query, limit, offset)
 
     def get_satellite_by_id(self, sat_id: int) -> Optional[Dict[str, Any]]:
         """Return the catalogue row for ``sat_id``, or ``None``."""
-        conn = get_conn()
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM raw_tles WHERE id = ?", (sat_id,))
-        row = cur.fetchone()
-        conn.close()
-        if row:
-            return dict(row)
-        return None
+        with connection() as conn:
+            return satellites.get(conn, sat_id)
 
     def get_tle_history(self, sat_id: int) -> List[Dict[str, Any]]:
         """Return archived TLEs followed by the current one, in ascending epoch order."""
-        sat = self.get_satellite_by_id(sat_id)
-        if not sat:
-            return []
+        with connection() as conn:
+            sat = satellites.get(conn, sat_id)
+            if sat is None:
+                return []
+            history = satellites.list_history(conn, sat["norad_id"])
 
-        conn = get_conn()
-        cur = conn.cursor()
-        cur.execute("""
-            SELECT norad_id, sat_name, line1, line2, epoch, source, fetched_at, archived_at
-            FROM tle_history
-            WHERE norad_id = ?
-            ORDER BY epoch ASC
-        """, (sat["norad_id"],))
-        history = [dict(row) for row in cur.fetchall()]
-        conn.close()
-
-        history.append({
-            "norad_id": sat["norad_id"],
-            "sat_name": sat["sat_name"],
-            "line1": sat["line1"],
-            "line2": sat["line2"],
-            "epoch": sat["epoch"],
-            "source": sat["source"],
-            "fetched_at": sat["fetched_at"],
-            "archived_at": None,
-        })
-        return history
+        current = {key: value for key, value in sat.items() if key != "id"}
+        return [*history, {**current, "archived_at": None}]
 
     def get_satrec_by_id(self, sat_id: int):
         """Return the SGP4 record for ``sat_id``, or ``None``."""

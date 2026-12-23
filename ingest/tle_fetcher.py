@@ -16,7 +16,8 @@ import httpx
 
 from backend import __version__
 from backend.logging_config import configure_logging
-from backend.models.db import get_conn, init_db
+from backend.models.db import connection, init_db
+from backend.repositories import fetch_log, satellites
 from processing.timeutil import parse_utc, utc_now
 
 logger = logging.getLogger(__name__)
@@ -162,77 +163,25 @@ def save_tles(records: List[TleRecord], source: str = "celestrak") -> int:
         Number of records written.
     """
     now = utc_now().isoformat()
-    conn = get_conn()
-    try:
-        with conn:
-            for name, line1, line2 in records:
-                norad_id = int(line1[2:7])
-                epoch = parse_epoch(line1)
-                existing = conn.execute(
-                    "SELECT sat_name, line1, line2, epoch, source, fetched_at FROM raw_tles WHERE norad_id = ?",
-                    (norad_id,),
-                ).fetchone()
-                if existing and existing["epoch"] != epoch:
-                    conn.execute(
-                        """
-                        INSERT INTO tle_history (norad_id, sat_name, line1, line2, epoch, source, fetched_at, archived_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (norad_id, existing["sat_name"], existing["line1"], existing["line2"],
-                         existing["epoch"], existing["source"], existing["fetched_at"], now),
-                    )
-                conn.execute(
-                    """
-                    INSERT INTO raw_tles (norad_id, sat_name, line1, line2, epoch, source, fetched_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(norad_id) DO UPDATE SET
-                        sat_name = excluded.sat_name,
-                        line1 = excluded.line1,
-                        line2 = excluded.line2,
-                        epoch = excluded.epoch,
-                        source = excluded.source,
-                        fetched_at = excluded.fetched_at
-                    """,
-                    (norad_id, name, line1, line2, epoch, source, now),
-                )
-    finally:
-        conn.close()
+    with connection() as conn:
+        for name, line1, line2 in records:
+            norad_id = int(line1[2:7])
+            epoch = parse_epoch(line1)
+            existing = satellites.get_by_norad_id(conn, norad_id)
+            if existing and existing["epoch"] != epoch:
+                satellites.archive(conn, existing, archived_at=now)
+            satellites.upsert(conn, norad_id, name, line1, line2, epoch, source, fetched_at=now)
     return len(records)
-
-
-def _load_fetch_state(group: str) -> Optional[Dict[str, Optional[str]]]:
-    conn = get_conn()
-    try:
-        row = conn.execute(
-            "SELECT last_attempt_at, last_success_at, last_status FROM tle_fetch_log WHERE group_name = ?",
-            (group,),
-        ).fetchone()
-    finally:
-        conn.close()
-    return dict(row) if row else None
 
 
 def _record_fetch(result: GroupResult, attempted_at: datetime) -> None:
     succeeded = result.status in (GroupStatus.FETCHED, GroupStatus.NOT_MODIFIED)
-    conn = get_conn()
-    try:
-        with conn:
-            conn.execute(
-                """
-                INSERT INTO tle_fetch_log (group_name, last_attempt_at, last_success_at, last_status, record_count, error)
-                VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT(group_name) DO UPDATE SET
-                    last_attempt_at = excluded.last_attempt_at,
-                    last_success_at = COALESCE(excluded.last_success_at, tle_fetch_log.last_success_at),
-                    last_status = excluded.last_status,
-                    record_count = excluded.record_count,
-                    error = excluded.error
-                """,
-                (result.group, attempted_at.isoformat(), attempted_at.isoformat() if succeeded else None,
-                 result.status.value, result.stored, result.error),
-            )
-    finally:
-        conn.close()
+    timestamp = attempted_at.isoformat()
+    with connection() as conn:
+        fetch_log.record(
+            conn, result.group, timestamp, timestamp if succeeded else None,
+            result.status.value, result.stored, result.error,
+        )
 
 
 def _next_allowed_fetch(state: Optional[Dict[str, Optional[str]]]) -> Optional[datetime]:
@@ -245,7 +194,8 @@ def _next_allowed_fetch(state: Optional[Dict[str, Optional[str]]]) -> Optional[d
 
 def fetch_group(group: str, url: str, client: httpx.Client, now: datetime) -> GroupResult:
     """Refresh one group unless it was fetched too recently."""
-    state = _load_fetch_state(group)
+    with connection() as conn:
+        state = fetch_log.get(conn, group)
     next_allowed = _next_allowed_fetch(state)
     if next_allowed and now < next_allowed:
         return GroupResult(group, GroupStatus.SKIPPED)

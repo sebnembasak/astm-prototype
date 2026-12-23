@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import List, Optional, Tuple
 
-from backend.models.db import get_conn
 from ground_scheduling_config import (
     CANDIDATE_GROUND_STATIONS,
     DEFAULT_SCENARIO_DURATION_HOURS,
@@ -19,6 +18,7 @@ from ground_scheduling_config import (
 from planner.ground_scheduler import schedule_passes
 from processing.ground_station import GroundStation, compute_all_pass_windows
 from processing.propagate_wrapper import propagate_satrec_single
+from processing.propagator import tle_to_satrec
 from processing.timeutil import utc_now
 from service.tle_service import tle_service
 
@@ -45,13 +45,10 @@ class CapacityPlanningService:
 
     def _load_satellites(self, count: int) -> List[Tuple[int, str, object]]:
         """Load up to ``count`` real objects closest to the reference SSO profile."""
-        rows = tle_service.get_satellites_by_orbit_profile(limit=count)
-        satellites = []
-        for row in rows:
-            satrec = tle_service.get_satrec_by_id(row["id"])
-            if satrec is not None:
-                satellites.append((row["id"], row["sat_name"], satrec))
-        return satellites
+        return [
+            (row["id"], row["sat_name"], tle_to_satrec(row["line1"], row["line2"]))
+            for row in tle_service.get_satellites_by_orbit_profile(limit=count)
+        ]
 
     def _build_stations(self, count: int) -> List[GroundStation]:
         """Return the first ``count`` candidate stations."""
@@ -160,31 +157,6 @@ class CapacityPlanningService:
             for n_sat in satellite_counts
             for n_stat in station_counts
         ]
-
-    def save_scenario_results(self, scenario_label: str, num_stations: int, num_satellites: int) -> None:
-        """Persist the schedule assignments of one scenario to ``scheduling_results``."""
-        start_utc = utc_now()
-        end_utc = start_utc + timedelta(hours=DEFAULT_SCENARIO_DURATION_HOURS)
-
-        satellites = self._load_satellites(num_satellites)
-        stations = self._build_stations(num_stations)
-        windows = compute_all_pass_windows(satellites, stations, start_utc, end_utc, propagate_satrec_single)
-        result = schedule_passes(windows)
-
-        now = utc_now().isoformat()
-        conn = get_conn()
-        cur = conn.cursor()
-        for a in result.assignments:
-            cur.execute("""
-                INSERT INTO scheduling_results
-                    (scenario_label, sat_id, station_name, aos, los, assigned, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            """, (
-                scenario_label, a.sat_id, a.station_name, a.aos.isoformat(), a.los.isoformat(),
-                int(a.assigned), now,
-            ))
-        conn.commit()
-        conn.close()
 
 
 capacity_planning_service = CapacityPlanningService()

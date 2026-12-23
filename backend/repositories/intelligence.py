@@ -1,0 +1,67 @@
+"""Stored SSA predictions."""
+
+import sqlite3
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+
+def upsert_many(conn: sqlite3.Connection, predictions: Sequence[Dict[str, Any]]) -> None:
+    conn.executemany(
+        """
+        INSERT INTO satellite_intelligence
+            (sat_id, predicted_category, confidence, cluster_id, is_anomaly,
+             predicted_country, decay_risk, predicted_at)
+        VALUES
+            (:sat_id, :predicted_category, :confidence, :cluster_id, :is_anomaly,
+             :predicted_country, :decay_risk, :predicted_at)
+        ON CONFLICT(sat_id) DO UPDATE SET
+            predicted_category = excluded.predicted_category,
+            confidence = excluded.confidence,
+            cluster_id = excluded.cluster_id,
+            is_anomaly = excluded.is_anomaly,
+            predicted_country = excluded.predicted_country,
+            decay_risk = excluded.decay_risk,
+            predicted_at = excluded.predicted_at
+        """,
+        predictions,
+    )
+
+
+def list_page(conn: sqlite3.Connection, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
+    """One page of predictions, newest first, and the total."""
+    total = conn.execute(
+        "SELECT COUNT(*) FROM satellite_intelligence si JOIN raw_tles s ON si.sat_id = s.id"
+    ).fetchone()[0]
+    rows = conn.execute(
+        """
+        SELECT s.sat_name, si.predicted_category, si.confidence,
+               si.cluster_id, si.is_anomaly, si.predicted_country, si.decay_risk
+        FROM satellite_intelligence si
+        JOIN raw_tles s ON si.sat_id = s.id
+        ORDER BY si.predicted_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        (limit, offset),
+    )
+    return [dict(row) for row in rows], total
+
+
+def get(conn: sqlite3.Connection, sat_id: int) -> Optional[Dict[str, Any]]:
+    row = conn.execute(
+        "SELECT predicted_category AS category, confidence, cluster_id FROM satellite_intelligence WHERE sat_id = ?",
+        (sat_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def count_unclassified(conn: sqlite3.Connection) -> int:
+    return conn.execute(
+        "SELECT COUNT(*) FROM raw_tles WHERE id NOT IN (SELECT sat_id FROM satellite_intelligence)"
+    ).fetchone()[0]
+
+
+def list_clusters(conn: sqlite3.Connection) -> List[Tuple[str, int]]:
+    """Second TLE line and orbit cluster of every classified object."""
+    rows = conn.execute(
+        "SELECT r.line2, si.cluster_id FROM raw_tles r JOIN satellite_intelligence si ON si.sat_id = r.id"
+    )
+    return [tuple(row) for row in rows]

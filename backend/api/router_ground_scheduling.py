@@ -4,7 +4,8 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.api.security import PROTECTED
-from backend.models.db import get_conn
+from backend.models.db import connection
+from backend.repositories import ground_stations
 from ground_scheduling_config import (
     CANDIDATE_GROUND_STATIONS,
     DEFAULT_MIN_ELEVATION_DEG,
@@ -64,28 +65,17 @@ def _parse_counts(raw: Optional[str], name: str, upper: int) -> List[int]:
 @router.get("/stations", response_model=List[GroundStationOut])
 def list_ground_stations():
     """Return user-registered ground stations."""
-    conn = get_conn()
-    cur = conn.cursor()
-    cur.execute("SELECT id, name, lat, lon, alt_km, min_elevation_deg, created_at FROM ground_stations ORDER BY id")
-    rows = [dict(row) for row in cur.fetchall()]
-    conn.close()
-    return rows
+    with connection() as conn:
+        return ground_stations.list_all(conn)
 
 
 @router.post("/stations", response_model=GroundStationOut, dependencies=PROTECTED)
 def create_ground_station(station: GroundStationIn):
     """Register a ground station."""
-    conn = get_conn()
-    cur = conn.cursor()
-    now = utc_now().isoformat()
-    cur.execute("""
-        INSERT INTO ground_stations (name, lat, lon, alt_km, min_elevation_deg, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-    """, (station.name, station.lat, station.lon, station.alt_km, station.min_elevation_deg, now))
-    conn.commit()
-    new_id = cur.lastrowid
-    conn.close()
-    return {**station.model_dump(), "id": new_id, "created_at": now}
+    created_at = utc_now().isoformat()
+    with connection() as conn:
+        station_id = ground_stations.insert(conn, station.model_dump(), created_at)
+    return {**station.model_dump(), "id": station_id, "created_at": created_at}
 
 
 @router.get("/candidate-stations")

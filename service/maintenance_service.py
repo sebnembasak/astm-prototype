@@ -7,7 +7,8 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
-from backend.models.db import get_conn
+from backend.models.db import connection
+from backend.repositories import ground_stations, satellites as satellite_repository
 from ground_scheduling_config import CANDIDATE_GROUND_STATIONS, DEFAULT_MIN_ELEVATION_DEG, DEFAULT_STATION_ALT_KM
 from processing.errors import InvalidTleError
 from processing.ground_station import GroundStation, PassWindow, compute_all_pass_windows
@@ -102,14 +103,8 @@ def _bstar_regression(norad_id: int, now_utc: datetime) -> Tuple[Optional[float]
         ``(projected_bstar, valid_points, source)``; ``source`` is ``"regression"``
         with at least three valid points, otherwise ``"snapshot"`` and B* is ``None``.
     """
-    conn = get_conn()
-    cur = conn.cursor()
-    cur.execute(
-        "SELECT line1, line2, epoch FROM tle_history WHERE norad_id = ? ORDER BY epoch",
-        (norad_id,),
-    )
-    rows = [dict(r) for r in cur.fetchall()]
-    conn.close()
+    with connection() as conn:
+        rows = satellite_repository.list_history(conn, norad_id)
 
     if not rows:
         return None, 0, "snapshot"
@@ -210,15 +205,8 @@ class MaintenanceService:
 
     def _resolve_station(self, name: str) -> Optional[GroundStation]:
         """Look the station up in the database, then in the candidate configuration."""
-        conn = get_conn()
-        cur = conn.cursor()
-        cur.execute(
-            "SELECT name, lat, lon, alt_km, min_elevation_deg "
-            "FROM ground_stations WHERE LOWER(name) = LOWER(?)",
-            (name,),
-        )
-        row = cur.fetchone()
-        conn.close()
+        with connection() as conn:
+            row = ground_stations.find_by_name(conn, name)
         if row:
             return GroundStation(
                 name=row["name"], lat_deg=row["lat"], lon_deg=row["lon"],
@@ -236,17 +224,8 @@ class MaintenanceService:
         self, priority_norad_ids: List[int], limit: int = DEFAULT_SATELLITE_LIMIT
     ) -> List[Tuple[int, str, object]]:
         """Priority NORAD IDs are force-included; remainder from orbit-profile pool."""
-        conn = get_conn()
-        cur = conn.cursor()
-        priority_rows = []
-        if priority_norad_ids:
-            ph = ",".join("?" * len(priority_norad_ids))
-            cur.execute(
-                f"SELECT id, norad_id, sat_name, line1, line2 FROM raw_tles WHERE norad_id IN ({ph})",
-                priority_norad_ids,
-            )
-            priority_rows = [dict(r) for r in cur.fetchall()]
-        conn.close()
+        with connection() as conn:
+            priority_rows = satellite_repository.list_by_norad_ids(conn, priority_norad_ids)
 
         priority_db_ids = {r["id"] for r in priority_rows}
         remaining = limit - len(priority_rows)
