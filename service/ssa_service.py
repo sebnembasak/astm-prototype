@@ -294,20 +294,27 @@ class SSAService:
         with connection() as conn:
             catalogue = satellites.list_all(conn)
 
-        predictions = []
+        norad_ids, features, bstars = [], [], []
         for sat in catalogue:
             try:
-                features, bstar = self._orbit_features(sat["line1"], sat["line2"])
+                sat_features, bstar = self._orbit_features(sat["line1"], sat["line2"])
             except (ValueError, ZeroDivisionError) as e:
                 logger.warning("Skipped catalogue entry %s: %s", sat["norad_id"], e)
                 continue
-            predictions.append({
-                "norad_id": sat["norad_id"],
-                "predicted_country": country_lookup.get(sat["norad_id"], "Bilinmiyor"),
-                **self._classify(features, bstar),
-            })
+            norad_ids.append(sat["norad_id"])
+            features.append(sat_features)
+            bstars.append(bstar)
 
-        # Classification takes minutes, so the write lock is held only for the final step.
+        predictions = [
+            {
+                "norad_id": norad_id,
+                "predicted_country": country_lookup.get(norad_id, "Bilinmiyor"),
+                **classification,
+            }
+            for norad_id, classification in zip(norad_ids, self._classify(features, bstars))
+        ]
+
+        # The write lock is held only for this step, not during classification.
         with connection() as conn:
             intelligence.upsert_many(conn, predictions)
 
@@ -338,31 +345,39 @@ class SSAService:
         bstar = tle_to_satrec(line1, line2).bstar
         return [incl, ecc, period_min, perigee, apogee], bstar
 
-    def _classify(self, features: List[float], bstar: float) -> Dict[str, Any]:
-        input_raw = np.array([features])
-        scaled = self.scaler.transform(input_raw)
+    def _classify(self, features: List[List[float]], bstars: List[float]) -> List[Dict[str, Any]]:
+        """Classify objects in one batch; predicting row by row is hundreds of times slower."""
+        if not features:
+            return []
+        raw = np.array(features)
+        scaled = self.scaler.transform(raw)
 
-        category = self.label_encoder.inverse_transform(self.model.predict(input_raw))[0]
-        confidence = float(np.max(self.model.predict_proba(input_raw)))
-        cluster_id = int(self.cluster_model.predict(scaled)[0])
-        is_anomaly = int(self.iso_forest.predict(scaled)[0] == -1 or self.lof.predict(scaled)[0] == -1)
+        categories = self.label_encoder.inverse_transform(self.model.predict(raw))
+        confidences = self.model.predict_proba(raw).max(axis=1)
+        clusters = self.cluster_model.predict(scaled)
+        anomalies = (self.iso_forest.predict(scaled) == -1) | (self.lof.predict(scaled) == -1)
+        predicted_at = utc_now().isoformat()
 
-        altitude = (features[3] + features[4]) / 2
-        if altitude < 350 and bstar > 0.0005:
-            decay_risk = "YÜKSEK"
-        elif altitude < 400:
-            decay_risk = "ORTA"
-        else:
-            decay_risk = "DÜŞÜK"
+        return [
+            {
+                "predicted_category": category,
+                "confidence": float(confidence),
+                "cluster_id": int(cluster_id),
+                "is_anomaly": int(is_anomaly),
+                "decay_risk": self._decay_risk((perigee + apogee) / 2, bstar),
+                "predicted_at": predicted_at,
+            }
+            for category, confidence, cluster_id, is_anomaly, (*_, perigee, apogee), bstar
+            in zip(categories, confidences, clusters, anomalies, features, bstars)
+        ]
 
-        return {
-            "predicted_category": category,
-            "confidence": confidence,
-            "cluster_id": cluster_id,
-            "is_anomaly": is_anomaly,
-            "decay_risk": decay_risk,
-            "predicted_at": utc_now().isoformat(),
-        }
+    @staticmethod
+    def _decay_risk(altitude_km: float, bstar: float) -> str:
+        if altitude_km < 350 and bstar > 0.0005:
+            return "YÜKSEK"
+        if altitude_km < 400:
+            return "ORTA"
+        return "DÜŞÜK"
 
     def get_metrics(self):
         """Return the metrics of the last training run, or ``None``."""

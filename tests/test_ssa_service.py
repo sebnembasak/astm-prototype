@@ -128,7 +128,5 @@ def test_analysis_classifies_the_catalogue(service):
     (300, 0.0001, "ORTA"),
     (400, 0.001, "DÜŞÜK"),
 ])
-def test_decay_risk_depends_on_altitude_and_drag(service, altitude_km, bstar, risk):
-    service.ensure_models_loaded()
-
-    assert service._classify([51.6, 0.0005, 91.0, altitude_km, altitude_km], bstar)["decay_risk"] == risk
+def test_decay_risk_depends_on_altitude_and_drag(altitude_km, bstar, risk):
+    assert SSAService._decay_risk(altitude_km, bstar) == risk

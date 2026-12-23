@@ -1,11 +1,12 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from backend.api.pagination import Page, PageParams, page_params
-from backend.api.security import PROTECTED
-from ingest.tle_fetcher import GroupStatus, TleIngestError
+from backend.api.router_jobs import STARTS_JOB, job_runner
+from backend.jobs import JobRunner
+from ingest.tle_fetcher import GroupStatus
 from service.tle_service import tle_service
 
 router = APIRouter(prefix="/tle", tags=["TLE Data"])
@@ -16,21 +17,6 @@ class SatelliteSchema(BaseModel):
     sat_name: str
     epoch: Optional[str]
     source: Optional[str]
-
-
-class TLEGroupResultSchema(BaseModel):
-    group: str
-    status: GroupStatus
-    received: int
-    stored: int
-    rejected: int
-    error: Optional[str]
-
-
-class TLEUpdateResponse(BaseModel):
-    message: str
-    count: int
-    groups: List[TLEGroupResultSchema]
 
 
 class TLEHistoryEntrySchema(BaseModel):
@@ -44,14 +30,8 @@ class TLEHistoryEntrySchema(BaseModel):
     archived_at: Optional[str]
 
 
-@router.post("/refresh", response_model=TLEUpdateResponse, dependencies=PROTECTED)
-def refresh_tles():
-    """Refresh the catalogue from every Celestrak group that is due, reporting each group."""
-    try:
-        report = tle_service.update_tles_from_source()
-    except TleIngestError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
-
+def _refresh_catalogue() -> Dict[str, Any]:
+    report = tle_service.update_tles_from_source()
     failed = [g.group for g in report.groups if g.status is GroupStatus.FAILED]
     if report.total_stored:
         message = f"{report.total_stored} TLE kaydı güncellendi."
@@ -60,6 +40,12 @@ def refresh_tles():
     if failed:
         message += f" Alınamayan gruplar: {', '.join(failed)}."
     return {"message": message, "count": report.total_stored, "groups": report.groups}
+
+
+@router.post("/refresh", **STARTS_JOB)
+def refresh_tles(jobs: JobRunner = Depends(job_runner)):
+    """Start refreshing the catalogue from every Celestrak group that is due."""
+    return jobs.submit("tle-refresh", _refresh_catalogue)
 
 
 @router.get("/list", response_model=Page[SatelliteSchema])

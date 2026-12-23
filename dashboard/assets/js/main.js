@@ -4,6 +4,9 @@
         const PAGE_LIMIT = 50;
         const API_KEY_HEADER = 'X-API-Key';
         const API_KEY_STORAGE = 'astm.apiKey';
+        const JOBS_STORAGE = 'astm.jobs';
+        const JOB_POLL_MS = 1000;
+        const NOTICE_MS = 10000;
 
         const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -180,6 +183,7 @@
             loadAppVersion();
             loadDashboardStats();
             loadSatellites();
+            resumeJobs();
 
             // Bootstrap does not initialise tooltips automatically.
             document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
@@ -241,18 +245,6 @@
             });
         }
 
-        // The loading overlay sits above Bootstrap modals, so it is hidden while the key is entered.
-        async function withOverlayHidden(task) {
-            const overlay = document.getElementById('loadingOverlay');
-            const previous = overlay.style.display;
-            overlay.style.display = 'none';
-            try {
-                return await task();
-            } finally {
-                overlay.style.display = previous;
-            }
-        }
-
         /**
          * Calls a protected endpoint with the session's API key and returns the JSON body.
          * Prompts for the key when none is stored or the server rejects it.
@@ -262,7 +254,7 @@
             for (;;) {
                 let key = sessionStorage.getItem(API_KEY_STORAGE);
                 if (!key) {
-                    key = await withOverlayHidden(() => requestApiKey(message));
+                    key = await requestApiKey(message);
                     if (!key) throw new Error('API anahtarı girilmedi.');
                     sessionStorage.setItem(API_KEY_STORAGE, key);
                 }
@@ -282,6 +274,145 @@
                 }
                 return res.json();
             }
+        }
+
+        /** Shows a card in the corner; the returned object updates or closes it. */
+        function showNotice(text, state = 'running') {
+            const card = document.createElement('div');
+            card.className = 'notice';
+            card.setAttribute('role', 'status');
+            document.getElementById('toast-container').appendChild(card);
+            const close = () => card.remove();
+
+            const update = (newText, newState) => {
+                card.dataset.state = newState;
+                card.textContent = newText;
+                if (newState === 'running') return;
+                card.title = 'Kapatmak için tıklayın';
+                card.onclick = close;
+                if (newState === 'succeeded') setTimeout(close, NOTICE_MS);
+            };
+            update(text, state);
+            return { update, close };
+        }
+
+        /**
+         * Background operations by the server's job kind. `done` renders the result and returns
+         * the text of the completion notice.
+         */
+        const JOBS = {
+            'tle-refresh': {
+                label: 'Celestrak güncellemesi',
+                done: result => { loadSatellites(); loadDashboardStats(); return result.message; },
+            },
+            'conjunction-screening': {
+                label: 'Çarpışma taraması',
+                done: result => {
+                    loadAlerts();
+                    loadDashboardStats();
+                    return `Tarama bitti: ${result.processed_pairs} çift incelendi, ${result.alerts_saved} olay kaydedildi.`;
+                },
+            },
+            'ssa-training': {
+                label: 'SSA model eğitimi',
+                done: result => result.message,
+            },
+            'ssa-analysis': {
+                label: 'SSA sınıflandırması',
+                done: result => {
+                    fetchAndRenderSSAResults();
+                    renderSpaceRegimeHeatmap();
+                    checkSSAClassificationStatus();
+                    return `${result.processed_satellites} uydu sınıflandırıldı.`;
+                },
+            },
+            'maneuver-detection': {
+                label: 'Manevra tespiti',
+                done: result => {
+                    loadManeuverEvents();
+                    loadDashboardStats();
+                    return `Tarama bitti: ${result.new_events} yeni manevra tespit edildi.`;
+                },
+            },
+            'ground-scenario': {
+                label: 'Yer istasyonu senaryosu',
+                done: result => { renderGroundScenarioStats(result); return 'Yer istasyonu senaryosu hazır.'; },
+            },
+            'ground-scenario-grid': {
+                label: 'Senaryo karşılaştırması',
+                done: results => {
+                    renderGroundScenarioTable(results);
+                    renderGroundScenarioChart(results);
+                    return 'Senaryo karşılaştırması hazır.';
+                },
+            },
+            'maintenance-analysis': {
+                label: 'Bakım analizi',
+                started: () => _maintSetState('loading'),
+                done: result => {
+                    _renderMaintenanceResults(result);
+                    _maintSetState('results');
+                    return 'Bakım analizi hazır.';
+                },
+                failed: () => _maintSetState('empty'),
+            },
+        };
+
+        const trackedJobs = new Set();
+
+        function storedJobs() {
+            return JSON.parse(sessionStorage.getItem(JOBS_STORAGE) ?? '[]');
+        }
+
+        /** Starts a background operation and follows it until it has finished. */
+        async function startJob(path, body = {}) {
+            try {
+                const job = await authorizedJson(`${API_BASE}${path}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body),
+                });
+                await followJob(job);
+            } catch (e) {
+                showNotice(e.message, 'failed');
+            }
+        }
+
+        /** Polls a job without blocking the page. Its id is stored so that a reload can resume it. */
+        async function followJob(job) {
+            if (trackedJobs.has(job.id)) return;  // The server returned a job that is already running.
+            const { id, kind } = job;
+            const { label, started, done, failed } = JOBS[kind];
+            const notice = showNotice(label);
+            trackedJobs.add(id);
+            sessionStorage.setItem(JOBS_STORAGE, JSON.stringify([...storedJobs().filter(j => j.id !== id), { id, kind }]));
+            started?.();
+
+            try {
+                while (job.status !== 'succeeded' && job.status !== 'failed') {
+                    if (job.status === 'running') {
+                        const seconds = Math.max(0, Math.round((Date.now() - new Date(job.started_at)) / 1000));
+                        notice.update(`${label} sürüyor (${seconds} sn)`, 'running');
+                    } else {
+                        notice.update(`${label} sırada bekliyor`, 'running');
+                    }
+                    await new Promise(resolve => setTimeout(resolve, JOB_POLL_MS));
+                    job = await authorizedJson(`${API_BASE}/jobs/${id}`);
+                }
+                if (job.status === 'failed') throw new Error(job.error);
+                notice.update(done(job.result), 'succeeded');
+            } catch (e) {
+                console.error(`${kind}:`, e);
+                failed?.();
+                notice.update(`${label} başarısız: ${e.message}`, 'failed');
+            } finally {
+                trackedJobs.delete(id);
+                sessionStorage.setItem(JOBS_STORAGE, JSON.stringify(storedJobs().filter(j => j.id !== id)));
+            }
+        }
+
+        function resumeJobs() {
+            storedJobs().forEach(({ id, kind }) => followJob({ id, kind, status: 'queued' }));
         }
 
         function initMap() {
@@ -785,25 +916,12 @@ async function calculateManeuver() {
     }
 }
 
-        async function updateTLEs() {
-            showLoading(true, "Celestrak Güncelleniyor...");
-            try {
-                const data = await authorizedJson(`${API_BASE}/tle/refresh`, { method: 'POST' });
-                alert(data.message);
-                loadSatellites();
-            } catch(e) { alert(e.message); }
-            finally { showLoading(false); }
+        function updateTLEs() {
+            return startJob('/tle/refresh');
         }
 
-        async function runScreening() {
-            showLoading(true, "Tarama Başlatıldı...");
-            try {
-                const data = await authorizedJson(`${API_BASE}/conjunctions/run-screening`, { method: 'POST' });
-                alert(`Analiz Bitti. İşlenen: ${data.processed_pairs}`);
-                loadAlerts();
-                loadDashboardStats();
-            } catch(e) { alert(e.message); }
-            finally { showLoading(false); }
+        function runScreening() {
+            return startJob('/conjunctions/run-screening');
         }
 
         async function loadAppVersion() {
@@ -858,32 +976,12 @@ async function calculateManeuver() {
         }
 
 
-    async function trainSSA() {
-        showLoading(true, "Yapay Zeka Modeli Eğitiliyor... (UCS Database)");
-        try {
-            const data = await authorizedJson(`${API_BASE}/ssa/train`, { method: 'POST' });
-            alert("Başarılı: " + data.message);
-        } catch (e) {
-            console.error("Eğitim Hatası:", e);
-            alert("Model eğitilirken bir hata oluştu: " + e.message);
-        } finally {
-            showLoading(false);
-        }
+    function trainSSA() {
+        return startJob('/ssa/train');
     }
 
-    async function runSSAAnalysis() {
-        showLoading(true, "Yapay Zeka Sınıflandırması Yapılıyor...");
-        try {
-            const data = await authorizedJson(`${API_BASE}/ssa/run-analysis`, { method: 'POST' });
-            alert(`Analiz Bitti! ${data.processed_satellites} uydu sınıflandırıldı.`);
-            await fetchAndRenderSSAResults();
-            await renderSpaceRegimeHeatmap();
-            await checkSSAClassificationStatus();
-        } catch (e) {
-            alert("Hata: " + e.message);
-        } finally {
-            showLoading(false);
-        }
+    function runSSAAnalysis() {
+        return startJob('/ssa/run-analysis');
     }
 
     async function checkSSAClassificationStatus() {
@@ -978,17 +1076,8 @@ async function calculateManeuver() {
         }
     }
 
-    async function runManeuverDetection() {
-        showLoading(true, "Manevra Tespiti Taraması Yapılıyor...");
-        try {
-            const data = await authorizedJson(`${API_BASE}/maneuver-detection/run`, { method: 'POST' });
-            alert(`Tarama Bitti. Yeni tespit edilen manevra: ${data.new_events}`);
-            await loadManeuverEvents();
-        } catch (e) {
-            alert("Hata: " + e.message);
-        } finally {
-            showLoading(false);
-        }
+    function runManeuverDetection() {
+        return startJob('/maneuver-detection/run');
     }
 
     // cluster_id -> {name, color, icon} comes from the backend because GMM
@@ -1295,35 +1384,17 @@ async function calculateManeuver() {
         }
     }
 
-    async function runGroundScenario() {
-        const numSatellites = parseInt(document.getElementById('gs-num-satellites').value, 10);
-        const numStations = parseInt(document.getElementById('gs-num-stations').value, 10);
-        const durationHours = parseInt(document.getElementById('gs-duration-hours').value, 10);
-
-        showLoading(true, "Geçiş pencereleri hesaplanıyor...");
-        try {
-            const result = await authorizedJson(`${API_BASE}/ground-scheduling/scenario?num_satellites=${numSatellites}&num_stations=${numStations}&duration_hours=${durationHours}`);
-            renderGroundScenarioStats(result);
-        } catch (e) {
-            console.error("Senaryo hatası:", e);
-            alert("Senaryo çalıştırılırken bir hata oluştu: " + e.message);
-        } finally {
-            showLoading(false);
-        }
+    function runGroundScenario() {
+        const intValue = id => parseInt(document.getElementById(id).value, 10);
+        return startJob('/ground-scheduling/scenario', {
+            num_satellites: intValue('gs-num-satellites'),
+            num_stations: intValue('gs-num-stations'),
+            duration_hours: intValue('gs-duration-hours'),
+        });
     }
 
-    async function runGroundScenarioGrid() {
-        showLoading(true, "Senaryo ızgarası taranıyor (3/10/30/80 uydu × 1/2/3 istasyon)...");
-        try {
-            const results = await authorizedJson(`${API_BASE}/ground-scheduling/scenarios`);
-            renderGroundScenarioTable(results);
-            renderGroundScenarioChart(results);
-        } catch (e) {
-            console.error("Senaryo ızgarası hatası:", e);
-            alert("Senaryo ızgarası çalıştırılırken bir hata oluştu: " + e.message);
-        } finally {
-            showLoading(false);
-        }
+    function runGroundScenarioGrid() {
+        return startJob('/ground-scheduling/scenarios');
     }
 
     function renderGroundScenarioTable(results) {
@@ -1413,7 +1484,7 @@ async function calculateManeuver() {
         document.getElementById('maint-results').classList.toggle('d-none', state !== 'results');
     }
 
-    async function runMaintenanceAnalysis() {
+    function runMaintenanceAnalysis() {
         const stationName  = document.getElementById('maint-station').value;
         const durationHrs  = parseFloat(document.getElementById('maint-duration').value);
         const satLimit     = parseInt(document.getElementById('maint-sat-limit').value, 10);
@@ -1422,30 +1493,11 @@ async function calculateManeuver() {
             alert('Lütfen geçerli bir istasyon ve süre girin.');
             return;
         }
-
-        _maintSetState('loading');
-
-        const payload = {
+        return startJob('/maintenance/analyze', {
             station_name: stationName,
             duration_hours: durationHrs,
-            priority_satellite_norad_ids: null,
-            satellite_limit: satLimit
-        };
-
-        try {
-            const data = await authorizedJson(`${API_BASE}/maintenance/analyze`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            _renderMaintenanceResults(data);
-            _maintSetState('results');
-
-        } catch (e) {
-            console.error('Bakım analiz hatası:', e);
-            _maintSetState('empty');
-            alert('Analiz sırasında hata: ' + e.message);
-        }
+            satellite_limit: satLimit,
+        });
     }
 
     function _fmtWindow(startUtc, endUtc) {

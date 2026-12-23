@@ -1,9 +1,11 @@
-from typing import List, Optional
+from typing import Annotated, List
 
-from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field, model_validator
 
+from backend.api.router_jobs import STARTS_JOB, job_runner
 from backend.api.security import PROTECTED
+from backend.jobs import JobRunner
 from backend.models.db import connection
 from backend.repositories import ground_stations
 from ground_scheduling_config import (
@@ -38,28 +40,27 @@ class GroundStationOut(GroundStationIn):
     created_at: str
 
 
-class ScenarioResultOut(BaseModel):
-    num_satellites: int
-    actual_satellites_used: int
-    num_stations: int
-    total_passes: int
-    missed_passes: int
-    capacity_loss_pct: float
-    additional_stations_for_target: Optional[int]
-    additional_stations_path: Optional[List[str]]
+SatelliteCount = Annotated[int, Field(ge=1, le=MAX_SCENARIO_SATELLITES)]
+StationCount = Annotated[int, Field(ge=1, le=MAX_SCENARIO_STATIONS)]
+DurationHours = Annotated[int, Field(ge=1, le=MAX_SCENARIO_DURATION_HOURS)]
 
 
-def _parse_counts(raw: Optional[str], name: str, upper: int) -> List[int]:
-    """Parse a comma-separated list of positive integers bounded by ``upper``."""
-    if not raw:
-        return []
-    try:
-        values = [int(part) for part in raw.split(",") if part.strip()]
-    except ValueError:
-        raise HTTPException(status_code=422, detail=f"{name} must be a comma-separated list of integers.")
-    if not values or any(not 1 <= v <= upper for v in values):
-        raise HTTPException(status_code=422, detail=f"{name} values must be between 1 and {upper}.")
-    return values
+class ScenarioRequest(BaseModel):
+    num_satellites: SatelliteCount
+    num_stations: StationCount
+    duration_hours: DurationHours = DEFAULT_SCENARIO_DURATION_HOURS
+
+
+class ScenarioGridRequest(BaseModel):
+    satellite_counts: List[SatelliteCount] = Field(SCENARIO_SATELLITE_COUNTS, min_length=1)
+    station_counts: List[StationCount] = Field(SCENARIO_STATION_COUNTS, min_length=1)
+    duration_hours: DurationHours = DEFAULT_SCENARIO_DURATION_HOURS
+
+    @model_validator(mode="after")
+    def _limit_combinations(self) -> "ScenarioGridRequest":
+        if len(self.satellite_counts) * len(self.station_counts) > MAX_SCENARIO_GRID_SIZE:
+            raise ValueError(f"Scenario grid is limited to {MAX_SCENARIO_GRID_SIZE} combinations.")
+        return self
 
 
 @router.get("/stations", response_model=List[GroundStationOut])
@@ -84,33 +85,13 @@ def get_candidate_stations():
     return CANDIDATE_GROUND_STATIONS
 
 
-@router.get("/scenario", response_model=ScenarioResultOut, dependencies=PROTECTED)
-def run_single_scenario(
-        num_satellites: int = Query(..., ge=1, le=MAX_SCENARIO_SATELLITES),
-        num_stations: int = Query(..., ge=1, le=MAX_SCENARIO_STATIONS),
-        duration_hours: int = Query(DEFAULT_SCENARIO_DURATION_HOURS, ge=1, le=MAX_SCENARIO_DURATION_HOURS),
-):
-    """Run a capacity-loss scenario for one satellite and station count."""
-    result = capacity_planning_service.run_scenario(num_satellites, num_stations, duration_hours)
-    return result.__dict__
+@router.post("/scenario", **STARTS_JOB)
+def run_single_scenario(req: ScenarioRequest, jobs: JobRunner = Depends(job_runner)):
+    """Start a capacity-loss scenario for one satellite and station count."""
+    return jobs.submit("ground-scenario", capacity_planning_service.run_scenario, **req.model_dump())
 
 
-@router.get("/scenarios", response_model=List[ScenarioResultOut], dependencies=PROTECTED)
-def run_scenario_grid(
-        satellite_counts: Optional[str] = Query(None, description="Virgülle ayrılmış uydu sayıları, örn: 3,10,30,80"),
-        station_counts: Optional[str] = Query(None, description="Virgülle ayrılmış istasyon sayıları, örn: 1,2,3"),
-        duration_hours: int = Query(DEFAULT_SCENARIO_DURATION_HOURS, ge=1, le=MAX_SCENARIO_DURATION_HOURS),
-):
-    """Run capacity-loss scenarios over a grid of satellite and station counts."""
-    sat_counts = (
-        _parse_counts(satellite_counts, "satellite_counts", MAX_SCENARIO_SATELLITES) or SCENARIO_SATELLITE_COUNTS
-    )
-    stat_counts = _parse_counts(station_counts, "station_counts", MAX_SCENARIO_STATIONS) or SCENARIO_STATION_COUNTS
-    if len(sat_counts) * len(stat_counts) > MAX_SCENARIO_GRID_SIZE:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Scenario grid is limited to {MAX_SCENARIO_GRID_SIZE} combinations.",
-        )
-
-    results = capacity_planning_service.run_all_scenarios(sat_counts, stat_counts, duration_hours)
-    return [r.__dict__ for r in results]
+@router.post("/scenarios", **STARTS_JOB)
+def run_scenario_grid(req: ScenarioGridRequest, jobs: JobRunner = Depends(job_runner)):
+    """Start capacity-loss scenarios for every satellite and station count combination."""
+    return jobs.submit("ground-scenario-grid", capacity_planning_service.run_all_scenarios, **req.model_dump())

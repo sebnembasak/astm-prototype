@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from backend.api.pagination import Page, PageParams, page_params
-from backend.api.security import PROTECTED
+from backend.api.router_jobs import STARTS_JOB, job_runner
+from backend.jobs import JobRunner
 from processing.conjunction import EVENT_TYPES
 from service.conjunction_service import conjunction_service
 
@@ -25,12 +26,6 @@ class ConjunctionAlertSchema(BaseModel):
     event_type: str
 
 
-class ScreeningResponse(BaseModel):
-    status: str
-    processed_pairs: int
-    alerts_saved: int
-
-
 def event_types_param(
         type: str = Query(
             "COLLISION",
@@ -47,10 +42,10 @@ def event_types_param(
     return requested
 
 
-@router.post("/run-screening", response_model=ScreeningResponse, dependencies=PROTECTED)
-def run_screening():
-    """Run catalogue-wide conjunction screening for the next two hours."""
-    return conjunction_service.run_conjunction_screening()
+@router.post("/run-screening", **STARTS_JOB)
+def run_screening(jobs: JobRunner = Depends(job_runner)):
+    """Start catalogue-wide conjunction screening for the next two hours."""
+    return jobs.submit("conjunction-screening", conjunction_service.run_conjunction_screening)
 
 
 @router.get("/alerts", response_model=Page[ConjunctionAlertSchema])

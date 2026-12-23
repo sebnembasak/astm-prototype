@@ -32,14 +32,10 @@ REQUESTS = {
     ("GET", "/orbit/propagate/{norad_id}"): (
         "/orbit/propagate/25544?duration_minutes=2&step_seconds=60", None, {"lat", "lon"},
     ),
-    ("POST", "/conjunctions/run-screening"): (
-        "/conjunctions/run-screening", None, {"status", "processed_pairs", "alerts_saved"},
-    ),
     ("GET", "/conjunctions/alerts"): ("/conjunctions/alerts?type=DOCKING", None, {"items", "total"}),
     ("POST", "/maneuver/calculate"): (
         "/maneuver/calculate", MANEUVER, {"success", "burn_time", "dv_vector_m_s", "predicted_miss_km"},
     ),
-    ("POST", "/maneuver-detection/run"): ("/maneuver-detection/run", None, {"status", "new_events"}),
     ("GET", "/maneuver-detection/events"): (
         "/maneuver-detection/events?norad_id=25544", None, {"items", "total"},
     ),
@@ -56,16 +52,21 @@ REQUESTS = {
     ("GET", "/ground-scheduling/candidate-stations"): (
         "/ground-scheduling/candidate-stations", None, {"name", "lat_deg", "lon_deg"},
     ),
-    ("GET", "/ground-scheduling/scenario"): (
-        "/ground-scheduling/scenario?num_satellites=1&num_stations=1&duration_hours=2", None,
+}
+# Path of a background operation: (JSON body, keys expected in the job result or its first element)
+JOB_REQUESTS = {
+    "/conjunctions/run-screening": ({}, {"status", "processed_pairs", "alerts_saved"}),
+    "/maneuver-detection/run": ({}, {"new_events"}),
+    "/ground-scheduling/scenario": (
+        {"num_satellites": 1, "num_stations": 1, "duration_hours": 2},
         {"total_passes", "missed_passes", "capacity_loss_pct"},
     ),
-    ("GET", "/ground-scheduling/scenarios"): (
-        "/ground-scheduling/scenarios?satellite_counts=1&station_counts=1,2&duration_hours=2", None,
+    "/ground-scheduling/scenarios": (
+        {"satellite_counts": [1], "station_counts": [1, 2], "duration_hours": 2},
         {"num_satellites", "num_stations", "capacity_loss_pct"},
     ),
-    ("POST", "/maintenance/analyze"): (
-        "/maintenance/analyze", {"station_name": "Ankara", "duration_hours": 4},
+    "/maintenance/analyze": (
+        {"station_name": "Ankara", "duration_hours": 4},
         {"best_windows", "worst_windows", "satellite_weight_details"},
     ),
 }
@@ -105,7 +106,8 @@ def _routes():
 
 
 def test_every_route_has_a_smoke_request():
-    assert _routes() == set(REQUESTS) | STUBBED_ROUTES
+    job_routes = {("POST", path) for path in JOB_REQUESTS} | {("GET", "/jobs/{job_id}")}
+    assert _routes() == set(REQUESTS) | job_routes | STUBBED_ROUTES
 
 
 def test_every_endpoint_returns_the_expected_fields(populated_client):
@@ -120,6 +122,15 @@ def test_every_endpoint_returns_the_expected_fields(populated_client):
         assert expected <= set(first), path
         if "items" in expected:
             assert payload["total"] == len(payload["items"]) > 0, path
+
+
+def test_every_background_operation_returns_its_result(populated_client, run_job):
+    for path, (body, expected) in JOB_REQUESTS.items():
+        job = run_job(path, body)
+
+        assert job["status"] == "succeeded", (path, job["error"])
+        result = job["result"]
+        assert expected <= set(result[0] if isinstance(result, list) else result), path
 
 
 def test_alerts_identify_satellites_by_norad_id(populated_client):

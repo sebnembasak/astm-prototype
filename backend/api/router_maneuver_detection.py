@@ -4,15 +4,11 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from backend.api.pagination import Page, PageParams, page_params
-from backend.api.security import PROTECTED
+from backend.api.router_jobs import STARTS_JOB, job_runner
+from backend.jobs import JobRunner
 from service.maneuver_detection_service import maneuver_detection_service
 
 router = APIRouter(prefix="/maneuver-detection", tags=["Maneuver Detection"])
-
-
-class DetectionRunResponse(BaseModel):
-    status: str
-    new_events: int
 
 
 class ManeuverEventSchema(BaseModel):
@@ -32,11 +28,12 @@ class ManeuverEventSchema(BaseModel):
     detected_at: str
 
 
-@router.post("/run", response_model=DetectionRunResponse, dependencies=PROTECTED)
-def run_detection():
-    """Scan consecutive archived TLE epochs and store newly detected maneuvers."""
-    new_count = maneuver_detection_service.detect_all_satellites()
-    return {"status": "completed", "new_events": new_count}
+@router.post("/run", **STARTS_JOB)
+def run_detection(jobs: JobRunner = Depends(job_runner)):
+    """Start scanning consecutive archived TLE epochs for new maneuvers."""
+    return jobs.submit(
+        "maneuver-detection", lambda: {"new_events": maneuver_detection_service.detect_all_satellites()},
+    )
 
 
 @router.get("/events", response_model=Page[ManeuverEventSchema])

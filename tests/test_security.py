@@ -12,8 +12,9 @@ PROTECTED_ROUTES = {
     ("POST", "/ssa/run-analysis"),
     ("POST", "/maneuver-detection/run"),
     ("POST", "/ground-scheduling/stations"),
-    ("GET", "/ground-scheduling/scenario"),
-    ("GET", "/ground-scheduling/scenarios"),
+    ("POST", "/ground-scheduling/scenario"),
+    ("POST", "/ground-scheduling/scenarios"),
+    ("GET", "/jobs/{job_id}"),
     ("POST", "/maintenance/analyze"),
 }
 

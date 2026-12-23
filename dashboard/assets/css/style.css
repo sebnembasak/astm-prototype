@@ -209,6 +209,25 @@ body {
     margin-top: auto;
 }
 
+#toast-container {
+    position: fixed; right: 24px; bottom: 24px;
+    z-index: 1040; width: 320px;
+    display: flex; flex-direction: column; gap: 10px;
+}
+.notice {
+    padding: 12px 16px;
+    background: rgba(12, 18, 30, 0.95);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--accent-cyan);
+    border-radius: 8px;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+/* Running jobs can pile up over page controls, so clicks pass through them. */
+.notice[data-state="running"] { pointer-events: none; }
+.notice[data-state="succeeded"] { border-left-color: var(--accent-green); cursor: pointer; }
+.notice[data-state="failed"] { border-left-color: var(--danger-red); cursor: pointer; }
+
 /* Page explainer panels */
 .explainer-toggle {
     width: 100%;

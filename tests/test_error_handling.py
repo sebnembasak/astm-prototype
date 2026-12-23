@@ -1,15 +1,10 @@
 import pytest
-from fastapi.testclient import TestClient
 
 from backend.models.db import get_conn
-from main import create_app
 from processing.errors import InvalidTleError, PropagationError
 from processing.propagator import orbit_params_from_tle, tle_to_satrec
-from service.conjunction_service import conjunction_service
 from service.propagation_service import propagation_service
-from service.ssa_service import SSAService
 from service.tle_service import tle_service
-from tests.conftest import TEST_API_KEY
 from tests.tle_samples import ISS
 
 _, ISS_LINE1, ISS_LINE2 = ISS
@@ -61,31 +56,3 @@ def test_unpropagatable_satellite_returns_422(client, monkeypatch):
     response = client.get("/orbit/propagate/1")
 
     assert (response.status_code, response.json()) == (422, {"detail": "SGP4 hata kodu 6"})
-
-
-def test_maintenance_errors_keep_their_status(client):
-    assert client.post(
-        "/maintenance/analyze", json={"station_name": "Yok", "duration_hours": 2},
-    ).status_code == 422
-    assert client.post(
-        "/maintenance/analyze", json={"station_name": "Ankara", "duration_hours": 2},
-    ).status_code == 503
-
-
-def test_ssa_operations_without_data_return_409(client, monkeypatch):
-    monkeypatch.setattr("backend.api.router_ssa.ssa_service", SSAService())
-
-    assert client.post("/ssa/train").status_code == 409
-    assert client.post("/ssa/run-analysis").status_code == 409
-
-
-def test_unexpected_errors_do_not_leak_details(temp_db, api_key, monkeypatch):
-    def broken():
-        raise KeyError("internal detail")
-    monkeypatch.setattr(conjunction_service, "run_conjunction_screening", broken)
-
-    with TestClient(create_app(), raise_server_exceptions=False) as client:
-        response = client.post("/conjunctions/run-screening", headers={"X-API-Key": TEST_API_KEY})
-
-    assert response.status_code == 500
-    assert response.json() == {"detail": "Beklenmeyen bir sunucu hatası oluştu."}

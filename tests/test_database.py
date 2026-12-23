@@ -65,12 +65,12 @@ def test_catalogue_can_be_refreshed_during_ssa_analysis(temp_db, monkeypatch):
     service = SSAService()
     monkeypatch.setattr(service, "ensure_models_loaded", lambda: True)
 
-    def classify_while_refreshing(*_):
+    def classify_while_refreshing(features, _):
         save_tles([ISS])
-        return {
+        return [{
             "predicted_category": "Test", "confidence": 1.0, "cluster_id": 0,
             "is_anomaly": 0, "decay_risk": "DÜŞÜK", "predicted_at": "2026-07-01T00:00:00+00:00",
-        }
+        }] * len(features)
     monkeypatch.setattr(service, "_classify", classify_while_refreshing)
 
     assert service.analyze_all_satellites() == 2

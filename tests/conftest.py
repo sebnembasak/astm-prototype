@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -54,3 +56,19 @@ def client(temp_db, api_key):
 def anonymous_client(temp_db, api_key):
     """HTTP client that sends no API key."""
     return TestClient(create_app())
+
+
+@pytest.fixture
+def run_job(client):
+    """Start a background job over HTTP and return its final state."""
+    def _run(path, body=None):
+        response = client.post(path, json=body or {})
+        assert response.status_code == 202, response.text
+        job = response.json()
+        deadline = time.monotonic() + 30
+        while job["status"] in ("queued", "running"):
+            assert time.monotonic() < deadline, f"{path} did not finish"
+            time.sleep(0.01)
+            job = client.get(f"/jobs/{job['id']}").json()
+        return job
+    return _run

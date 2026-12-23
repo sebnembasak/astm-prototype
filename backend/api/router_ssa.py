@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from backend.api.pagination import Page, PageParams, page_params
-from backend.api.security import PROTECTED
+from backend.api.router_jobs import STARTS_JOB, job_runner
+from backend.jobs import JobRunner
 from service.ssa_service import ssa_service
 
 router = APIRouter(prefix="/ssa", tags=["SSA Intelligence"])
@@ -27,16 +28,16 @@ class SSAPredictionSchema(BaseModel):
     cluster_id: Optional[int]
 
 
-@router.post("/train", dependencies=PROTECTED)
-def train_ssa():
-    msg = ssa_service.train_model()
-    return {"message": msg}
+@router.post("/train", **STARTS_JOB)
+def train_ssa(jobs: JobRunner = Depends(job_runner)):
+    """Start training the SSA models on the UCS dataset."""
+    return jobs.submit("ssa-training", lambda: {"message": ssa_service.train_model()})
 
 
-@router.post("/run-analysis", dependencies=PROTECTED)
-def run_analysis():
-    count = ssa_service.analyze_all_satellites()
-    return {"status": "Analysis completed", "processed_satellites": count}
+@router.post("/run-analysis", **STARTS_JOB)
+def run_analysis(jobs: JobRunner = Depends(job_runner)):
+    """Start classifying the whole catalogue with the trained models."""
+    return jobs.submit("ssa-analysis", lambda: {"processed_satellites": ssa_service.analyze_all_satellites()})
 
 
 @router.get("/results", response_model=Page[SSAResultSchema])

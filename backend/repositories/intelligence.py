@@ -37,7 +37,7 @@ def list_page(conn: sqlite3.Connection, limit: int, offset: int) -> Tuple[List[D
                si.cluster_id, si.is_anomaly, si.predicted_country, si.decay_risk
         FROM satellite_intelligence si
         JOIN raw_tles s ON si.norad_id = s.norad_id
-        ORDER BY si.predicted_at DESC
+        ORDER BY si.predicted_at DESC, si.norad_id
         LIMIT ? OFFSET ?
         """,
         (limit, offset),

@@ -186,6 +186,16 @@ Veritabanı şeması açılışta otomatik güncellenir; güncellemeden önce ve
 * **Web Arayüzü:** `http://127.0.0.1:8000/`
 * **API Dokümantasyonu (Swagger UI):** `http://127.0.0.1:8000/docs`
 
+### Arka Plan İşleri
+
+TLE güncelleme, çarpışma taraması, SSA eğitimi ve analizi, manevra tespiti, yer istasyonu
+senaryoları ve bakım analizi arka planda, sırayla çalışır. `POST` isteği `202` ile bir iş `id`'si
+döner; durum, sonuç veya hata `GET /jobs/{id}` ile okunur. Aynı iş zaten sürüyorsa yenisi
+başlatılmaz, süren işin `id`'si döner.
+
+İşler bellekte tutulur: sunucu yeniden başlarsa yarım kalanlar kaybolur ve uygulama tek süreçle
+(`--workers` kullanmadan) çalıştırılmalıdır.
+
 ## Temel Hesaplama Modülleri
 
 | Modül | Dosya Yolu | Sorumluluk                                                                                             |

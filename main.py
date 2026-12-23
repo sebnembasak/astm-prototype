@@ -9,6 +9,7 @@ from backend import __version__
 from backend.api import (
     router_conjunctions,
     router_ground_scheduling,
+    router_jobs,
     router_maintenance,
     router_maneuver,
     router_maneuver_detection,
@@ -16,9 +17,10 @@ from backend.api import (
     router_ssa,
     router_tle,
 )
-from backend.api.errors import register_error_handlers
+from backend.api.errors import public_message, register_error_handlers
 from backend.api.security import API_KEY_HEADER
 from backend.config import get_settings
+from backend.jobs import JobRunner
 from backend.logging_config import configure_logging
 from backend.models.db import init_db, is_database_ready
 
@@ -34,6 +36,7 @@ ROUTERS = (
     router_ssa,
     router_ground_scheduling,
     router_maintenance,
+    router_jobs,
 )
 
 
@@ -59,6 +62,7 @@ def create_app() -> FastAPI:
         allow_headers=list(ALLOWED_HEADERS),
     )
 
+    app.state.jobs = JobRunner(describe_error=public_message)
     register_error_handlers(app)
     for module in ROUTERS:
         app.include_router(module.router)
