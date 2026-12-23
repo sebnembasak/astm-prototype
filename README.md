@@ -16,6 +16,7 @@ Frontend ise etkileşimli bir Dashboard, Uydu Kataloğu ve Canlı Harita Görsel
 * **Çarpışma Tarama (Conjunction Screening):**
     * **Broad Phase:** İki saatlik pencerenin tamamını 30 saniyelik adımlarla örnekler; her adımda KD-Tree ile yakın nesneleri bulur ve doğrusal bağıl hareketle yalnızca gerçekten yaklaşan çiftleri seçer (`processing/pruner.py`).
     * **Narrow Phase:** Kalan aday çiftler için SGP4 modeli ve sınırlı skalar optimizasyon (Brent) kullanarak En Yakın Geçiş Zamanı (TCA) ve En Kısa Mesafe'yi (Miss Distance) hassas bir şekilde hesaplar.
+    * **Çarpışma Olasılığı (Pc):** Her yakınlaşma için kısa süreli karşılaşma varsayımıyla (Chan serisinin ilk terimi) hesaplanır (`processing/collision_probability.py`). TLE'ler kovaryans içermediğinden konum hatası TLE yaşından varsayılır.
     * **Veri Tazeliği:** TLE'si 3 günden eski nesneler taranmaz ve sayıları sonuçta bildirilir.
 * **Manevra Optimizasyonu (Maneuver Optimization):**
     * Çarpışma riskini azaltmak için gereken minimum DeltaV (yakıt maliyeti) vektörünü bulmak için kısıtlanmış L-BFGS-B (Box-Constrained Broyden–Fletcher–Goldfarb–Shanno) algoritmasını kullanır.
@@ -279,7 +280,7 @@ Celestrak'tan çekilen gerçek TLE kataloğu (300+ nesne) — yörünge parametr
 
 ### Çarpışma Analizi — Riskler
 ![Çarpışma Analizi](docs/Screenshots_v2/05_carpisma_analizi_riskler.png "Çarpışma Analizi - Riskler")
-SGP4 ile yayılan gerçek TLE çiftleri arasında hesaplanan en yakın yaklaşım (TCA) listesi. Risk yüzdesi, mesafeye dayalı basit bir gösterge olup gerçek bir çarpışma olasılığı (Pc) değildir.
+SGP4 ile yayılan gerçek TLE çiftleri arasında hesaplanan en yakın yaklaşım (TCA) listesi. Görüntü önceki sürümden; ilk sütunda artık mesafeye dayalı yüzde yerine tahmini çarpışma olasılığı (Pc) gösterilir.
 
 ### Çarpışma Analizi — Bilinen Sınırlama Uyarısı
 ![Çarpışma Analizi Açıklama](docs/Screenshots_v2/06_carpisma_analizi_aciklama_uyari.png "Bilinen sınırlama uyarısı")

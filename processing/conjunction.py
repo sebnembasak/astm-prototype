@@ -1,13 +1,15 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Callable, Tuple
+from typing import Callable, Optional, Tuple
 
 import numpy as np
 from scipy.optimize import minimize_scalar
 
-# TLE positions are accurate to about 1 km, so larger thresholds mostly add noise.
+from processing.collision_probability import collision_probability, tle_position_covariance
+from processing.propagator import tle_age_days
+
+# TLE positions are accurate to about 1 km, so a larger threshold mostly adds noise.
 MONITORING_THRESHOLD_KM = 5.0
-CRITICAL_DISTANCE_KM = 1.0
 DOCKING_DISTANCE_KM = 5.0
 FORMATION_DISTANCE_KM = 15.0
 FORMATION_REL_VELOCITY_KM_S = 0.10
@@ -19,10 +21,11 @@ INACTIVE_NAME_KEYWORDS = ("DEB", "R/B", "ROCKET", "STAGE", "BODY")
 EVENT_TYPES = ("COLLISION", "DOCKING", "FORMATION", "GEO_NEIGHBOR")
 
 REFINE_SEARCH_RADIUS_S = 60.0
-REFINE_TOLERANCE_S = 0.01
+REFINE_TOLERANCE_S = 0.001
 _PROPAGATION_FAILURE_COST = 1e12
 
-PropagateFunc = Callable[[object, datetime], Tuple[np.ndarray, np.ndarray]]
+StateVector = Tuple[np.ndarray, np.ndarray]
+PropagateFunc = Callable[[object, datetime], StateVector]
 
 
 @dataclass
@@ -31,19 +34,19 @@ class Conjunction:
     tca: datetime
     miss_distance_km: float
     rel_velocity_km_s: float
-    score: float
     event_type: str
+    collision_probability: Optional[float]  # None unless the event is a COLLISION.
 
 
 def refine_tca(
         satrec1, satrec2, epoch: datetime, estimate_s: float, window_s: float, propagate_func: PropagateFunc,
-) -> Tuple[datetime, float, float]:
+) -> Tuple[datetime, StateVector, StateVector]:
     """Refine an estimated TCA by bounded minimisation of the propagated separation.
 
     The search stays within ``[epoch, epoch + window_s]``.
 
     Returns:
-        TCA, miss distance (km) and relative speed (km/s).
+        TCA and the states of both objects at that time.
 
     Raises:
         RuntimeError: If either object cannot be propagated to the refined TCA.
@@ -61,18 +64,7 @@ def refine_tca(
     res = minimize_scalar(separation_sq, bounds=bounds, method="bounded", options={"xatol": REFINE_TOLERANCE_S})
     tca = epoch + timedelta(seconds=float(res.x))
 
-    r1, v1 = propagate_func(satrec1, tca)
-    r2, v2 = propagate_func(satrec2, tca)
-    return tca, float(np.linalg.norm(r2 - r1)), float(np.linalg.norm(v2 - v1))
-
-
-def distance_score(miss_km: float) -> float:
-    """Linear risk score: 1.0 at or below the critical distance, 0.0 beyond monitoring range."""
-    if miss_km <= CRITICAL_DISTANCE_KM:
-        return 1.0
-    if miss_km > MONITORING_THRESHOLD_KM:
-        return 0.0
-    return (MONITORING_THRESHOLD_KM - miss_km) / (MONITORING_THRESHOLD_KM - CRITICAL_DISTANCE_KM)
+    return tca, propagate_func(satrec1, tca), propagate_func(satrec2, tca)
 
 
 def is_geostationary(satrec) -> bool:
@@ -109,21 +101,34 @@ def assess_pair(
         satrec1, satrec2, epoch: datetime, estimate_s: float, window_s: float, propagate_func: PropagateFunc,
         sat1_name: str = "", sat2_name: str = "",
 ) -> Conjunction:
-    """Refine a candidate pair from the broad phase, then classify and score it.
+    """Refine a candidate pair from the broad phase and classify it.
+
+    The collision probability is computed for crossing encounters only: it
+    assumes straight relative motion, which does not hold for slow pairs.
 
     Raises:
         RuntimeError: If the pair cannot be propagated to its TCA.
     """
-    tca, miss_km, rel_velocity = refine_tca(satrec1, satrec2, epoch, estimate_s, window_s, propagate_func)
+    tca, (r1, v1), (r2, v2) = refine_tca(satrec1, satrec2, epoch, estimate_s, window_s, propagate_func)
+    miss_km, rel_velocity = float(np.linalg.norm(r2 - r1)), float(np.linalg.norm(v2 - v1))
     event_type = classify_event(
         miss_km, rel_velocity,
         both_geo=is_geostationary(satrec1) and is_geostationary(satrec2),
         either_inactive=is_inactive_object(sat1_name) or is_inactive_object(sat2_name),
     )
+
+    probability = None
+    if event_type == "COLLISION":
+        covariance = (
+            tle_position_covariance(r1, v1, tle_age_days(satrec1, tca))
+            + tle_position_covariance(r2, v2, tle_age_days(satrec2, tca))
+        )
+        probability = collision_probability(r2 - r1, v2 - v1, covariance)
+
     return Conjunction(
         tca=tca,
         miss_distance_km=miss_km,
         rel_velocity_km_s=rel_velocity,
-        score=1.0 if event_type == "DOCKING" else distance_score(miss_km),
         event_type=event_type,
+        collision_probability=probability,
     )

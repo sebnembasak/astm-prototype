@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -21,7 +21,7 @@ class ConjunctionAlertSchema(BaseModel):
     tca: str
     miss_distance_km: float
     rel_velocity_km_s: float
-    score: float
+    collision_probability: Optional[float]
     created_at: str
     event_type: str
 
@@ -51,8 +51,9 @@ def run_screening(jobs: JobRunner = Depends(job_runner)):
 @router.get("/alerts", response_model=Page[ConjunctionAlertSchema])
 def get_latest_alerts(
         event_types: List[str] = Depends(event_types_param),
+        min_probability: Optional[float] = Query(None, ge=0, le=1, description="Lowest collision probability."),
         params: PageParams = Depends(page_params),
 ):
     """Return a page of stored alerts for the requested event types."""
-    items, total = conjunction_service.get_alerts(event_types, params.limit, params.offset)
+    items, total = conjunction_service.get_alerts(event_types, params.limit, params.offset, min_probability)
     return Page.build(items, total, params)

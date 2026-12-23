@@ -29,6 +29,12 @@ def utc_dt_to_jd(dt: datetime) -> Tuple[float, float]:
     return jday(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second + dt.microsecond * 1e-6)
 
 
+def tle_age_days(satrec: Satrec, time_utc: datetime) -> float:
+    """Days from the TLE epoch to ``time_utc``; negative before the epoch."""
+    jd, fraction = utc_dt_to_jd(time_utc)
+    return (jd - satrec.jdsatepoch) + (fraction - satrec.jdsatepochF)
+
+
 def _propagation_error(time_utc: datetime, code: int) -> PropagationError:
     return PropagationError(f"Uydu konumu {time_utc.isoformat()} için hesaplanamadı (SGP4 hata kodu {code}).")
 

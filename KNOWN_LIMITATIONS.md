@@ -20,7 +20,8 @@ Her çift, penceredeki en yakın geçişiyle bir kez raporlanır; aynı çiftin 
 
 Aşağıdaki sabitler matematiksel/fiziksel olarak geçersiz değildir, ancak akademik/endüstriyel bir kaynağa (örn. ITU-R, CARA, NASA DAS) dayanan eşiklerimiz arasında da değillerdir. Tahmine dayanmaktadırlar bu nedenle de endüstri standardı olarak sunulmamalıdır:
 
-- **Çarpışma risk eşikleri** (`processing/conjunction.py`): `CRITICAL_DISTANCE_KM=1.0`, `MONITORING_THRESHOLD_KM=5.0` — risk skoru gerçek kovaryans tabanlı çarpışma olasılığı (Pc) değil, mesafeye lineer interpolasyon.
+- **Çarpışma olasılığı girdileri** (`processing/collision_probability.py`): toplam yarıçap her çift için 20 m varsayılır. Konum hatası, katalogdaki 331 nesnenin arşivlenmiş TLE'leri birbiriyle karşılaştırılarak (1σ ≈ 68. yüzdelik, en fazla 3 gün) belirlenmiştir; bu yöntem TLE'lerin ortak sistematik hatasını göremez ve verinin tamamına yakını 3.000 km altındadır, bu yüzden MEO/GEO değerleri doğrulanmamıştır. Pc değerleri sıralama içindir, operasyonel karar için yeterli değildir.
+- **Tarama eşiği** (`processing/conjunction.py`): `MONITORING_THRESHOLD_KM=5.0` — yalnızca bu mesafeden yakın geçişler kaydedilir.
 - **Sönümlenme (decay) riski** (`service/ssa_service.py`): irtifa < 350km VE BSTAR > 0.0005 ikili kuralı — gerçek decay/lifetime tahmini atmosferik yoğunluk modelleri gerektirir, bu varsayımsal bir değerdir.
 - **Manevra tespiti eşikleri** (`processing/maneuver_detection.py`): `DV_THRESHOLD_M_S=0.5`, `SMA_THRESHOLD_KM=0.1`, `INCL_THRESHOLD_DEG=0.01`, `ECC_THRESHOLD=0.0001` — TLE fit gürültü mertebesiyle istatistiksel olarak kalibre edilmemiş.
 - **ML hiperparametreleri** (`service/ssa_service.py`): GMM `n_components=5`, IsolationForest/LOF `contamination=0.03` — BIC/AIC veya veri-temelli bir seçim değil, sabit değer.

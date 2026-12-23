@@ -73,7 +73,7 @@ class ConjunctionService:
             if self._should_save(conj):
                 alerts.append((
                     row1["norad_id"], row2["norad_id"], conj.tca.isoformat(), conj.miss_distance_km,
-                    conj.rel_velocity_km_s, conj.score, conj.event_type, created_at,
+                    conj.rel_velocity_km_s, conj.collision_probability, conj.event_type, created_at,
                 ))
 
         with connection() as conn:
@@ -114,11 +114,11 @@ class ConjunctionService:
         return conj.event_type in ALWAYS_SAVED_EVENT_TYPES or conj.miss_distance_km < MONITORING_THRESHOLD_KM
 
     def get_alerts(
-            self, event_types: Sequence[str], limit: int, offset: int,
+            self, event_types: Sequence[str], limit: int, offset: int, min_probability: Optional[float] = None,
     ) -> Tuple[List[Dict[str, Any]], int]:
-        """Return one page of alerts of the given event types, highest score first."""
+        """Return one page of alerts of the given event types, most likely collision first."""
         with connection() as conn:
-            return conjunctions.list_alerts(conn, event_types, limit, offset)
+            return conjunctions.list_alerts(conn, event_types, limit, offset, min_probability)
 
 
 conjunction_service = ConjunctionService()

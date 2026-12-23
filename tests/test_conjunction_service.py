@@ -50,6 +50,9 @@ def test_screening_covers_the_whole_window(temp_db):
     assert parse_utc(alert["tca"]) - ISS_EPOCH > timedelta(minutes=30)
     assert alert["miss_distance_km"] < 5
     assert alert["rel_velocity_km_s"] > 0.5
+    probability = alert["collision_probability"]
+    assert conjunction_service.get_alerts(["COLLISION"], 10, 0, min_probability=probability)[1] == 1
+    assert conjunction_service.get_alerts(["COLLISION"], 10, 0, min_probability=probability * 2)[1] == 0
 
 
 def test_stale_tles_are_not_screened(temp_db):

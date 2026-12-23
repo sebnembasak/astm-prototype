@@ -2,6 +2,9 @@
         const API_BASE = '';
 
         const PAGE_LIMIT = 50;
+        // Collision probabilities at which operators usually act on, or keep watching, an encounter.
+        const PC_ACTION = 1e-4;
+        const PC_WATCH = 1e-7;
         const API_KEY_HEADER = 'X-API-Key';
         const API_KEY_STORAGE = 'astm.apiKey';
         const JOBS_STORAGE = 'astm.jobs';
@@ -31,6 +34,14 @@
                 : escapeHtml(value);
             return new SafeHtml(strings.reduce(
                 (out, part, i) => out + part + (i < values.length ? render(values[i]) : ''), ''));
+        }
+
+        /** Collision probability in scientific notation, as markup. */
+        function formatProbability(value) {
+            if (value === null) return '—';
+            if (value < 1e-10) return html`&lt;10<sup>-10</sup>`;
+            const [mantissa, exponent] = value.toExponential(1).split('e');
+            return html`${mantissa.replace('.', ',')}×10<sup>${exponent}</sup>`;
         }
 
         /** Timestamps are shown in UTC everywhere; the caller labels them as such. */
@@ -824,9 +835,11 @@
                         distClass = 'text-warning';
                         actionButtons = viewButton(i, 'btn-outline-warning', ' İzle');
                     } else {
-                        const bc = a.score >= 0.8 ? 'bg-danger' : (a.score >= 0.4 ? 'bg-warning text-dark' : 'bg-success');
-                        // floor, not round, so 99.77 is not shown as 100.
-                        badge = html`<span class="badge ${bc}">${Math.floor(a.score * 100)}%</span>`;
+                        const pc = a.collision_probability;
+                        const bc = pc === null ? 'bg-secondary'
+                            : pc >= PC_ACTION ? 'bg-danger'
+                            : pc >= PC_WATCH ? 'bg-warning text-dark' : 'bg-success';
+                        badge = html`<span class="badge fs-6 fw-normal ${bc}">${formatProbability(pc)}</span>`;
                         distClass = 'text-danger';
                         actionButtons = html`<div class="btn-group">
                                 ${viewButton(i, 'btn-outline-info', '')}
@@ -953,10 +966,13 @@ async function calculateManeuver() {
             }
 
             try {
-                const resAlert = await fetch(`${API_BASE}/conjunctions/alerts?limit=5&page=1`);
-                const alertResp = await resAlert.json();
-                const alerts = alertResp.items ?? [];
-                document.getElementById('stat-alert-count').innerText = alerts.length;
+                const fetchAlerts = async query => (await fetch(`${API_BASE}/conjunctions/alerts?${query}`)).json();
+                const [critical, latest] = await Promise.all([
+                    fetchAlerts(`limit=1&min_probability=${PC_ACTION}`),
+                    fetchAlerts('limit=5'),
+                ]);
+                const alerts = latest.items;
+                document.getElementById('stat-alert-count').innerText = critical.total.toLocaleString();
 
                 const tbody = document.getElementById('dashboard-alerts-body');
                 tbody.innerHTML = "";

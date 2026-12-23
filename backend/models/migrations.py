@@ -305,9 +305,17 @@ def _key_satellites_by_norad_id(conn: sqlite3.Connection) -> None:
             )
 
 
+def _add_collision_probability(conn: sqlite3.Connection) -> None:
+    """Replace the distance score of current alerts; archived alerts keep theirs."""
+    conn.execute("ALTER TABLE conjunction_alerts DROP COLUMN score")
+    for table in ("conjunction_alerts", "conjunction_alerts_archive"):
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN collision_probability REAL")
+
+
 MIGRATIONS: Tuple[Callable[[sqlite3.Connection], None], ...] = (
     _baseline,
     _key_satellites_by_norad_id,
+    _add_collision_probability,
 )
 
 
