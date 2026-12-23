@@ -1,6 +1,3 @@
-        // The API serves this page, so requests go to the same origin.
-        const API_BASE = '';
-
         const PAGE_LIMIT = 50;
         // Collision probabilities at which operators usually act on, or keep watching, an encounter.
         const PC_ACTION = 1e-4;
@@ -256,11 +253,40 @@
             });
         }
 
+        /** Error answer of the API; its message can be shown to the user. */
+        class ApiError extends Error {
+            constructor(message, status) {
+                super(message);
+                this.status = status;
+            }
+        }
+
+        /** Calls the API and returns the response; throws an Error with a readable message on any failure. */
+        async function apiFetch(path, options) {
+            let res;
+            try {
+                res = await fetch(path, options);
+            } catch (e) {
+                throw new Error('Sunucuya ulaşılamadı.', { cause: e });
+            }
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                // Validation errors carry a list instead of a message.
+                const message = typeof body.detail === 'string' ? body.detail : `Sunucu isteği reddetti (${res.status}).`;
+                throw new ApiError(message, res.status);
+            }
+            return res;
+        }
+
+        async function apiJson(path, options) {
+            return (await apiFetch(path, options)).json();
+        }
+
         /**
          * Calls a protected endpoint with the session's API key and returns the JSON body.
          * Prompts for the key when none is stored or the server rejects it.
          */
-        async function authorizedJson(url, options = {}) {
+        async function authorizedJson(path, options = {}) {
             let message = 'Bu işlem için API anahtarı gerekiyor.';
             for (;;) {
                 let key = sessionStorage.getItem(API_KEY_STORAGE);
@@ -270,20 +296,16 @@
                     sessionStorage.setItem(API_KEY_STORAGE, key);
                 }
 
-                const res = await fetch(url, {
-                    ...options,
-                    headers: { ...options.headers, [API_KEY_HEADER]: key },
-                });
-                if (res.status === 401) {
+                try {
+                    return await apiJson(path, {
+                        ...options,
+                        headers: { ...options.headers, [API_KEY_HEADER]: key },
+                    });
+                } catch (e) {
+                    if (e.status !== 401) throw e;
                     sessionStorage.removeItem(API_KEY_STORAGE);
                     message = 'API anahtarı geçersiz, lütfen tekrar girin.';
-                    continue;
                 }
-                if (!res.ok) {
-                    const body = await res.json().catch(() => ({}));
-                    throw new Error(typeof body.detail === 'string' ? body.detail : res.statusText);
-                }
-                return res.json();
             }
         }
 
@@ -305,6 +327,23 @@
             };
             update(text, state);
             return { update, close };
+        }
+
+        /** Reports a failed action once, however often it is repeated. */
+        function showError(action, error) {
+            console.error(action, error);
+            const text = `${action}: ${error.message}`;
+            const isShown = [...document.querySelectorAll('.notice')].some(card => card.textContent === text);
+            if (!isShown) showNotice(text, 'failed');
+        }
+
+        /** Replaces the rows of a table with one message, or with the reason they could not be loaded. */
+        function showTableMessage(tbodyId, text, error = null) {
+            const tbody = document.getElementById(tbodyId);
+            const columns = tbody.closest('table').querySelectorAll('thead th').length;
+            if (error) console.error(text, error);
+            tbody.innerHTML = html`<tr><td colspan="${columns}" class="text-center py-3 ${error ? 'text-danger' : ''}">
+                ${error ? `${text}: ${error.message}` : text}</td></tr>`;
         }
 
         /**
@@ -380,7 +419,7 @@
         /** Starts a background operation and follows it until it has finished. */
         async function startJob(path, body = {}) {
             try {
-                const job = await authorizedJson(`${API_BASE}${path}`, {
+                const job = await authorizedJson(path, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body),
@@ -410,7 +449,7 @@
                         notice.update(`${label} sırada bekliyor`, 'running');
                     }
                     await new Promise(resolve => setTimeout(resolve, JOB_POLL_MS));
-                    job = await authorizedJson(`${API_BASE}/jobs/${id}`);
+                    job = await authorizedJson(`/jobs/${id}`);
                 }
                 if (job.status === 'failed') throw new Error(job.error);
                 notice.update(done(job.result), 'succeeded');
@@ -446,11 +485,11 @@
             }
             searchTimeout = setTimeout(async () => {
                 try {
-                    const res = await fetch(`${API_BASE}/tle/search?q=${encodeURIComponent(query)}&limit=8`);
-                    if (!res.ok) return;
-                    const data = await res.json();
+                    const data = await apiJson(`/tle/search?q=${encodeURIComponent(query)}&limit=8`);
                     renderMapSearchResults(data.items);
-                } catch(e) { console.error(e); }
+                } catch (e) {
+                    showError('Arama yapılamadı', e);
+                }
             }, 300);
         });
 
@@ -473,9 +512,8 @@
             container.style.display = 'block';
         }
 
-        async function fetchOrbitPath(id) {
-            const pathRes = await fetch(`${API_BASE}/orbit/propagate/${id}?duration_minutes=100&step_seconds=10`);
-            return await pathRes.json();
+        function fetchOrbitPath(id) {
+            return apiJson(`/orbit/propagate/${id}?duration_minutes=100&step_seconds=10`);
         }
 
         function buildOrbitSegments(pathData) {
@@ -520,7 +558,7 @@
 
         async function addSatelliteToMap(id, name, forcedColor = null) {
             if(activeLayers[id]) {
-                alert("Bu uydu zaten haritada ekli!");
+                showNotice(`${name} zaten haritada.`, 'failed');
                 return;
             }
 
@@ -529,8 +567,7 @@
                 const color = forcedColor || NEON_COLORS[colorCounter % NEON_COLORS.length];
                 colorCounter++;
 
-                const metaRes = await fetch(`${API_BASE}/tle/${id}`);
-                const meta = await metaRes.json();
+                const meta = await apiJson(`/tle/${id}`);
 
                 const pathData = await fetchOrbitPath(id);
                 const latlngs = pathData.map(p => [p.lat, p.lon]);
@@ -596,8 +633,8 @@
                 showSatDetails(id);
                 startRealtimeTracking();
 
-            } catch(e) {
-                alert("Hata: " + e);
+            } catch (e) {
+                showError(`${name} haritaya eklenemedi`, e);
             } finally {
                 showLoading(false);
             }
@@ -680,6 +717,7 @@
             try {
                 await addSatelliteToMap(sat1Id, sat1Name, '#00f3ff');
                 await addSatelliteToMap(sat2Id, sat2Name, '#ff0055');
+                if (!activeLayers[sat1Id] || !activeLayers[sat2Id]) return;  // The failure is already shown.
                 const tcaTime = new Date(tcaStr).getTime();
 
                 const sat1Data = activeLayers[sat1Id].pathData;
@@ -708,9 +746,8 @@
                     map.setView([closestPoint.lat, closestPoint.lon], 4);
                 }
 
-            } catch(e) {
-                console.error(e);
-                alert("Görselleştirme hatası oluştu.");
+            } catch (e) {
+                showError('Yakınlaşma haritada gösterilemedi', e);
             } finally {
                 showLoading(false);
             }
@@ -720,17 +757,15 @@
 
         async function loadSatellites(page = 1) {
             try {
-                const url = _satSearchQuery.length >= 2
-                    ? `${API_BASE}/tle/search?q=${encodeURIComponent(_satSearchQuery)}&page=${page}&limit=${PAGE_LIMIT}`
-                    : `${API_BASE}/tle/list?page=${page}&limit=${PAGE_LIMIT}`;
-                const res = await fetch(url);
-                const data = await res.json();
+                const path = _satSearchQuery.length >= 2
+                    ? `/tle/search?q=${encodeURIComponent(_satSearchQuery)}&page=${page}&limit=${PAGE_LIMIT}`
+                    : `/tle/list?page=${page}&limit=${PAGE_LIMIT}`;
+                const data = await apiJson(path);
                 renderSatTable(data.items);
                 renderPagination('sat-pagination', data.page, data.pages, data.total,
                     function(p) { loadSatellites(p); });
             } catch (e) {
-                console.error("Liste yüklenirken hata:", e);
-                document.getElementById('sat-table-body').innerHTML = `<tr><td colspan="4" class="text-danger">Veri yüklenemedi! API çalışıyor mu?</td></tr>`;
+                showTableMessage('sat-table-body', 'Uydu listesi yüklenemedi', e);
             }
         }
 
@@ -743,7 +778,7 @@
             const tbody = document.getElementById('sat-table-body');
             tbody.innerHTML = "";
             if (!items || items.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="4" class="text-center">Kayıt bulunamadı.</td></tr>`;
+                showTableMessage('sat-table-body', 'Kayıt bulunamadı.');
                 return;
             }
             tbody.innerHTML = html`${items.map((s, i) => html`
@@ -798,15 +833,14 @@
 
         async function downloadCdm(alertId) {
             try {
-                const res = await fetch(`${API_BASE}/conjunctions/alerts/${alertId}/cdm`);
-                if (!res.ok) throw new Error((await res.json()).detail);
+                const res = await apiFetch(`/conjunctions/alerts/${alertId}/cdm`);
                 const link = document.createElement('a');
                 link.href = URL.createObjectURL(await res.blob());
                 link.download = res.headers.get('Content-Disposition').match(/filename="(.+)"/)[1];
                 link.click();
                 URL.revokeObjectURL(link.href);
             } catch (e) {
-                showNotice(`CDM indirilemedi: ${e.message}`, 'failed');
+                showError('CDM indirilemedi', e);
             }
         }
 
@@ -817,8 +851,7 @@
                 const fetchType = currentAlertType === 'FORMATION'
                     ? 'FORMATION,GEO_NEIGHBOR'
                     : currentAlertType;
-                const res = await fetch(`${API_BASE}/conjunctions/alerts?limit=${PAGE_LIMIT}&page=${page}&type=${encodeURIComponent(fetchType)}`);
-                const resp = await res.json();
+                const resp = await apiJson(`/conjunctions/alerts?limit=${PAGE_LIMIT}&page=${page}&type=${encodeURIComponent(fetchType)}`);
                 const data = resp.items;
                 renderPagination('conj-pagination', resp.page, resp.pages, resp.total,
                     function(p) { loadAlerts(p); });
@@ -826,7 +859,7 @@
                 tbody.innerHTML = "";
 
                 if (!data || data.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-3">Bu kategoride kayıt bulunamadı.</td></tr>`;
+                    showTableMessage('conj-table-body', 'Bu kategoride kayıt bulunamadı.');
                     return;
                 }
 
@@ -888,7 +921,9 @@
                     else if (button.dataset.action === 'cdm') downloadCdm(a.id);
                     else visualizeConjunction(a.sat1_norad_id, a.sat1_name, a.sat2_norad_id, a.sat2_name, a.tca);
                 };
-            } catch(e) { console.error(e); }
+            } catch (e) {
+                showTableMessage('conj-table-body', 'Yakınlaşmalar yüklenemedi', e);
+            }
         }
 
         function openManeuverModal(alertData) {
@@ -909,7 +944,7 @@
             let result;
             showLoading(true);
             try {
-                const res = await fetch(`${API_BASE}/maneuver/calculate`, {
+                result = await apiJson('/maneuver/calculate', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({
@@ -919,20 +954,18 @@
                         target_miss_km: parseFloat(document.getElementById('target-miss').value)
                     })
                 });
-                result = await res.json();
-            } catch(e) {
-                console.error(e);
-                result = {};
+            } catch (e) {
+                console.error('Manevra hesaplanamadı', e);
+                result = { success: false, message: e.message };
             } finally {
                 showLoading(false);
             }
 
             panel.classList.remove('d-none');
             panel.classList.toggle('border-danger', !result.success);
-            panel.classList.toggle('border-success', Boolean(result.success));
+            panel.classList.toggle('border-success', result.success);
             document.getElementById('res-details').classList.toggle('d-none', !result.success);
-            const error = typeof result.detail === 'string' ? result.detail : 'Manevra hesaplanamadı.';
-            show('res-msg', result.message || error);
+            show('res-msg', result.message);
             if (!result.success) return;
 
             const { radial, along_track: alongTrack, cross_track: crossTrack } = result.dv_rtn_m_s;
@@ -953,35 +986,32 @@
 
         async function loadAppVersion() {
             try {
-                const res = await fetch(`${API_BASE}/health`);
-                if (!res.ok) return;
-                const { version } = await res.json();
+                const { version } = await apiJson('/health');
                 document.getElementById('app-version').innerText = `v${version}`;
             } catch(e) { console.error("Sürüm bilgisi alınamadı:", e); }
         }
 
         async function loadDashboardStats() {
             try {
-                const maneuverRes = await fetch(`${API_BASE}/maneuver-detection/events?limit=1&page=1`);
-                const maneuverData = await maneuverRes.json();
-                document.getElementById('stat-maneuver-count').innerText = (maneuverData.total ?? 0).toLocaleString();
-            } catch(e) {
+                const { total } = await apiJson('/maneuver-detection/events?limit=1');
+                document.getElementById('stat-maneuver-count').innerText = total.toLocaleString();
+            } catch (e) {
+                console.error('Manevra sayısı alınamadı', e);
                 document.getElementById('stat-maneuver-count').innerText = "--";
             }
 
             try {
-                const countRes = await fetch(`${API_BASE}/tle/count`);
-                const countData = await countRes.json();
-                document.getElementById('stat-sat-count').innerText = countData.count ? countData.count.toLocaleString() : "--";
-            } catch(e) {
-                 document.getElementById('stat-sat-count').innerText = "--";
+                const { count } = await apiJson('/tle/count');
+                document.getElementById('stat-sat-count').innerText = count.toLocaleString();
+            } catch (e) {
+                console.error('Uydu sayısı alınamadı', e);
+                document.getElementById('stat-sat-count').innerText = "--";
             }
 
             try {
-                const fetchAlerts = async query => (await fetch(`${API_BASE}/conjunctions/alerts?${query}`)).json();
                 const [critical, latest] = await Promise.all([
-                    fetchAlerts(`limit=1&min_probability=${PC_ACTION}`),
-                    fetchAlerts('limit=5'),
+                    apiJson(`/conjunctions/alerts?limit=1&min_probability=${PC_ACTION}`),
+                    apiJson('/conjunctions/alerts?limit=5'),
                 ]);
                 const alerts = latest.items;
                 document.getElementById('stat-alert-count').innerText = critical.total.toLocaleString();
@@ -989,7 +1019,7 @@
                 const tbody = document.getElementById('dashboard-alerts-body');
                 tbody.innerHTML = "";
                 if(alerts.length === 0) {
-                     tbody.innerHTML = `<tr><td colspan="4" class="text-center">Aktif uyarı yok.</td></tr>`;
+                    showTableMessage('dashboard-alerts-body', 'Aktif uyarı yok.');
                 } else {
                     tbody.innerHTML = html`${alerts.map(a => html`
                             <tr>
@@ -999,9 +1029,9 @@
                                 <td><span class="badge bg-danger">${a.miss_distance_km.toFixed(2)} km</span></td>
                             </tr>`)}`;
                 }
-            } catch(e) {
-                 document.getElementById('stat-alert-count').innerText = "!";
-                 document.getElementById('dashboard-alerts-body').innerHTML = `<tr><td colspan="4" class="text-danger text-center">Veri alınamadı</td></tr>`;
+            } catch (e) {
+                document.getElementById('stat-alert-count').innerText = "--";
+                showTableMessage('dashboard-alerts-body', 'Uyarılar yüklenemedi', e);
             }
         }
 
@@ -1018,8 +1048,7 @@
         const banner = document.getElementById('ssa-pending-banner');
         if (!banner) return;
         try {
-            const res = await fetch(`${API_BASE}/ssa/status`);
-            const { pending, total } = await res.json();
+            const { pending, total } = await apiJson('/ssa/status');
             if (pending > 0) {
                 const pct = Math.round((pending / total) * 100);
                 banner.style.cssText = [
@@ -1047,7 +1076,9 @@
                 banner.style.display = 'none';
                 banner.innerHTML = '';
             }
-        } catch(e) { /* the status banner is informational only */ }
+        } catch (e) {
+            console.error('Sınıflandırma durumu alınamadı', e);
+        }
     }
 
     const MANEUVER_TYPE_BADGES = {
@@ -1060,15 +1091,14 @@
         maneuverCurrentPage = page;
         const tbody = document.getElementById('maneuver-events-body');
         try {
-            const res = await fetch(`${API_BASE}/maneuver-detection/events?limit=${PAGE_LIMIT}&page=${page}`);
-            const resp = await res.json();
+            const resp = await apiJson(`/maneuver-detection/events?limit=${PAGE_LIMIT}&page=${page}`);
             const data = resp.items;
             renderPagination('maneuver-pagination', resp.page, resp.pages, resp.total,
                 function(p) { loadManeuverEvents(p); });
             tbody.innerHTML = "";
 
             if (!data || data.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-3">Tespit edilen manevra yok.</td></tr>`;
+                showTableMessage('maneuver-events-body', 'Tespit edilen manevra yok.');
                 return;
             }
 
@@ -1098,9 +1128,8 @@
                         </td>
                     </tr>`;
             })}`;
-        } catch(e) {
-            console.error("Manevra Tespiti Tablo Hatası:", e);
-            tbody.innerHTML = `<tr><td colspan="8" class="text-danger text-center">Veri alınamadı</td></tr>`;
+        } catch (e) {
+            showTableMessage('maneuver-events-body', 'Manevralar yüklenemedi', e);
         }
     }
 
@@ -1141,8 +1170,7 @@
         ssaCurrentPage = page;
         const tbody = document.getElementById('ssa-results-body');
         try {
-            const res = await fetch(`${API_BASE}/ssa/results?limit=${PAGE_LIMIT}&page=${page}`);
-            const resp = await res.json();
+            const resp = await apiJson(`/ssa/results?limit=${PAGE_LIMIT}&page=${page}`);
             const data = resp.items;
             renderPagination('ssa-pagination', resp.page, resp.pages, resp.total,
                 function(p) { fetchAndRenderSSAResults(p); });
@@ -1183,15 +1211,16 @@
                         <td>${item.category_source === 'MODEL' ? confidenceBar : '—'}</td>
                     </tr>`;
             })}`;
-        } catch (e) { console.error("SSA Tablo Hatası:", e); }
+        } catch (e) {
+            showTableMessage('ssa-results-body', 'SSA sonuçları yüklenemedi', e);
+        }
     }
 
     async function renderSpaceRegimeHeatmap() {
         const canvas = document.getElementById('regimeHeatmapChart');
         if (!canvas) return;
         try {
-            const res = await fetch(`${API_BASE}/ssa/heatmap`);
-            const points = await res.json();
+            const points = await apiJson('/ssa/heatmap');
 
             const datasets = {};
             points.forEach(p => {
@@ -1234,15 +1263,15 @@
                     }
                 }
             });
-        } catch (e) { console.error("Heatmap Hatası:", e); }
+        } catch (e) {
+            showError('Yörünge dağılımı yüklenemedi', e);
+        }
     }
 
 
     async function loadPerformanceReport() {
         try {
-            const res = await fetch(`${API_BASE}/ssa/performance-report`);
-            if (!res.ok) return;
-            const data = await res.json();
+            const data = await apiJson('/ssa/performance-report');
             document.getElementById('performance-report-content').classList.remove('d-none');
             document.getElementById('report-placeholder').classList.add('d-none');
             document.getElementById('m-accuracy').innerText = `%${(data.accuracy * 100).toFixed(1)}`;
@@ -1359,10 +1388,8 @@
             }
 
         } catch (e) {
-            console.error("Metrik Yükleme Hatası:", e);
-            alert("Teknik rapor yüklenirken bir hata oluştu. Lütfen önce modeli eğitin.");
+            showError('Model raporu yüklenemedi', e);
         }
-
     }
 
 
@@ -1374,31 +1401,31 @@
         }).addTo(gsMap);
 
         try {
-            const res = await fetch(`${API_BASE}/ground-scheduling/candidate-stations`);
-            const stations = await res.json();
+            const stations = await apiJson('/ground-scheduling/candidate-stations');
             stations.forEach(s => {
                 L.circleMarker([s.lat_deg, s.lon_deg], {
                     radius: 7, color: '#00f3ff', fillColor: '#00f3ff', fillOpacity: 0.6, weight: 2
                 }).addTo(gsMap).bindPopup(html`<strong>${s.name}</strong><br>Yer İstasyonu (Aday)`.toString());
             });
-        } catch (e) { console.error("İstasyon haritası yüklenemedi:", e); }
+        } catch (e) {
+            showError('Yer istasyonları yüklenemedi', e);
+        }
 
         try {
-            const satRes = await fetch(`${API_BASE}/tle/list?limit=15`);
-            const satResp = await satRes.json();
-            const sats = satResp.items;
+            const { items: sats } = await apiJson('/tle/list?limit=15');
             for (const sat of sats) {
                 try {
-                    const pathRes = await fetch(`${API_BASE}/orbit/propagate/${sat.norad_id}?duration_minutes=1&step_seconds=1`);
-                    const path = await pathRes.json();
-                    if (path && path.length) {
-                        L.circleMarker([path[0].lat, path[0].lon], {
-                            radius: 3, color: '#0aff60', fillColor: '#0aff60', fillOpacity: 0.8, weight: 1
-                        }).addTo(gsMap).bindPopup(html`<strong>${sat.sat_name}</strong><br>Uydu`.toString());
-                    }
-                } catch (e) { /* skip satellites that fail to propagate */ }
+                    const [position] = await apiJson(`/orbit/propagate/${sat.norad_id}?duration_minutes=1&step_seconds=60`);
+                    L.circleMarker([position.lat, position.lon], {
+                        radius: 3, color: '#0aff60', fillColor: '#0aff60', fillOpacity: 0.8, weight: 1
+                    }).addTo(gsMap).bindPopup(html`<strong>${sat.sat_name}</strong><br>Uydu`.toString());
+                } catch (e) {
+                    if (e.status !== 422) throw e;  // 422: the orbit cannot be propagated to now.
+                }
             }
-        } catch (e) { console.error("Uydu görselleştirme yüklenemedi:", e); }
+        } catch (e) {
+            showError('Uydular haritada gösterilemedi', e);
+        }
     }
 
     function renderGroundScenarioStats(result) {
@@ -1527,7 +1554,7 @@
         const satLimit     = parseInt(document.getElementById('maint-sat-limit').value, 10);
 
         if (!stationName || isNaN(durationHrs) || durationHrs <= 0) {
-            alert('Lütfen geçerli bir istasyon ve süre girin.');
+            showNotice('Geçerli bir istasyon ve süre girin.', 'failed');
             return;
         }
         return startJob('/maintenance/analyze', {
