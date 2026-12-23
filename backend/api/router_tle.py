@@ -12,7 +12,7 @@ router = APIRouter(prefix="/tle", tags=["TLE Data"])
 
 
 class SatelliteSchema(BaseModel):
-    id: int
+    norad_id: int
     sat_name: str
     epoch: Optional[str]
     source: Optional[str]
@@ -86,20 +86,20 @@ def search_satellites(
     return Page.build(items, total, params)
 
 
-@router.get("/history/{sat_id}", response_model=List[TLEHistoryEntrySchema])
-def get_tle_history(sat_id: int):
+@router.get("/history/{norad_id}", response_model=List[TLEHistoryEntrySchema])
+def get_tle_history(norad_id: int):
     """Return archived and current TLEs of a satellite in epoch order."""
-    history = tle_service.get_tle_history(sat_id)
+    history = tle_service.get_tle_history(norad_id)
     if not history:
         raise HTTPException(status_code=404, detail="Uydu bulunamadı")
     return history
 
 
 # Declared last so that it does not shadow the static paths above.
-@router.get("/{sat_id}")
-def get_satellite_details(sat_id: int):
+@router.get("/{norad_id}")
+def get_satellite_details(norad_id: int):
     """Return the raw catalogue record of a satellite."""
-    sat = tle_service.get_satellite_by_id(sat_id)
+    sat = tle_service.get_satellite(norad_id)
     if not sat:
         raise HTTPException(status_code=404, detail="Uydu bulunamadı")
     return sat

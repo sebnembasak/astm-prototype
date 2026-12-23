@@ -295,13 +295,13 @@ class SSAService:
         predictions = []
         for sat in catalogue:
             try:
-                features, bstar, norad_id = self._orbit_features(sat["line1"], sat["line2"])
+                features, bstar = self._orbit_features(sat["line1"], sat["line2"])
             except (ValueError, ZeroDivisionError) as e:
-                logger.warning("Skipped catalogue entry %s: %s", sat["id"], e)
+                logger.warning("Skipped catalogue entry %s: %s", sat["norad_id"], e)
                 continue
             predictions.append({
-                "sat_id": sat["id"],
-                "predicted_country": country_lookup.get(norad_id, "Bilinmiyor"),
+                "norad_id": sat["norad_id"],
+                "predicted_country": country_lookup.get(sat["norad_id"], "Bilinmiyor"),
                 **self._classify(features, bstar),
             })
 
@@ -313,8 +313,8 @@ class SSAService:
         return len(predictions)
 
     @staticmethod
-    def _orbit_features(line1: str, line2: str) -> Tuple[List[float], float, int]:
-        """Read the model features, B* and NORAD ID from a TLE.
+    def _orbit_features(line1: str, line2: str) -> Tuple[List[float], float]:
+        """Read the model features and B* from a TLE.
 
         Features follow the ``train_model`` order: inclination, eccentricity,
         period, perigee, apogee.
@@ -334,7 +334,7 @@ class SSAService:
         perigee = semi_major * (1 - ecc) - 6378.137
         apogee = semi_major * (1 + ecc) - 6378.137
         bstar = tle_to_satrec(line1, line2).bstar
-        return [incl, ecc, period_min, perigee, apogee], bstar, int(line2[2:7])
+        return [incl, ecc, period_min, perigee, apogee], bstar
 
     def _classify(self, features: List[float], bstar: float) -> Dict[str, Any]:
         input_raw = np.array([features])
@@ -380,10 +380,10 @@ class SSAService:
             item["regime_label"] = regime["name"] if regime else "Bilinmeyen Yörünge"
         return items, total
 
-    def get_prediction(self, sat_id: int) -> Optional[Dict[str, Any]]:
+    def get_prediction(self, norad_id: int) -> Optional[Dict[str, Any]]:
         """Return the latest stored prediction for a satellite, if any."""
         with connection() as conn:
-            return intelligence.get(conn, sat_id)
+            return intelligence.get(conn, norad_id)
 
     def get_pending_classification_count(self):
         """Return how many catalogued objects have no stored prediction."""

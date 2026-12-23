@@ -32,7 +32,7 @@ class TleService:
             return satellites.list_page(conn, limit, offset), satellites.count(conn)
 
     def get_all_tles(self) -> List[Dict[str, Any]]:
-        """Return every catalogued TLE without pagination, ordered by row id."""
+        """Return every catalogued TLE without pagination, ordered by NORAD id."""
         with connection() as conn:
             return satellites.list_all(conn)
 
@@ -88,25 +88,24 @@ class TleService:
         with connection() as conn:
             return satellites.search(conn, query, limit, offset)
 
-    def get_satellite_by_id(self, sat_id: int) -> Optional[Dict[str, Any]]:
-        """Return the catalogue row for ``sat_id``, or ``None``."""
+    def get_satellite(self, norad_id: int) -> Optional[Dict[str, Any]]:
+        """Return the catalogue row for ``norad_id``, or ``None``."""
         with connection() as conn:
-            return satellites.get(conn, sat_id)
+            return satellites.get(conn, norad_id)
 
-    def get_tle_history(self, sat_id: int) -> List[Dict[str, Any]]:
+    def get_tle_history(self, norad_id: int) -> List[Dict[str, Any]]:
         """Return archived TLEs followed by the current one, in ascending epoch order."""
         with connection() as conn:
-            sat = satellites.get(conn, sat_id)
+            sat = satellites.get(conn, norad_id)
             if sat is None:
                 return []
             history = satellites.list_history(conn, sat["norad_id"])
 
-        current = {key: value for key, value in sat.items() if key != "id"}
-        return [*history, {**current, "archived_at": None}]
+        return [*history, {**sat, "archived_at": None}]
 
-    def get_satrec_by_id(self, sat_id: int):
-        """Return the SGP4 record for ``sat_id``, or ``None``."""
-        sat_data = self.get_satellite_by_id(sat_id)
+    def get_satrec(self, norad_id: int):
+        """Return the SGP4 record for ``norad_id``, or ``None``."""
+        sat_data = self.get_satellite(norad_id)
         if not sat_data:
             return None
         return tle_to_satrec(sat_data["line1"], sat_data["line2"])

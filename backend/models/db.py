@@ -1,9 +1,13 @@
+import logging
 import sqlite3
 from contextlib import closing, contextmanager
+from pathlib import Path
 from typing import Iterator
 
 from backend.config import get_settings
-from backend.models.migrations import migrate
+from backend.models.migrations import MIGRATIONS, migrate, schema_version
+
+logger = logging.getLogger(__name__)
 
 
 def get_conn() -> sqlite3.Connection:
@@ -21,13 +25,28 @@ def connection() -> Iterator[sqlite3.Connection]:
         yield conn
 
 
+def _back_up_before_migration(conn: sqlite3.Connection, db_path: Path) -> None:
+    version = schema_version(conn)
+    has_tables = conn.execute("SELECT EXISTS (SELECT 1 FROM sqlite_master)").fetchone()[0]
+    if not has_tables or version >= len(MIGRATIONS):
+        return
+    backup_path = db_path.with_name(f"{db_path.stem}.v{version}.bak{db_path.suffix}")
+    with closing(sqlite3.connect(backup_path)) as backup:
+        conn.backup(backup)
+    logger.info("Database backed up to %s before migration", backup_path)
+
+
 def init_db() -> None:
-    """Create or upgrade the database; safe to run on every start."""
+    """Create or upgrade the database, keeping a backup of the previous schema version.
+
+    Safe to run on every start.
+    """
     db_path = get_settings().db_path
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(db_path, isolation_level=None)) as conn:
         # Persistent setting: readers are not blocked while a writer is active.
         conn.execute("PRAGMA journal_mode = WAL")
+        _back_up_before_migration(conn, db_path)
         migrate(conn)
 
 

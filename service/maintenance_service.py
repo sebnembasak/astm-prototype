@@ -227,12 +227,12 @@ class MaintenanceService:
         with connection() as conn:
             priority_rows = satellite_repository.list_by_norad_ids(conn, priority_norad_ids)
 
-        priority_db_ids = {r["id"] for r in priority_rows}
+        loaded_ids = {r["norad_id"] for r in priority_rows}
         remaining = limit - len(priority_rows)
         general_rows: List[dict] = []
         if remaining > 0:
             for row in tle_service.get_satellites_by_orbit_profile(limit=limit):
-                if row["id"] not in priority_db_ids:
+                if row["norad_id"] not in loaded_ids:
                     general_rows.append(row)
                     if len(general_rows) >= remaining:
                         break
@@ -241,10 +241,9 @@ class MaintenanceService:
         for row in priority_rows + general_rows:
             try:
                 satrec = tle_to_satrec(row["line1"], row["line2"])
-                norad_id = row.get("norad_id") or int(row["line1"][2:7])
-                satellites.append((norad_id, row["sat_name"], satrec))
+                satellites.append((row["norad_id"], row["sat_name"], satrec))
             except InvalidTleError:
-                logger.warning("Skipped catalogue entry %s with an invalid TLE", row["id"])
+                logger.warning("Skipped catalogue entry %s with an invalid TLE", row["norad_id"])
         return satellites
 
     def _build_weights(

@@ -319,9 +319,9 @@
             data.slice(0, 8).forEach(sat => {
                 const div = document.createElement('div');
                 div.className = 'search-item';
-                div.innerHTML = html`<i class="fas fa-satellite me-2"></i><strong>${sat.sat_name}</strong> <small class="ms-1 opacity-50">(${sat.id})</small>`;
+                div.innerHTML = html`<i class="fas fa-satellite me-2"></i><strong>${sat.sat_name}</strong> <small class="ms-1 opacity-50">(${sat.norad_id})</small>`;
                 div.onclick = () => {
-                    addSatelliteToMap(sat.id, sat.sat_name);
+                    addSatelliteToMap(sat.norad_id, sat.sat_name);
                     container.style.display = 'none';
                     document.getElementById('map-sat-search').value = '';
                 };
@@ -530,7 +530,7 @@ const CLUSTER_COLORS = {
 
             document.getElementById('detail-name').innerText = sat.meta.sat_name;
             document.getElementById('detail-name').style.color = sat.color;
-            document.getElementById('detail-id').innerText = sat.meta.id;
+            document.getElementById('detail-id').innerText = sat.meta.norad_id;
             document.getElementById('detail-tle').innerText = `${sat.meta.line1}\n${sat.meta.line2}`;
         }
 
@@ -613,7 +613,7 @@ const CLUSTER_COLORS = {
             }
             tbody.innerHTML = html`${items.map((s, i) => html`
                     <tr>
-                        <td class="font-mono small">${s.id}</td>
+                        <td class="font-mono small">${s.norad_id}</td>
                         <td class="fw-bold">${s.sat_name}</td>
                         <td class="small" style="max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${s.source || ''}">${s.source || 'N/A'}</td>
                         <td>
@@ -627,7 +627,7 @@ const CLUSTER_COLORS = {
                 const button = event.target.closest('button[data-index]');
                 if (!button) return;
                 const sat = items[Number(button.dataset.index)];
-                goToMapWithSat(sat.id, sat.sat_name);
+                goToMapWithSat(sat.norad_id, sat.sat_name);
             };
         }
 
@@ -715,11 +715,11 @@ const CLUSTER_COLORS = {
                             <td>${badge}</td>
                             <td>
                                 <div class="fw-bold">${a.sat1_name}</div>
-                                <div class="small font-mono">${a.sat1_id}</div>
+                                <div class="small font-mono">${a.sat1_norad_id}</div>
                             </td>
                             <td>
                                 <div class="fw-bold">${a.sat2_name}</div>
-                                <div class="small font-mono">${a.sat2_id}</div>
+                                <div class="small font-mono">${a.sat2_norad_id}</div>
                             </td>
                             <td class="font-mono small">${formatUtcDateTime(a.tca)}</td>
                             <td class="fw-bold ${distClass} font-mono">${a.miss_distance_km.toFixed(4)} km</td>
@@ -733,15 +733,15 @@ const CLUSTER_COLORS = {
                     if (!button) return;
                     const a = data[Number(button.dataset.index)];
                     if (button.dataset.action === 'maneuver') openManeuverModal(a);
-                    else visualizeConjunction(a.sat1_id, a.sat1_name, a.sat2_id, a.sat2_name, a.tca);
+                    else visualizeConjunction(a.sat1_norad_id, a.sat1_name, a.sat2_norad_id, a.sat2_name, a.tca);
                 };
             } catch(e) { console.error(e); }
         }
 
         function openManeuverModal(alertData) {
             selectedAlert = alertData;
-            document.getElementById('m-sat1').innerText = `${alertData.sat1_name} (${alertData.sat1_id})`;
-            document.getElementById('m-sat2').innerText = `${alertData.sat2_name} (${alertData.sat2_id})`;
+            document.getElementById('m-sat1').innerText = `${alertData.sat1_name} (${alertData.sat1_norad_id})`;
+            document.getElementById('m-sat2').innerText = `${alertData.sat2_name} (${alertData.sat2_norad_id})`;
             document.getElementById('m-tca').innerText = formatUtcDateTime(alertData.tca) + " UTC";
             document.getElementById('m-miss').innerText = alertData.miss_distance_km.toFixed(4);
             document.getElementById('maneuver-result').classList.add('d-none');
@@ -758,8 +758,8 @@ async function calculateManeuver() {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
-                sat_id_primary: selectedAlert.sat1_id,
-                sat_id_secondary: selectedAlert.sat2_id,
+                primary_norad_id: selectedAlert.sat1_norad_id,
+                secondary_norad_id: selectedAlert.sat2_norad_id,
                 tca: selectedAlert.tca,
                 target_miss_km: targetMiss
             })
@@ -1284,7 +1284,7 @@ async function calculateManeuver() {
             const sats = satResp.items;
             for (const sat of sats) {
                 try {
-                    const pathRes = await fetch(`${API_BASE}/orbit/propagate/${sat.id}?duration_minutes=1&step_seconds=1`);
+                    const pathRes = await fetch(`${API_BASE}/orbit/propagate/${sat.norad_id}?duration_minutes=1&step_seconds=1`);
                     const path = await pathRes.json();
                     if (path && path.length) {
                         L.circleMarker([path[0].lat, path[0].lon], {

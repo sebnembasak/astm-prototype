@@ -11,15 +11,15 @@ class ManeuverService:
     """Collision-avoidance maneuver planning for a conjunction pair."""
 
     def calculate_avoidance_maneuver(self,
-                                     sat_id_primary: int,
-                                     sat_id_secondary: int,
+                                     primary_norad_id: int,
+                                     secondary_norad_id: int,
                                      tca: datetime,
                                      target_miss_km: float = 2.0) -> Dict[str, Any]:
         """Find the minimal impulsive burn that raises the miss distance to ``target_miss_km``.
 
         Args:
-            sat_id_primary: Satellite performing the maneuver.
-            sat_id_secondary: Conjunction counterpart (debris or satellite).
+            primary_norad_id: Satellite performing the maneuver.
+            secondary_norad_id: Conjunction counterpart (debris or satellite).
             tca: Time of closest approach; a naive value is taken as UTC.
             target_miss_km: Required miss distance at TCA.
 
@@ -27,8 +27,8 @@ class ManeuverService:
             NotFoundError: If either satellite does not exist.
         """
         tca = as_utc(tca)
-        sat1 = tle_service.get_satrec_by_id(sat_id_primary)
-        sat2 = tle_service.get_satrec_by_id(sat_id_secondary)
+        sat1 = tle_service.get_satrec(primary_norad_id)
+        sat2 = tle_service.get_satrec(secondary_norad_id)
 
         if not sat1 or not sat2:
             raise NotFoundError("Uydular bulunamadı")

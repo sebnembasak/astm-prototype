@@ -46,7 +46,7 @@ class CapacityPlanningService:
     def _load_satellites(self, count: int) -> List[Tuple[int, str, object]]:
         """Load up to ``count`` real objects closest to the reference SSO profile."""
         return [
-            (row["id"], row["sat_name"], tle_to_satrec(row["line1"], row["line2"]))
+            (row["norad_id"], row["sat_name"], tle_to_satrec(row["line1"], row["line2"]))
             for row in tle_service.get_satellites_by_orbit_profile(limit=count)
         ]
 

@@ -190,12 +190,128 @@ def _baseline(conn: sqlite3.Connection) -> None:
             )
 
 
-MIGRATIONS: Tuple[Callable[[sqlite3.Connection], None], ...] = (
-    _baseline,
+_NORAD_KEYED_TABLES = (
+    """
+    CREATE TABLE new_raw_tles (
+        norad_id INTEGER PRIMARY KEY,
+        sat_name TEXT,
+        line1 TEXT,
+        line2 TEXT,
+        epoch TEXT,
+        source TEXT,
+        fetched_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE new_conjunction_alerts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sat1_norad_id INTEGER NOT NULL REFERENCES raw_tles(norad_id),
+        sat2_norad_id INTEGER NOT NULL REFERENCES raw_tles(norad_id),
+        tca TEXT,
+        miss_distance_km REAL,
+        rel_velocity_km_s REAL,
+        score REAL,
+        event_type TEXT DEFAULT 'COLLISION',
+        created_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE new_conjunction_alerts_archive (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sat1_norad_id INTEGER,
+        sat2_norad_id INTEGER,
+        tca TEXT,
+        miss_distance_km REAL,
+        rel_velocity_km_s REAL,
+        score REAL,
+        event_type TEXT DEFAULT 'COLLISION',
+        created_at TEXT,
+        archived_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE new_satellite_intelligence (
+        norad_id INTEGER PRIMARY KEY REFERENCES raw_tles(norad_id),
+        predicted_category TEXT,
+        predicted_country TEXT,
+        confidence REAL,
+        cluster_id INTEGER,
+        is_anomaly INTEGER,
+        decay_risk TEXT,
+        predicted_at TEXT
+    )
+    """,
 )
 
 
-def _schema_version(conn: sqlite3.Connection) -> int:
+def _key_satellites_by_norad_id(conn: sqlite3.Connection) -> None:
+    """Replace the catalogue's surrogate row id with the NORAD id in every table.
+
+    Archived alerts whose satellite is no longer catalogued keep a null id;
+    current alerts and predictions without a satellite are dropped.
+    """
+    for statement in _NORAD_KEYED_TABLES:
+        conn.execute(statement)
+
+    conn.execute("""
+        CREATE TEMP TABLE norad_by_row AS
+        SELECT id, COALESCE(norad_id, CAST(substr(line1, 3, 5) AS INTEGER)) AS norad_id FROM raw_tles
+    """)
+    conn.execute("CREATE UNIQUE INDEX temp.idx_norad_by_row ON norad_by_row(id)")
+    conn.execute("""
+        INSERT OR REPLACE INTO new_raw_tles
+        SELECT m.norad_id, t.sat_name, t.line1, t.line2, t.epoch, t.source, t.fetched_at
+        FROM raw_tles t JOIN norad_by_row m ON m.id = t.id
+        WHERE m.norad_id > 0
+        ORDER BY t.id
+    """)
+    conn.execute("""
+        INSERT INTO new_conjunction_alerts
+        SELECT a.id, m1.norad_id, m2.norad_id, a.tca, a.miss_distance_km, a.rel_velocity_km_s,
+               a.score, a.event_type, a.created_at
+        FROM conjunction_alerts a
+        JOIN norad_by_row m1 ON m1.id = a.sat1_id
+        JOIN norad_by_row m2 ON m2.id = a.sat2_id
+    """)
+    conn.execute("""
+        INSERT INTO new_conjunction_alerts_archive
+        SELECT a.id, m1.norad_id, m2.norad_id, a.tca, a.miss_distance_km, a.rel_velocity_km_s,
+               a.score, a.event_type, a.created_at, a.archived_at
+        FROM conjunction_alerts_archive a
+        LEFT JOIN norad_by_row m1 ON m1.id = a.sat1_id
+        LEFT JOIN norad_by_row m2 ON m2.id = a.sat2_id
+    """)
+    conn.execute("""
+        INSERT OR REPLACE INTO new_satellite_intelligence
+        SELECT m.norad_id, si.predicted_category, si.predicted_country, si.confidence,
+               si.cluster_id, si.is_anomaly, si.decay_risk, si.predicted_at
+        FROM satellite_intelligence si JOIN norad_by_row m ON m.id = si.sat_id
+        ORDER BY si.predicted_at
+    """)
+    conn.execute("DROP TABLE norad_by_row")
+
+    # Never written by the application, and they reference the dropped row id.
+    conn.execute("DROP TABLE pass_windows")
+    conn.execute("DROP TABLE scheduling_results")
+    for table in ("raw_tles", "conjunction_alerts", "conjunction_alerts_archive", "satellite_intelligence"):
+        conn.execute(f"DROP TABLE {table}")
+        conn.execute(f"ALTER TABLE new_{table} RENAME TO {table}")
+
+    # Early versions stored the download URL instead of the group name.
+    for table in ("raw_tles", "tle_history"):
+        for group in ("stations", "visual"):
+            conn.execute(
+                f"UPDATE {table} SET source = ? WHERE source LIKE ?", (group, f"http%GROUP={group}&%"),
+            )
+
+
+MIGRATIONS: Tuple[Callable[[sqlite3.Connection], None], ...] = (
+    _baseline,
+    _key_satellites_by_norad_id,
+)
+
+
+def schema_version(conn: sqlite3.Connection) -> int:
     return conn.execute("PRAGMA user_version").fetchone()[0]
 
 
@@ -208,10 +324,10 @@ def migrate(conn: sqlite3.Connection) -> None:
     Raises:
         SchemaVersionError: If the database is newer than this code.
     """
-    while (version := _schema_version(conn)) < len(MIGRATIONS):
+    while (version := schema_version(conn)) < len(MIGRATIONS):
         with conn:
             conn.execute("BEGIN IMMEDIATE")
-            if _schema_version(conn) != version:
+            if schema_version(conn) != version:
                 continue  # Another process migrated while this one waited for the lock.
             MIGRATIONS[version](conn)
             conn.execute(f"PRAGMA user_version = {version + 1}")

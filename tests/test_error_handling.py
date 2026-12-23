@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.models.db import get_conn, init_db
+from backend.models.db import get_conn
 from main import create_app
 from processing.errors import InvalidTleError, PropagationError
 from processing.propagator import orbit_params_from_tle, tle_to_satrec
@@ -20,13 +20,12 @@ _, ISS_LINE1, ISS_LINE2 = ISS
 
 def _add_satellite(norad_id, line1=ISS_LINE1, line2=ISS_LINE2):
     conn = get_conn()
-    cur = conn.execute(
+    conn.execute(
         "INSERT INTO raw_tles (norad_id, sat_name, line1, line2, epoch) VALUES (?, ?, ?, ?, ?)",
         (norad_id, f"SAT-{norad_id}", line1, line2, "2026-07-01T00:00:00"),
     )
     conn.commit()
     conn.close()
-    return cur.lastrowid
 
 
 @pytest.mark.parametrize("lines", [("", ""), (None, None), ("1 garbage", "2 garbage")])
@@ -38,37 +37,20 @@ def test_malformed_tle_is_rejected(lines):
 
 
 def test_invalid_catalogue_entries_are_skipped_and_logged(temp_db, caplog):
-    valid = _add_satellite(1)
+    _add_satellite(1)
     _add_satellite(2, "broken", "broken")
 
     rows = tle_service.get_satellites_by_orbit_profile(
         inclination_range_deg=(0, 180), altitude_range_km=(0, 50000),
     )
 
-    assert [row["id"] for row in rows] == [valid]
+    assert [row["norad_id"] for row in rows] == [1]
     assert "Skipped 1 catalogue entries" in caplog.text
 
 
 def test_database_errors_are_not_reported_as_empty_catalogue(isolated_settings):
     with pytest.raises(sqlite3.OperationalError):
         tle_service.get_total_count()
-
-
-def test_norad_column_is_added_to_legacy_database(isolated_settings):
-    conn = get_conn()
-    conn.execute(
-        "CREATE TABLE raw_tles "
-        "(id INTEGER PRIMARY KEY, sat_name TEXT, line1 TEXT, line2 TEXT, epoch TEXT, source TEXT, fetched_at TEXT)"
-    )
-    conn.commit()
-    conn.close()
-
-    init_db()
-
-    conn = get_conn()
-    columns = {row["name"] for row in conn.execute("PRAGMA table_info(raw_tles)")}
-    conn.close()
-    assert "norad_id" in columns
 
 
 def test_failed_bstar_regression_keeps_the_satellite_altitude(monkeypatch):
@@ -85,7 +67,7 @@ def test_failed_bstar_regression_keeps_the_satellite_altitude(monkeypatch):
 
 
 def test_unknown_satellites_return_404(client):
-    maneuver = {"sat_id_primary": 1, "sat_id_secondary": 2, "tca": "2026-07-01T00:00:00"}
+    maneuver = {"primary_norad_id": 1, "secondary_norad_id": 2, "tca": "2026-07-01T00:00:00"}
 
     assert client.get("/orbit/propagate/1").status_code == 404
     assert client.post("/maneuver/calculate", json=maneuver).status_code == 404

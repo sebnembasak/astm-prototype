@@ -50,7 +50,7 @@ class ConjunctionService:
         if len(states) < 2:
             return {"status": "insufficient_data", "processed_pairs": 0, "alerts_saved": 0}
 
-        positions = {sat_id: r for sat_id, (r, _) in states.items()}
+        positions = {norad_id: r for norad_id, (r, _) in states.items()}
         candidate_pairs = prune_pairs(positions, radius_km=PRUNE_RADIUS_KM)
         window_sec = duration_hours * 3600.0
         created_at = utc_now().isoformat()
@@ -97,12 +97,12 @@ class ConjunctionService:
         for row in tle_service.get_all_tles():
             try:
                 satrec = tle_to_satrec(row["line1"], row["line2"])
-                states[row["id"]] = propagate_satrec_single(satrec, epoch)
+                states[row["norad_id"]] = propagate_satrec_single(satrec, epoch)
             except (RuntimeError, ValueError):
                 skipped += 1
                 continue
-            satrecs[row["id"]] = satrec
-            names[row["id"]] = row["sat_name"] or ""
+            satrecs[row["norad_id"]] = satrec
+            names[row["norad_id"]] = row["sat_name"] or ""
 
         if skipped:
             logger.info("Skipped %d TLEs that could not be propagated to %s", skipped, epoch.isoformat())

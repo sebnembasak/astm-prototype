@@ -167,7 +167,7 @@ def save_tles(records: List[TleRecord], source: str = "celestrak") -> int:
         for name, line1, line2 in records:
             norad_id = int(line1[2:7])
             epoch = parse_epoch(line1)
-            existing = satellites.get_by_norad_id(conn, norad_id)
+            existing = satellites.get(conn, norad_id)
             if existing and existing["epoch"] != epoch:
                 satellites.archive(conn, existing, archived_at=now)
             satellites.upsert(conn, norad_id, name, line1, line2, epoch, source, fetched_at=now)

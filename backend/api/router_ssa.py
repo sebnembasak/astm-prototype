@@ -52,11 +52,11 @@ def get_regimes():
     return ssa_service.regime_map
 
 
-@router.get("/prediction/{sat_id}", response_model=SSAPredictionSchema)
-def get_ssa_prediction(sat_id: int):
-    prediction = ssa_service.get_prediction(sat_id)
+@router.get("/prediction/{norad_id}", response_model=SSAPredictionSchema)
+def get_ssa_prediction(norad_id: int):
+    prediction = ssa_service.get_prediction(norad_id)
     if prediction is None:
-        raise HTTPException(status_code=404, detail=f"No prediction for satellite {sat_id}")
+        raise HTTPException(status_code=404, detail=f"No prediction for satellite {norad_id}")
     return prediction
 
 

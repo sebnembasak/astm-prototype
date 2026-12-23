@@ -42,8 +42,8 @@ def run_detection():
 @router.get("/events", response_model=Page[ManeuverEventSchema])
 def get_events(
         params: PageParams = Depends(page_params),
-        sat_id: Optional[int] = Query(None, ge=1),
+        norad_id: Optional[int] = Query(None, ge=1),
 ):
     """Return a page of detected maneuvers, newest first."""
-    items, total = maneuver_detection_service.get_maneuver_events(params.limit, params.offset, sat_id)
+    items, total = maneuver_detection_service.get_maneuver_events(params.limit, params.offset, norad_id)
     return Page.build(items, total, params)

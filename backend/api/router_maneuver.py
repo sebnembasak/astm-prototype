@@ -7,8 +7,8 @@ router = APIRouter(prefix="/maneuver", tags=["Maneuver Optimization"])
 
 
 class ManeuverRequest(BaseModel):
-    sat_id_primary: int = Field(..., ge=1)
-    sat_id_secondary: int = Field(..., ge=1)
+    primary_norad_id: int = Field(..., ge=1)
+    secondary_norad_id: int = Field(..., ge=1)
     tca: datetime
     target_miss_km: float = Field(1.0, gt=0, le=100)
 
@@ -27,8 +27,8 @@ class ManeuverResponse(BaseModel):
 def calculate_maneuver(req: ManeuverRequest):
     """Compute the minimum-ΔV avoidance burn for a conjunction."""
     return maneuver_service.calculate_avoidance_maneuver(
-        sat_id_primary=req.sat_id_primary,
-        sat_id_secondary=req.sat_id_secondary,
+        primary_norad_id=req.primary_norad_id,
+        secondary_norad_id=req.secondary_norad_id,
         tca=req.tca,
         target_miss_km=req.target_miss_km,
     )

@@ -2,8 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from backend.models.db import get_conn, init_db
-from ingest.tle_fetcher import parse_epoch, save_tles
+from ingest.tle_fetcher import parse_epoch
 from processing.maneuver_detection import detect_maneuver
 from processing.propagator import utc_dt_to_jd
 from processing.timeutil import as_utc, parse_utc
@@ -40,41 +39,10 @@ def test_maneuver_tca_offset_is_respected(monkeypatch):
     def capture(**kwargs):
         seen.append(kwargs["tca_time"])
         raise RuntimeError("stop")
-    monkeypatch.setattr("service.maneuver_service.tle_service.get_satrec_by_id", lambda _: object())
+    monkeypatch.setattr("service.maneuver_service.tle_service.get_satrec", lambda _: object())
     monkeypatch.setattr("service.maneuver_service.find_minimal_dv", capture)
 
     with pytest.raises(RuntimeError):
         maneuver_service.calculate_avoidance_maneuver(1, 2, NOON_IN_ISTANBUL)
 
     assert seen[0].isoformat() == NOON_UTC.isoformat()
-
-
-def _downgrade_to_naive_timestamps(conn):
-    conn.execute("UPDATE raw_tles SET epoch = replace(epoch, '+00:00', ''), fetched_at = '2026-07-01T12:00:00.5'")
-    conn.execute(
-        "INSERT INTO maneuver_events (norad_id, epoch_before, epoch_after, detected_at) "
-        "VALUES (25544, '2026-06-01T00:00:00', '2026-06-02T00:00:00', '2026-06-03T00:00:00+00:00')"
-    )
-    conn.execute("PRAGMA user_version = 0")
-    conn.commit()
-
-
-def test_stored_naive_timestamps_are_migrated_once(temp_db):
-    save_tles([ISS], source="test")
-    conn = get_conn()
-    _downgrade_to_naive_timestamps(conn)
-
-    init_db()
-    init_db()
-
-    assert tuple(conn.execute("SELECT epoch, fetched_at FROM raw_tles").fetchone()) == (
-        parse_epoch(LINE1), "2026-07-01T12:00:00.5+00:00",
-    )
-    assert tuple(conn.execute("SELECT epoch_before, epoch_after, detected_at FROM maneuver_events").fetchone()) == (
-        "2026-06-01T00:00:00+00:00", "2026-06-02T00:00:00+00:00", "2026-06-03T00:00:00+00:00",
-    )
-
-    # An unchanged TLE must not be archived as a new epoch after the migration.
-    save_tles([ISS], source="test")
-    assert conn.execute("SELECT COUNT(*) FROM tle_history").fetchone()[0] == 0
-    conn.close()

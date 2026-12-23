@@ -162,6 +162,9 @@ python -c 'import secrets; print(secrets.token_urlsafe(32))'  # çıktıyı ASTM
 | `ASTM_DASHBOARD_DIR` | `dashboard` | Web arayüzü dosyalarının dizini |
 | `ASTM_LOG_LEVEL` | `INFO` | Uygulama loglarının seviyesi: `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 
+Veritabanı şeması açılışta otomatik güncellenir; güncellemeden önce veri dizinine
+`astm.v<sürüm>.bak.db` adıyla bir yedek alınır.
+
 ### Erişilebilirlik
 
 * **Web Arayüzü:** `http://127.0.0.1:8000/`

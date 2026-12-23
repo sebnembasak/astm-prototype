@@ -23,9 +23,9 @@ class PositionPoint(BaseModel):
     velocity_km_s: List[float]
 
 
-@router.get("/propagate/{sat_id}", response_model=List[PositionPoint])
+@router.get("/propagate/{norad_id}", response_model=List[PositionPoint])
 def propagate_satellite_path(
-        sat_id: int,
+        norad_id: int,
         duration_minutes: int = Query(90, ge=1, le=MAX_DURATION_MINUTES),
         step_seconds: int = Query(60, ge=1, le=MAX_STEP_SECONDS),
 ):
@@ -39,4 +39,4 @@ def propagate_satellite_path(
     now = utc_now()
     end = now + timedelta(minutes=duration_minutes)
 
-    return propagation_service.propagate_satellite(sat_id, now, end, step_seconds)
+    return propagation_service.propagate_satellite(norad_id, now, end, step_seconds)

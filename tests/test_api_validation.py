@@ -50,7 +50,7 @@ def test_conjunction_alerts_reject_unknown_event_type(client):
 
 
 def test_maneuver_events_for_unknown_satellite_is_404(client):
-    assert client.get("/maneuver-detection/events?sat_id=12345").status_code == 404
+    assert client.get("/maneuver-detection/events?norad_id=12345").status_code == 404
 
 
 def test_ssa_prediction_for_unknown_satellite_is_404(client):
@@ -71,9 +71,10 @@ def test_orbit_propagation_rejects_unbounded_requests(client, query):
 
 def test_orbit_propagation_accepts_dashboard_request(client):
     save_tles([ISS])
-    sat_id = client.get("/tle/list").json()["items"][0]["id"]
+    norad_id = client.get("/tle/list").json()["items"][0]["norad_id"]
+    assert norad_id == 25544
 
-    response = client.get(f"/orbit/propagate/{sat_id}?duration_minutes=100&step_seconds=10")
+    response = client.get(f"/orbit/propagate/{norad_id}?duration_minutes=100&step_seconds=10")
 
     assert response.status_code == 200
     assert len(response.json()) == 601
@@ -111,7 +112,7 @@ def test_ground_station_creation_validates_coordinates(client, payload):
 
 @pytest.mark.parametrize("target", [0, -1, 101])
 def test_maneuver_rejects_out_of_range_target_distance(client, target):
-    payload = {"sat_id_primary": 1, "sat_id_secondary": 2, "tca": "2026-07-01T03:00:00Z", "target_miss_km": target}
+    payload = {"primary_norad_id": 1, "secondary_norad_id": 2, "tca": "2026-07-01T03:00:00Z", "target_miss_km": target}
     assert client.post("/maneuver/calculate", json=payload).status_code == 422
 
 

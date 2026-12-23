@@ -9,7 +9,7 @@ from processing.coord_utils import teme_pos_to_latlon
 class PropagationService:
     """Ground-track generation for map visualisation."""
 
-    def propagate_satellite(self, sat_id: int, start_time: datetime, end_time: datetime, step_seconds: int = 60) -> \
+    def propagate_satellite(self, norad_id: int, start_time: datetime, end_time: datetime, step_seconds: int = 60) -> \
             List[Dict[str, Any]]:
         """Propagate a satellite over ``[start_time, end_time]`` at a fixed step.
 
@@ -24,9 +24,9 @@ class PropagationService:
         if step_seconds <= 0:
             raise ValueError("step_seconds must be positive")
 
-        satrec = tle_service.get_satrec_by_id(sat_id)
+        satrec = tle_service.get_satrec(norad_id)
         if not satrec:
-            raise NotFoundError(f"Bu id ile uydu bulunamadı. ID: {sat_id}")
+            raise NotFoundError(f"Uydu bulunamadı. NORAD ID: {norad_id}")
 
         times = []
         current = start_time

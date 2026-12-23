@@ -84,7 +84,7 @@ def test_connection_rolls_back_on_error(temp_db):
 def test_foreign_keys_are_enforced(temp_db):
     with pytest.raises(sqlite3.IntegrityError):
         with connection() as conn:
-            conn.execute("INSERT INTO satellite_intelligence (sat_id) VALUES (999)")
+            conn.execute("INSERT INTO satellite_intelligence (norad_id) VALUES (999)")
 
 
 def test_reads_are_not_blocked_by_open_write(temp_db):

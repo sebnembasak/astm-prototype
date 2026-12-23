@@ -14,9 +14,9 @@ logger = logging.getLogger(__name__)
 class ManeuverDetectionService:
     """Maneuver detection over archived TLE histories."""
 
-    def detect_for_satellite(self, sat_id: int) -> List[Dict[str, Any]]:
+    def detect_for_satellite(self, norad_id: int) -> List[Dict[str, Any]]:
         """Return maneuvers detected between consecutive TLE epochs of one satellite."""
-        history = tle_service.get_tle_history(sat_id)
+        history = tle_service.get_tle_history(norad_id)
         return self._detect_events(history)
 
     @staticmethod
@@ -54,20 +54,16 @@ class ManeuverDetectionService:
         return new_count
 
     def get_maneuver_events(
-            self, limit: int, offset: int, sat_id: Optional[int] = None,
+            self, limit: int, offset: int, norad_id: Optional[int] = None,
     ) -> Tuple[List[Dict[str, Any]], int]:
         """Return one page of detected maneuvers, newest first, optionally for one satellite.
 
         Raises:
-            NotFoundError: If ``sat_id`` does not exist in the catalogue.
+            NotFoundError: If ``norad_id`` does not exist in the catalogue.
         """
         with connection() as conn:
-            norad_id = None
-            if sat_id is not None:
-                sat = satellites.get(conn, sat_id)
-                if sat is None:
-                    raise NotFoundError(f"Bu id ile uydu bulunamadı. ID: {sat_id}")
-                norad_id = sat["norad_id"]
+            if norad_id is not None and satellites.get(conn, norad_id) is None:
+                raise NotFoundError(f"Uydu bulunamadı. NORAD ID: {norad_id}")
             return maneuvers.list_events(conn, limit, offset, norad_id)
 
 

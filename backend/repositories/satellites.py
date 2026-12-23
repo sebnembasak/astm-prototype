@@ -10,7 +10,7 @@ def count(conn: sqlite3.Connection) -> int:
 
 def list_page(conn: sqlite3.Connection, limit: int, offset: int) -> List[Dict[str, Any]]:
     rows = conn.execute(
-        "SELECT id, sat_name, epoch, source, fetched_at FROM raw_tles ORDER BY sat_name LIMIT ? OFFSET ?",
+        "SELECT norad_id, sat_name, epoch, source FROM raw_tles ORDER BY sat_name, norad_id LIMIT ? OFFSET ?",
         (limit, offset),
     )
     return [dict(row) for row in rows]
@@ -23,23 +23,18 @@ def search(conn: sqlite3.Connection, query: str, limit: int, offset: int) -> Tup
         "SELECT COUNT(*) FROM raw_tles WHERE sat_name LIKE ? ESCAPE '\\'", (pattern,)
     ).fetchone()[0]
     rows = conn.execute(
-        "SELECT id, sat_name, epoch, source FROM raw_tles WHERE sat_name LIKE ? ESCAPE '\\' "
-        "ORDER BY sat_name LIMIT ? OFFSET ?",
+        "SELECT norad_id, sat_name, epoch, source FROM raw_tles WHERE sat_name LIKE ? ESCAPE '\\' "
+        "ORDER BY sat_name, norad_id LIMIT ? OFFSET ?",
         (pattern, limit, offset),
     )
     return [dict(row) for row in rows], total
 
 
 def list_all(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
-    return [dict(row) for row in conn.execute("SELECT * FROM raw_tles ORDER BY id")]
+    return [dict(row) for row in conn.execute("SELECT * FROM raw_tles ORDER BY norad_id")]
 
 
-def get(conn: sqlite3.Connection, sat_id: int) -> Optional[Dict[str, Any]]:
-    row = conn.execute("SELECT * FROM raw_tles WHERE id = ?", (sat_id,)).fetchone()
-    return dict(row) if row else None
-
-
-def get_by_norad_id(conn: sqlite3.Connection, norad_id: int) -> Optional[Dict[str, Any]]:
+def get(conn: sqlite3.Connection, norad_id: int) -> Optional[Dict[str, Any]]:
     row = conn.execute("SELECT * FROM raw_tles WHERE norad_id = ?", (norad_id,)).fetchone()
     return dict(row) if row else None
 

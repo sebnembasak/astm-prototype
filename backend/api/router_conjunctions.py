@@ -13,9 +13,9 @@ router = APIRouter(prefix="/conjunctions", tags=["Conjunction Analysis"])
 
 class ConjunctionAlertSchema(BaseModel):
     id: int
-    sat1_id: int
+    sat1_norad_id: int
     sat1_name: str
-    sat2_id: int
+    sat2_norad_id: int
     sat2_name: str
     tca: str
     miss_distance_km: float
