@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from backend.models.db import connection
 from backend.repositories import maneuvers, satellites
-from processing.maneuver_detection import detect_maneuver
+from processing.maneuver_detection import detect_maneuvers
 from processing.timeutil import utc_now
 from service.errors import NotFoundError
 
@@ -13,26 +13,11 @@ logger = logging.getLogger(__name__)
 class ManeuverDetectionService:
     """Maneuver detection over archived TLE histories."""
 
-    @staticmethod
-    def _detect_events(history: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        events = []
-        for tle_before, tle_after in zip(history, history[1:]):
-            detection = detect_maneuver(tle_before, tle_after)
-            if detection is not None and detection.is_maneuver:
-                events.append({
-                    **vars(detection),
-                    "norad_id": tle_after["norad_id"],
-                    "sat_name": history[-1]["sat_name"],
-                })
-        return events
-
     def detect_all_satellites(self) -> int:
-        """Scan every satellite with TLE history and store new maneuver events.
-
-        Already stored epoch pairs are skipped by the table's unique index.
+        """Scan every satellite with TLE history and rebuild the stored events.
 
         Returns:
-            Number of newly inserted events.
+            Number of events that were not known before.
         """
         with connection() as conn:
             histories = [
@@ -40,11 +25,17 @@ class ManeuverDetectionService:
                 for sat in satellites.list_with_history(conn)
             ]
 
-        events = [event for history in histories for event in self._detect_events(history)]
+        events = [
+            {**vars(detection), "norad_id": history[-1]["norad_id"], "sat_name": history[-1]["sat_name"]}
+            for history in histories
+            for detection in detect_maneuvers(history)
+        ]
         with connection() as conn:
-            new_count = maneuvers.insert_new(conn, events, detected_at=utc_now().isoformat())
+            new_count = maneuvers.replace_all(conn, events, detected_at=utc_now().isoformat())
 
-        logger.info("Maneuver scan finished: %d objects, %d new events", len(histories), new_count)
+        logger.info(
+            "Maneuver scan finished: %d objects, %d events, %d new", len(histories), len(events), new_count,
+        )
         return new_count
 
     def get_maneuver_events(

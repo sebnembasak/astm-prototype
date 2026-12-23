@@ -312,10 +312,16 @@ def _add_collision_probability(conn: sqlite3.Connection) -> None:
         conn.execute(f"ALTER TABLE {table} ADD COLUMN collision_probability REAL")
 
 
+def _drop_velocity_residual(conn: sqlite3.Connection) -> None:
+    """Remove a column that always repeated the estimated delta-v."""
+    conn.execute("ALTER TABLE maneuver_events DROP COLUMN velocity_residual_m_s")
+
+
 MIGRATIONS: Tuple[Callable[[sqlite3.Connection], None], ...] = (
     _baseline,
     _key_satellites_by_norad_id,
     _add_collision_probability,
+    _drop_velocity_residual,
 )
 
 

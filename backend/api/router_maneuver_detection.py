@@ -21,7 +21,6 @@ class ManeuverEventSchema(BaseModel):
     delta_semi_major_km: float
     delta_inclination_deg: float
     delta_eccentricity: float
-    velocity_residual_m_s: float
     maneuver_type: str
     confidence: float
     estimated_dv_m_s: float

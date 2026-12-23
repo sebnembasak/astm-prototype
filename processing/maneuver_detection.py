@@ -1,104 +1,146 @@
+"""Maneuver detection from the archived TLEs of one satellite."""
+
+import math
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
+from sgp4.api import Satrec
 
 from processing.errors import InvalidTleError
-from processing.orbital_elements import EARTH_MU_KM3_S2, MeanElements
+from processing.orbital_elements import EARTH_MU_KM3_S2
 from processing.propagator import tle_to_satrec
-from processing.timeutil import parse_utc
 
-DV_THRESHOLD_M_S = 0.5
-SMA_THRESHOLD_KM = 0.1
-INCL_THRESHOLD_DEG = 0.01
-ECC_THRESHOLD = 0.0001
+# Smallest detectable burns, set above the differences measured on rocket bodies
+# and debris, which cannot maneuver. The noise grows over longer epoch gaps.
+TANGENTIAL_FLOOR_M_S = 0.06
+NORMAL_FLOOR_M_S = 0.5
+FLOOR_GAP_DAYS = 7.0
+# Share of the predicted decay that errors of the drag model may explain.
+DRAG_MODEL_ERROR = 0.10
+# Multiple of the satellite's own noise, as a normal standard deviation from the median.
+NOISE_FACTOR = 5 * 1.4826
+MIN_NOISE_SAMPLES = 2
 
 
 @dataclass
 class ManeuverDetection:
-    """Element differences and maneuver assessment between two consecutive TLEs."""
+    """Orbit change between two consecutive TLEs that natural forces do not explain."""
     epoch_before: str
     epoch_after: str
     dt_hours: float
     delta_semi_major_km: float
     delta_inclination_deg: float
     delta_eccentricity: float
-    velocity_residual_m_s: float
-    is_maneuver: bool
     maneuver_type: str
     confidence: float
     estimated_dv_m_s: float
 
 
-def _classify_maneuver_type(delta_a: float, delta_i: float, delta_e: float) -> str:
-    significant = []
-    if abs(delta_a) > SMA_THRESHOLD_KM:
-        significant.append("ALTITUDE_CHANGE")
-    if abs(delta_i) > INCL_THRESHOLD_DEG:
-        significant.append("INCLINATION_CHANGE")
-    if abs(delta_e) > ECC_THRESHOLD:
-        significant.append("ECCENTRICITY_CHANGE")
-
-    if len(significant) == 0:
-        return "ORBIT_ADJUSTMENT"
-    if len(significant) == 1:
-        return significant[0]
-    return "COMBINED"
+@dataclass
+class _ElementChange:
+    epoch_before: str
+    epoch_after: str
+    dt_days: float
+    residual: np.ndarray  # Semi-major axis (km), inclination (deg) and eccentricity.
+    tangential_m_s: float
+    normal_m_s: float
+    decay_m_s: float
 
 
-def detect_maneuver(tle_before: dict, tle_after: dict) -> Optional[ManeuverDetection]:
-    """Detect a maneuver between two consecutive TLEs from mean-element differences.
+def _mean_elements(satrec: Satrec, jd: float) -> np.ndarray:
+    """SGP4 mean elements at ``jd``, including the secular effect of drag, the Sun and the Moon."""
+    error, _, _ = satrec.sgp4(math.floor(jd), jd % 1)
+    if error:
+        raise InvalidTleError(f"SGP4 hata kodu {error}.")
+    return np.array([satrec.am * satrec.radiusearthkm, math.degrees(satrec.im), satrec.em])
 
-    Δa is converted to a tangential ΔV and Δi to a normal (plane change) ΔV
-    under a circular-orbit approximation; their vector sum is the estimate.
-    Comparing propagated state vectors instead would turn ordinary TLE fit
-    phase errors into spurious km/s residuals.
+
+def _unexplained_change(before: Dict[str, Any], after: Dict[str, Any]) -> Optional[_ElementChange]:
+    """Compare two TLEs after removing the change that SGP4 predicts.
+
+    The earlier TLE is propagated forward and the later one backward. An error
+    in the drag term has opposite signs in the two comparisons and a maneuver
+    the same sign, so only the change that both agree on is kept.
 
     Returns:
-        The assessment, or ``None`` if the epochs are missing, unordered or
-        the TLEs cannot be parsed.
+        The change, or ``None`` if the epochs are not increasing or a TLE is unusable.
     """
     try:
-        epoch_before = parse_utc(tle_before["epoch"])
-        epoch_after = parse_utc(tle_after["epoch"])
-    except (KeyError, ValueError):
-        return None
-
-    dt_hours = (epoch_after - epoch_before).total_seconds() / 3600.0
-    if dt_hours <= 0:
-        return None
-
-    try:
-        before = MeanElements.from_satrec(tle_to_satrec(tle_before["line1"], tle_before["line2"]))
-        after = MeanElements.from_satrec(tle_to_satrec(tle_after["line1"], tle_after["line2"]))
+        satrec1 = tle_to_satrec(before["line1"], before["line2"])
+        satrec2 = tle_to_satrec(after["line1"], after["line2"])
+        jd1, jd2 = (satrec.jdsatepoch + satrec.jdsatepochF for satrec in (satrec1, satrec2))
+        if jd2 <= jd1:
+            return None
+        start, end = _mean_elements(satrec1, jd1), _mean_elements(satrec2, jd2)
+        predicted_end = _mean_elements(satrec1, jd2)
+        forward = end - predicted_end
+        backward = _mean_elements(satrec2, jd1) - start
     except InvalidTleError:
         return None
 
-    a_before = before.semi_major_axis_km
-    delta_a = after.semi_major_axis_km - a_before
-    delta_i = after.inclination_deg - before.inclination_deg
-    delta_e = after.eccentricity - before.eccentricity
+    agreed = np.where(forward * backward > 0, np.sign(forward) * np.minimum(abs(forward), abs(backward)), 0.0)
 
-    v_circular = np.sqrt(EARTH_MU_KM3_S2 / a_before)
-    dv_tangential = 0.5 * v_circular * abs(delta_a) / a_before  # Δv = (v/2)·(Δa/a)
-    dv_normal = v_circular * np.sin(np.radians(abs(delta_i)))
-
-    velocity_residual_m_s = float(np.sqrt(dv_tangential ** 2 + dv_normal ** 2)) * 1000.0
-
-    is_maneuver = velocity_residual_m_s > DV_THRESHOLD_M_S
-    maneuver_type = _classify_maneuver_type(delta_a, delta_i, delta_e) if is_maneuver else "NONE"
-    confidence = min(1.0, velocity_residual_m_s / (3 * DV_THRESHOLD_M_S))
-
-    return ManeuverDetection(
-        epoch_before=tle_before["epoch"],
-        epoch_after=tle_after["epoch"],
-        dt_hours=dt_hours,
-        delta_semi_major_km=delta_a,
-        delta_inclination_deg=delta_i,
-        delta_eccentricity=delta_e,
-        velocity_residual_m_s=velocity_residual_m_s,
-        is_maneuver=is_maneuver,
-        maneuver_type=maneuver_type,
-        confidence=confidence,
-        estimated_dv_m_s=velocity_residual_m_s,
+    # Circular orbit: dv = v/2 * da/a along the track, v * di across it.
+    semi_major = start[0]
+    speed_m_s = math.sqrt(EARTH_MU_KM3_S2 / semi_major) * 1000
+    m_s_per_km = speed_m_s / (2 * semi_major)
+    return _ElementChange(
+        epoch_before=before["epoch"],
+        epoch_after=after["epoch"],
+        dt_days=jd2 - jd1,
+        residual=agreed,
+        tangential_m_s=float(m_s_per_km * abs(agreed[0])),
+        normal_m_s=float(speed_m_s * math.radians(abs(agreed[1]))),
+        decay_m_s=float(m_s_per_km * abs(predicted_end[0] - start[0])),
     )
+
+
+def detect_maneuvers(history: Sequence[Dict[str, Any]]) -> List[ManeuverDetection]:
+    """Find the maneuvers in the TLE history of one satellite.
+
+    A change counts as a maneuver when it exceeds the noise floor, the
+    uncertainty of the predicted decay and the usual scatter of this satellite.
+
+    Args:
+        history: TLE rows with ``line1``, ``line2`` and ``epoch``, oldest first.
+    """
+    pairs = (_unexplained_change(before, after) for before, after in zip(history, history[1:]))
+    changes = [change for change in pairs if change is not None]
+
+    detections = []
+    for index, change in enumerate(changes):
+        others = changes[:index] + changes[index + 1:]
+        gap_factor = max(1.0, change.dt_days / FLOOR_GAP_DAYS)
+
+        def significance(value: float, floor: float, other_values: List[float]) -> float:
+            noise = NOISE_FACTOR * float(np.median(other_values)) if len(other_values) >= MIN_NOISE_SAMPLES else 0.0
+            return value / max(floor * gap_factor, DRAG_MODEL_ERROR * change.decay_m_s, noise)
+
+        tangential = significance(
+            change.tangential_m_s, TANGENTIAL_FLOOR_M_S, [other.tangential_m_s for other in others],
+        )
+        normal = significance(change.normal_m_s, NORMAL_FLOOR_M_S, [other.normal_m_s for other in others])
+        if max(tangential, normal) <= 1.0:
+            continue
+
+        if min(tangential, normal) > 1.0:
+            maneuver_type = "COMBINED"
+        else:
+            maneuver_type = "ALTITUDE_CHANGE" if tangential > normal else "INCLINATION_CHANGE"
+        delta_a, delta_i, delta_e = change.residual.tolist()
+        detections.append(ManeuverDetection(
+            epoch_before=change.epoch_before,
+            epoch_after=change.epoch_after,
+            dt_hours=change.dt_days * 24,
+            delta_semi_major_km=delta_a,
+            delta_inclination_deg=delta_i,
+            delta_eccentricity=delta_e,
+            maneuver_type=maneuver_type,
+            confidence=min(1.0, max(tangential, normal) / 3),
+            estimated_dv_m_s=math.hypot(
+                change.tangential_m_s if tangential > 1.0 else 0.0,
+                change.normal_m_s if normal > 1.0 else 0.0,
+            ),
+        ))
+    return detections

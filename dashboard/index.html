@@ -447,18 +447,11 @@
             </button>
             <div class="collapse explainer-body mb-4" id="mdet-explainer">
                 <ul class="small opacity-90 mb-0" style="line-height: 1.7;">
-                    <li><strong>Yöntem:</strong> Bir uydunun arşivlenmiş ardışık TLE'lerindeki mean orbital elementleri (yarı-büyük eksen, eğim, dış merkezlik) doğrudan karşılaştırılır — SGP4 (Simplified General Perturbations 4; TLE'lerden yörünge yayılımı için kullanılan standart analitik model) propagasyonu YAPILMADAN. Bu yaklaşım, saatler/günler arayla alınmış TLE çiftlerinde de güvenilir sonuç verir.</li>
-                    <li><strong>Δa, Δi, Δe:</strong> İki epoch arasındaki yarı-büyük eksen (semi-major axis), eğim (inklinasyon) ve dış merkezlik (eccentricity) farkı. Bu farklardan tanjantsal (irtifa yönünde) ve normal (yörünge düzlemine dik) ΔV bileşenleri, dairesel yörünge yaklaşımıyla türetilir; toplam ΔV bu iki bileşenin vektörel toplamıdır.</li>
-                    <li><strong>Tip:</strong> Hangi parametrenin kendi eşik değerini aştığına göre belirlenir:
-                        <ul class="mt-1">
-                            <li><strong>İrtifa Değişimi:</strong> Yalnızca Δa eşiğin (0.1 km) üzerinde.</li>
-                            <li><strong>Eğim Değişimi:</strong> Yalnızca Δi eşiğin (0.01°) üzerinde.</li>
-                            <li><strong>Eksantriklik Değişimi:</strong> Yalnızca Δe eşiğin (0.0001) üzerinde.</li>
-                            <li><strong>Kombine:</strong> Bu üç parametreden BİRDEN FAZLASI aynı anda kendi eşiğini aşmış — yani manevra tek bir eksende değil, birleşik bir yörünge değişikliği şeklinde gerçekleşmiş.</li>
-                            <li><strong>Yörünge Ayarı:</strong> Bağıl hız (ΔV) eşiği aşıldığı için manevra tespit edilmiş, ama Δa/Δi/Δe'nin hiçbiri tek başına kendi eşiğini aşmamış — küçük çaplı, ince bir düzeltme manevrası anlamına gelir.</li>
-                        </ul>
-                    </li>
-                    <li><strong>Güven:</strong> Tespitin eşik değerlerine göre ne kadar net olduğu. Eşikler (Δa için 0.1 km, Δi için 0.01°, Δe için 0.0001, artık hız için 0.5 m/s) TLE fit gürültü mertebesine göre belirlenmiş mühendislik tahminleridir; akademik veya endüstriyel bir standarda dayanmaz (bkz. <code class="text-warning">KNOWN_LIMITATIONS.md</code>).</li>
+                    <li><strong>Yöntem:</strong> Bir uydunun arşivlenmiş ardışık TLE'leri karşılaştırılır. Atmosfer sürtünmesi ile Güneş ve Ay'ın etkisi SGP4 ile hesaplanıp çıkarılır; geriye yalnızca doğal kuvvetlerin açıklamadığı değişim kalır.</li>
+                    <li><strong>Δa, Δi, Δe:</strong> Yarı-büyük eksen, eğim ve dış merkezlikteki açıklanamayan değişim. Tahmini ΔV, Δa ve Δi'den dairesel yörünge varsayımıyla hesaplanır.</li>
+                    <li><strong>Tip:</strong> İrtifa Değişimi (Δa), Eğim Değişimi (Δi) veya ikisi birden (Kombine).</li>
+                    <li><strong>Eşik:</strong> En az 0,06 m/s (irtifa) veya 0,5 m/s (eğim); TLE'ler arası süre uzadıkça, uydu hızlı alçaldıkça veya kendi TLE'leri gürültülü oldukça yükselir. Taban değerler, manevra yapamayan roket gövdeleri ve enkaz üzerinde ölçülmüştür.</li>
+                    <li><strong>Güven:</strong> Değişimin eşiğin kaç katı olduğu; üç katı ve üstü %100. Bir olasılık değildir.</li>
                 </ul>
             </div>
 
@@ -472,9 +465,9 @@
                             <thead>
                                 <tr>
                                     <th>Uydu</th>
-                                    <th title="Hangi parametre eşiği aştığına göre sınıflandırılır: İrtifa/Eğim/Eksantriklik Değişimi (tek parametre), Kombine (birden fazla parametre eşzamanlı), Yörünge Ayarı (ΔV var ama tek parametre eşiği aşmadı)" data-bs-toggle="tooltip">Tip</th>
+                                    <th title="İrtifa (Δa), eğim (Δi) veya ikisi birden (Kombine)" data-bs-toggle="tooltip">Tip</th>
                                     <th>Epoch Önce → Sonra (UTC)</th>
-                                    <th title="Yarı-büyük eksen farkı (irtifa değişimi göstergesi)" data-bs-toggle="tooltip">Δa (km)</th>
+                                    <th title="Sürtünme çıkarıldıktan sonra kalan yarı-büyük eksen farkı" data-bs-toggle="tooltip">Δa (km)</th>
                                     <th title="Eğim (inklinasyon) farkı" data-bs-toggle="tooltip">Δi (°)</th>
                                     <th title="Dış merkezlik (eccentricity) farkı" data-bs-toggle="tooltip">Δe</th>
                                     <th title="Tanjantsal + normal ΔV bileşenlerinin vektörel toplamı" data-bs-toggle="tooltip">Tahmini ΔV (m/s)</th>

@@ -29,7 +29,7 @@ Sistem, ham TLE verilerini kullanarak uyduların davranışlarını ve gizli gö
 * **Görev Sınıflandırma (Calibrated Random Forest):** 7.500+ uyduluk UCS veri seti ile eğitilen model; eğim, basıklık, periyot, perije ve apoje verilerinden (Kepler'in 3. Kanunu ile türetilmiş) uydunun kullanım amacını ~%90 doğrulukla tahmin eder. Ham olasılık çıktıları `CalibratedClassifierCV` (sigmoid, çapraz doğrulamalı) ile kalibre edilerek güven (confidence) skorlarının gerçek isabet oranını yansıtması sağlanır.
 * **Anomali Tespiti (Isolation Forest + Local Outlier Factor Ensemble):** Isolation Forest global/eksen-hizalı aykırılıkları, Local Outlier Factor (LOF) ise yoğun bir kümenin içindeki lokal aykırılıkları yakalar; iki yöntemden biri anomali derse nesne işaretlenir (OR mantığı, kaçırılan gerçek bir anomalinin maliyetinin fazladan bir uyarıdan daha yüksek olduğu prensibiyle).
 * **Yörünge Rejimi Kümeleme (Gaussian Mixture Model):** Uyduları fiziksel özelliklerine göre LEO, MEO, GEO, HEO ve VLEO olarak 5 ana kümede gruplandırır; K-Means'in sert (hard) küme sınırları yerine olasılıksal (soft) üyelik ataması kullanır.
-* **Manevra Tespiti (Mean-Element Farkı):** `tle_history` tablosunda arşivlenen ardışık TLE çiftlerinden mean orbital elementleri (yarı-büyük eksen, eğim, dış merkezlik) faz/mean-anomaly bilgisinden bağımsız olarak çıkarır; aradaki farktan tanjantsal ve normal ΔV bileşenlerini fizik formülüyle (dairesel yörünge yaklaşımı) türeterek İrtifa Değişimi, Düzlem Değişimi, Eksantriklik Değişimi veya Kombine manevra tiplerini sınıflandırır.
+* **Manevra Tespiti (Mean-Element Farkı):** Ardışık TLE'lerin ortalama yörünge elemanlarını karşılaştırır. SGP4'ün öngördüğü doğal değişim (sürtünme, Güneş ve Ay etkisi) eski TLE'den ileri ve yeni TLE'den geri hesaplanıp çıkarılır; kalan fark uydunun kendi gürültüsüne göre belirlenen eşiği aşarsa İrtifa Değişimi, Eğim Değişimi veya Kombine olarak sınıflandırılır.
 * **Sönümlenme (Decay) Analizi:** BSTAR sürüklenme katsayısı ve irtifa verilerini hibritleyerek uydunun atmosfere düşme riskini (Düşük/Orta/Yüksek) hesaplar.
 * **Teknik Performans Raporu:** Modelin başarı metriklerini (Accuracy, F1-Score, ROC-AUC, Confusion Matrix) radar grafikler ve ısı haritaları ile anlık olarak sunar.
 
@@ -206,7 +206,7 @@ başlatılmaz, süren işin `id`'si döner.
 | **Yörünge Elemanları** | `processing/orbital_elements.py` | TLE'den ortalama eğim, dış merkezlik, periyot ve irtifa değerlerini hesaplar |
 | **Budama (Pruner)** | `processing/pruner.py` | **cKDTree** kullanarak iki saatlik pencere boyunca birbirine yaklaşan aday çiftleri hızlıca seçer |
 | **Manevra Optimizasyonu** | `planner/optimizer.py` | Mesafe ve çarpışma olasılığı hedefini sağlayan en küçük DeltaV'yi ve ateşleme zamanını bulur |
-| **Manevra Tespiti** | `processing/maneuver_detection.py` | Ardışık TLE'lerin mean orbital elementlerinden (faz-bağımsız) fizik tabanlı ΔV tahminiyle geçmiş manevraları tespit eder |
+| **Manevra Tespiti** | `processing/maneuver_detection.py` | Ardışık TLE'ler arasında doğal kuvvetlerin açıklamadığı yörünge değişimlerinden geçmiş manevraları tespit eder |
 | **Yer İstasyonu Görüş Geometrisi** | `processing/ground_station.py` | TEME konumundan topocentric elevasyon açısı hesaplar, AOS/LOS geçiş pencerelerini bulur |
 | **Çakışma Tespiti (İstasyon)** | `processing/schedule_conflict.py` | Aynı istasyonda zaman içinde örtüşen geçiş pencerelerini ve çakışma oranını tespit eder |
 | **Yer İstasyonu Çizelgeleme** | `planner/ground_scheduler.py` | İstasyon-bağımlı Earliest-Finish-Time greedy algoritmasıyla çakışan geçişler arasından atama yapar |
@@ -308,7 +308,7 @@ Seçilen bir uydunun gerçek SGP4 propagasyonuyla hesaplanan yörünge izi. "CAN
 
 ### Manevra Tespiti
 ![Manevra Tespiti](docs/Screenshots_v2/12_manevra_tespiti.png "Manevra Tespiti")
-Ardışık TLE setleri arasındaki BSTAR/yarı-major eksen/eksantriklik/inklinasyon farklarından tespit edilen gerçek manevra olayları, değişen parametreye göre sınıflandırılmış (İrtifa Değişimi, Düzlem Değişimi, Eksantriklik Değişimi, Kombine).
+Ardışık TLE'lerden tespit edilen manevralar ve tahmini ΔV değerleri. Görüntü önceki sürümden; doğal alçalma artık listelenmez, tipler İrtifa Değişimi, Eğim Değişimi ve Kombine'dir.
 
 ### SSA Zekası — Sınıflandırma ve Kümeleme
 ![SSA Zekası](docs/Screenshots_v2/13_ssa_zekasi.png "SSA Zekası")

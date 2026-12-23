@@ -1,7 +1,8 @@
 import pytest
 
+from backend.models.db import connection
 from ingest.tle_fetcher import save_tles
-from processing.maneuver_detection import detect_maneuver
+from processing.propagator import tle_to_satrec
 from service.maneuver_detection_service import maneuver_detection_service
 from tests.tle_samples import GOES_16, ISS, with_elements
 
@@ -9,16 +10,6 @@ ISS_INCLINATION, ISS_MEAN_MOTION = 51.6311, 15.49499881
 BEFORE = with_elements(ISS, epoch=26180.5)
 RAISED = with_elements(ISS, epoch=26181.5, mean_motion=15.48)
 TILTED = with_elements(ISS, epoch=26181.5, inclination_deg=ISS_INCLINATION + 0.05)
-
-
-def _as_row(tle, epoch):
-    return {"line1": tle[1], "line2": tle[2], "epoch": epoch}
-
-
-def _detect(before, after):
-    return detect_maneuver(
-        _as_row(before, "2026-06-29T12:00:00+00:00"), _as_row(after, "2026-06-30T12:00:00+00:00"),
-    )
 
 
 def test_orbit_raise_is_stored_with_its_delta_v(temp_db):
@@ -46,31 +37,39 @@ def test_repeated_scan_adds_no_duplicates(temp_db):
     assert maneuver_detection_service.get_maneuver_events(10, 0)[1] == 1
 
 
-def test_every_consecutive_pair_is_compared(temp_db):
-    for tle in (BEFORE, RAISED, with_elements(RAISED, epoch=26182.5), with_elements(ISS, epoch=26183.5)):
-        save_tles([tle])
-
-    assert maneuver_detection_service.detect_all_satellites() == 2
-
-    events, _ = maneuver_detection_service.get_maneuver_events(10, 0)
-    assert events[0]["delta_semi_major_km"] < 0 < events[1]["delta_semi_major_km"]
-
-
 @pytest.mark.parametrize("after, maneuver_type", [
     (TILTED, "INCLINATION_CHANGE"),
     (with_elements(TILTED, mean_motion=15.48), "COMBINED"),
-    (with_elements(ISS, mean_motion=15.4949), "NONE"),
 ])
-def test_maneuver_is_classified_by_changed_elements(after, maneuver_type):
-    detection = _detect(ISS, after)
+def test_maneuver_is_classified_by_changed_elements(temp_db, after, maneuver_type):
+    save_tles([BEFORE])
+    save_tles([after])
 
-    assert detection.maneuver_type == maneuver_type
-    assert detection.is_maneuver is (maneuver_type != "NONE")
+    maneuver_detection_service.detect_all_satellites()
+
+    assert maneuver_detection_service.get_maneuver_events(10, 0)[0][0]["maneuver_type"] == maneuver_type
 
 
-@pytest.mark.parametrize("before, after", [
-    (_as_row(ISS, "2026-07-01T00:00:00+00:00"), _as_row(ISS, "2026-07-01T00:00:00+00:00")),
-    (_as_row(ISS, "2026-07-02T00:00:00+00:00"), _as_row(ISS, "2026-07-01T00:00:00+00:00")),
-])
-def test_unordered_tles_are_ignored(before, after):
-    assert detect_maneuver(before, after) is None
+def test_natural_decay_is_not_a_maneuver(temp_db):
+    days, strong_drag = 9, with_elements(BEFORE, bstar="50000-3")
+    satrec = tle_to_satrec(*strong_drag[1:])
+    satrec.sgp4(satrec.jdsatepoch, satrec.jdsatepochF)
+    initial = satrec.nm
+    satrec.sgp4(satrec.jdsatepoch + days, satrec.jdsatepochF)
+    decayed_mean_motion = ISS_MEAN_MOTION * satrec.nm / initial
+    save_tles([strong_drag])
+    save_tles([with_elements(strong_drag, epoch=26180.5 + days, mean_motion=decayed_mean_motion)])
+
+    assert decayed_mean_motion > ISS_MEAN_MOTION + 0.005
+    assert maneuver_detection_service.detect_all_satellites() == 0
+
+
+def test_rescan_removes_events_that_are_no_longer_detected(temp_db):
+    save_tles([BEFORE])
+    save_tles([RAISED])
+    maneuver_detection_service.detect_all_satellites()
+    with connection() as conn:
+        conn.execute("UPDATE maneuver_events SET epoch_after = 'obsolete'")
+
+    assert maneuver_detection_service.detect_all_satellites() == 1
+    assert maneuver_detection_service.get_maneuver_events(10, 0)[1] == 1

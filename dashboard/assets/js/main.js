@@ -1037,8 +1037,6 @@
     const MANEUVER_TYPE_BADGES = {
         ALTITUDE_CHANGE: { class: 'bg-warning text-dark', label: 'İrtifa Değişimi' },
         INCLINATION_CHANGE: { class: 'bg-danger', label: 'Eğim Değişimi' },
-        ECCENTRICITY_CHANGE: { class: 'bg-info text-dark', label: 'Eksantriklik Değişimi' },
-        ORBIT_ADJUSTMENT: { class: 'bg-secondary', label: 'Yörünge Ayarı' },
         COMBINED: { class: '', label: 'Kombine', style: 'background-color: var(--accent-magenta);' }
     };
 

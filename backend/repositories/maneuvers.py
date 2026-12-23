@@ -4,21 +4,38 @@ import sqlite3
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 
-def insert_new(conn: sqlite3.Connection, events: Sequence[Dict[str, Any]], detected_at: str) -> int:
-    """Store the events whose epoch pair is not known yet; returns how many were new."""
-    return conn.executemany(
+def replace_all(conn: sqlite3.Connection, events: Sequence[Dict[str, Any]], detected_at: str) -> int:
+    """Store ``events`` as the complete list; known ones keep their detection time.
+
+    Returns:
+        Number of events whose epoch pair was not stored before.
+    """
+    known = {
+        tuple(key): first_detected
+        for *key, first_detected in conn.execute(
+            "SELECT norad_id, epoch_before, epoch_after, detected_at FROM maneuver_events"
+        )
+    }
+    rows = []
+    for event in events:
+        key = (event["norad_id"], event["epoch_before"], event["epoch_after"])
+        rows.append({**event, "detected_at": known.get(key, detected_at), "is_new": key not in known})
+
+    conn.execute("DELETE FROM maneuver_events")
+    conn.executemany(
         """
-        INSERT OR IGNORE INTO maneuver_events
+        INSERT INTO maneuver_events
             (norad_id, sat_name, epoch_before, epoch_after, dt_hours,
              delta_semi_major_km, delta_inclination_deg, delta_eccentricity,
-             velocity_residual_m_s, maneuver_type, confidence, estimated_dv_m_s, detected_at)
+             maneuver_type, confidence, estimated_dv_m_s, detected_at)
         VALUES
             (:norad_id, :sat_name, :epoch_before, :epoch_after, :dt_hours,
              :delta_semi_major_km, :delta_inclination_deg, :delta_eccentricity,
-             :velocity_residual_m_s, :maneuver_type, :confidence, :estimated_dv_m_s, :detected_at)
+             :maneuver_type, :confidence, :estimated_dv_m_s, :detected_at)
         """,
-        [{**event, "detected_at": detected_at} for event in events],
-    ).rowcount
+        rows,
+    )
+    return sum(row["is_new"] for row in rows)
 
 
 def list_events(
