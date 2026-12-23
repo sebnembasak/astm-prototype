@@ -8,6 +8,7 @@ from processing.ground_station import PassWindow
 from processing.timeutil import parse_utc
 from service import maintenance_service as maintenance
 from service.maintenance_service import MaintenanceService
+from service.tle_service import TleService
 from tests.tle_samples import GOES_16, ISS, ISS_EPOCH, with_elements, with_norad_id
 
 SSO = with_elements(with_norad_id(ISS, 90001, "SSO SAT"), inclination_deg=97.8, mean_motion=14.9)
@@ -16,7 +17,7 @@ SSO = with_elements(with_norad_id(ISS, 90001, "SSO SAT"), inclination_deg=97.8, 
 @pytest.fixture
 def service(temp_db, monkeypatch):
     monkeypatch.setattr(maintenance, "utc_now", lambda: ISS_EPOCH)
-    return MaintenanceService()
+    return MaintenanceService(TleService())
 
 
 def _pass(start_min, end_min, sat_id=1):
@@ -81,7 +82,7 @@ def test_short_bstar_history_falls_back_to_the_snapshot(temp_db):
 def test_window_cost_is_weighted_contact_time():
     passes = [_pass(0, 10, sat_id=1), _pass(20, 25, sat_id=2), _pass(60, 70, sat_id=1)]
 
-    cost, lost = MaintenanceService()._score_window(
+    cost, lost = MaintenanceService(TleService())._score_window(
         ISS_EPOCH + timedelta(minutes=5), ISS_EPOCH + timedelta(minutes=60), passes, {1: 3.0},
     )
 

@@ -4,8 +4,8 @@ from typing import List
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from backend.api.dependencies import ServicesDep
 from processing.timeutil import utc_now
-from service.propagation_service import propagation_service
 
 MAX_DURATION_MINUTES = 1440
 MAX_STEP_SECONDS = 3600
@@ -25,6 +25,7 @@ class PositionPoint(BaseModel):
 
 @router.get("/propagate/{norad_id}", response_model=List[PositionPoint])
 def propagate_satellite_path(
+        services: ServicesDep,
         norad_id: int,
         duration_minutes: int = Query(90, ge=1, le=MAX_DURATION_MINUTES),
         step_seconds: int = Query(60, ge=1, le=MAX_STEP_SECONDS),
@@ -39,4 +40,4 @@ def propagate_satellite_path(
     now = utc_now()
     end = now + timedelta(minutes=duration_minutes)
 
-    return propagation_service.propagate_satellite(norad_id, now, end, step_seconds)
+    return services.propagation.propagate_satellite(norad_id, now, end, step_seconds)

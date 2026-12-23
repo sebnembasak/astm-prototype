@@ -4,11 +4,14 @@ from typing import Any, Dict, List
 from processing.coord_utils import teme_to_geodetic
 from processing.propagator import propagate_grid
 from service.errors import NotFoundError
-from service.tle_service import tle_service
+from service.tle_service import TleService
 
 
 class PropagationService:
     """Ground-track generation for map visualisation."""
+
+    def __init__(self, tle: TleService):
+        self._tle = tle
 
     def propagate_satellite(self, norad_id: int, start_time: datetime, end_time: datetime, step_seconds: int = 60) -> \
             List[Dict[str, Any]]:
@@ -25,7 +28,7 @@ class PropagationService:
         if step_seconds <= 0:
             raise ValueError("step_seconds must be positive")
 
-        satrec = tle_service.get_satrec(norad_id)
+        satrec = self._tle.get_satrec(norad_id)
         if not satrec:
             raise NotFoundError(f"Uydu bulunamadı. NORAD ID: {norad_id}")
 
@@ -51,6 +54,3 @@ class PropagationService:
                 times, positions.tolist(), velocities.tolist(), lats.tolist(), lons.tolist(), altitudes.tolist(),
             )
         ]
-
-
-propagation_service = PropagationService()

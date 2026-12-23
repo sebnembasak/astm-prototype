@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from backend.models.db import connection
 from backend.repositories import satellites
@@ -20,13 +20,17 @@ logger = logging.getLogger(__name__)
 class TleService:
     """Read and refresh access to the TLE catalogue."""
 
+    def __init__(self, fetch: Callable[[], IngestReport] = fetch_and_store):
+        """``fetch`` downloads and stores the due TLE groups."""
+        self._fetch = fetch
+
     def update_tles_from_source(self) -> IngestReport:
         """Refresh the catalogue from every Celestrak group that is due.
 
         Raises:
             TleIngestError: If no group could be refreshed.
         """
-        return fetch_and_store()
+        return self._fetch()
 
     def list_satellites(self, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
         """Return one page of the catalogue ordered by name, together with the total count."""
@@ -112,6 +116,3 @@ class TleService:
         if not sat_data:
             return None
         return tle_to_satrec(sat_data["line1"], sat_data["line2"])
-
-
-tle_service = TleService()

@@ -10,7 +10,6 @@ from backend.models.db import connection, init_db
 from backend.models.migrations import MIGRATIONS, SchemaVersionError, migrate
 from backend.repositories import intelligence, satellites
 from ingest.tle_fetcher import save_tles
-from service.ssa_service import SSAService
 from tests.tle_samples import GOES_16, ISS
 
 
@@ -60,9 +59,9 @@ def test_connection_rolls_back_on_error(temp_db):
         assert satellites.count(conn) == 0
 
 
-def test_catalogue_can_be_refreshed_during_ssa_analysis(temp_db, monkeypatch):
-    save_tles([ISS, GOES_16])
+def test_catalogue_can_be_refreshed_during_ssa_analysis(services, monkeypatch):
     get_settings().ucs_database_path.touch()
+    save_tles([ISS, GOES_16])
     registry = pd.DataFrame(columns=["norad_id", "family", "purpose", "country"])
     monkeypatch.setattr("service.ssa_service.load_ucs_dataset", lambda path: registry)
 
@@ -71,11 +70,10 @@ def test_catalogue_can_be_refreshed_during_ssa_analysis(temp_db, monkeypatch):
             save_tles([ISS])
             return [("Test", 1.0)] * len(features)
 
-    service = SSAService()
-    monkeypatch.setattr(service, "_model", RefreshingModel())
+    monkeypatch.setattr(services.ssa, "_model", RefreshingModel())
 
-    assert service.analyze_all_satellites() == 2
-    assert service.analyze_all_satellites() == 2
+    assert services.ssa.analyze_all_satellites() == 2
+    assert services.ssa.analyze_all_satellites() == 2
 
     with connection() as conn:
         assert intelligence.count_unclassified(conn) == 0

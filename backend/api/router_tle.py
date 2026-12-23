@@ -3,11 +3,11 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from backend.api.dependencies import JobRunnerDep, ServicesDep
 from backend.api.pagination import Page, PageParams, page_params
-from backend.api.router_jobs import STARTS_JOB, job_runner
-from backend.jobs import JobRunner
+from backend.api.router_jobs import STARTS_JOB
 from ingest.tle_fetcher import GroupStatus
-from service.tle_service import tle_service
+from service.tle_service import TleService
 
 router = APIRouter(prefix="/tle", tags=["TLE Data"])
 
@@ -30,8 +30,8 @@ class TLEHistoryEntrySchema(BaseModel):
     archived_at: Optional[str]
 
 
-def _refresh_catalogue() -> Dict[str, Any]:
-    report = tle_service.update_tles_from_source()
+def _refresh_catalogue(tle: TleService) -> Dict[str, Any]:
+    report = tle.update_tles_from_source()
     failed = [g.group for g in report.groups if g.status is GroupStatus.FAILED]
     if report.total_stored:
         message = f"{report.total_stored} TLE kaydı güncellendi."
@@ -43,39 +43,40 @@ def _refresh_catalogue() -> Dict[str, Any]:
 
 
 @router.post("/refresh", **STARTS_JOB)
-def refresh_tles(jobs: JobRunner = Depends(job_runner)):
+def refresh_tles(jobs: JobRunnerDep, services: ServicesDep):
     """Start refreshing the catalogue from every Celestrak group that is due."""
-    return jobs.submit("tle-refresh", _refresh_catalogue)
+    return jobs.submit("tle-refresh", lambda: _refresh_catalogue(services.tle))
 
 
 @router.get("/list", response_model=Page[SatelliteSchema])
-def list_satellites(params: PageParams = Depends(page_params)):
+def list_satellites(services: ServicesDep, params: PageParams = Depends(page_params)):
     """Return a page of the catalogue ordered by name."""
-    items, total = tle_service.list_satellites(params.limit, params.offset)
+    items, total = services.tle.list_satellites(params.limit, params.offset)
     return Page.build(items, total, params)
 
 
 @router.get("/count")
-def get_satellite_count():
+def get_satellite_count(services: ServicesDep):
     """Return the number of catalogued objects."""
-    count = tle_service.get_total_count()
+    count = services.tle.get_total_count()
     return {"count": count}
 
 
 @router.get("/search", response_model=Page[SatelliteSchema])
 def search_satellites(
+        services: ServicesDep,
         q: str = Query(..., min_length=2, max_length=100),
         params: PageParams = Depends(page_params),
 ):
     """Search satellites by name."""
-    items, total = tle_service.search_satellites(q, params.limit, params.offset)
+    items, total = services.tle.search_satellites(q, params.limit, params.offset)
     return Page.build(items, total, params)
 
 
 @router.get("/history/{norad_id}", response_model=List[TLEHistoryEntrySchema])
-def get_tle_history(norad_id: int):
+def get_tle_history(norad_id: int, services: ServicesDep):
     """Return archived and current TLEs of a satellite in epoch order."""
-    history = tle_service.get_tle_history(norad_id)
+    history = services.tle.get_tle_history(norad_id)
     if not history:
         raise HTTPException(status_code=404, detail="Uydu bulunamadı")
     return history
@@ -83,9 +84,9 @@ def get_tle_history(norad_id: int):
 
 # Declared last so that it does not shadow the static paths above.
 @router.get("/{norad_id}")
-def get_satellite_details(norad_id: int):
+def get_satellite_details(norad_id: int, services: ServicesDep):
     """Return the raw catalogue record of a satellite."""
-    sat = tle_service.get_satellite(norad_id)
+    sat = services.tle.get_satellite(norad_id)
     if not sat:
         raise HTTPException(status_code=404, detail="Uydu bulunamadı")
     return sat

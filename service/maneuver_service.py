@@ -6,7 +6,7 @@ from processing.conjunction import FORMATION_REL_VELOCITY_KM_S
 from processing.propagator import propagate
 from processing.timeutil import as_utc, utc_now
 from service.errors import ManeuverNotPossibleError, NotFoundError
-from service.tle_service import tle_service
+from service.tle_service import TleService
 
 # Time needed to prepare and upload the burn.
 PREPARATION_TIME = timedelta(minutes=10)
@@ -15,6 +15,9 @@ MAX_DV_M_S = 2.0
 
 class ManeuverService:
     """Collision-avoidance maneuver planning for a conjunction pair."""
+
+    def __init__(self, tle: TleService):
+        self._tle = tle
 
     def calculate_avoidance_maneuver(self,
                                      primary_norad_id: int,
@@ -34,8 +37,8 @@ class ManeuverService:
             ManeuverNotPossibleError: If it is too late to burn, or the pair is not a fast encounter.
         """
         tca = as_utc(tca)
-        sat1 = tle_service.get_satrec(primary_norad_id)
-        sat2 = tle_service.get_satrec(secondary_norad_id)
+        sat1 = self._tle.get_satrec(primary_norad_id)
+        sat2 = self._tle.get_satrec(secondary_norad_id)
 
         if not sat1 or not sat2:
             raise NotFoundError("Uydular bulunamadı")
@@ -71,6 +74,3 @@ class ManeuverService:
             "probability_before": proposal.probability_before,
             "probability_after": proposal.probability_after,
         }
-
-
-maneuver_service = ManeuverService()

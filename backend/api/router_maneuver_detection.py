@@ -3,10 +3,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
+from backend.api.dependencies import JobRunnerDep, ServicesDep
 from backend.api.pagination import Page, PageParams, page_params
-from backend.api.router_jobs import STARTS_JOB, job_runner
-from backend.jobs import JobRunner
-from service.maneuver_detection_service import maneuver_detection_service
+from backend.api.router_jobs import STARTS_JOB
 
 router = APIRouter(prefix="/maneuver-detection", tags=["Maneuver Detection"])
 
@@ -28,18 +27,19 @@ class ManeuverEventSchema(BaseModel):
 
 
 @router.post("/run", **STARTS_JOB)
-def run_detection(jobs: JobRunner = Depends(job_runner)):
+def run_detection(jobs: JobRunnerDep, services: ServicesDep):
     """Start scanning consecutive archived TLE epochs for new maneuvers."""
     return jobs.submit(
-        "maneuver-detection", lambda: {"new_events": maneuver_detection_service.detect_all_satellites()},
+        "maneuver-detection", lambda: {"new_events": services.maneuver_detection.detect_all_satellites()},
     )
 
 
 @router.get("/events", response_model=Page[ManeuverEventSchema])
 def get_events(
+        services: ServicesDep,
         params: PageParams = Depends(page_params),
         norad_id: Optional[int] = Query(None, ge=1),
 ):
     """Return a page of detected maneuvers, newest first."""
-    items, total = maneuver_detection_service.get_maneuver_events(params.limit, params.offset, norad_id)
+    items, total = services.maneuver_detection.get_maneuver_events(params.limit, params.offset, norad_id)
     return Page.build(items, total, params)

@@ -22,7 +22,7 @@ from processing.ground_station import GroundStation, compute_all_pass_windows
 from processing.propagator import tle_to_satrec
 from processing.timeutil import utc_now
 from service.errors import EmptyCatalogueError
-from service.tle_service import tle_service
+from service.tle_service import TleService
 
 
 @dataclass
@@ -48,11 +48,14 @@ class ScenarioResult:
 class CapacityPlanningService:
     """Runs contact capacity scenarios over the reference orbit population."""
 
+    def __init__(self, tle: TleService):
+        self._tle = tle
+
     def _load_satellites(self, count: int) -> List[Tuple[int, str, object]]:
         """Load up to ``count`` real objects closest to the reference SSO profile."""
         return [
             (row["norad_id"], row["sat_name"], tle_to_satrec(row["line1"], row["line2"]))
-            for row in tle_service.get_satellites_by_orbit_profile(limit=count)
+            for row in self._tle.get_satellites_by_orbit_profile(limit=count)
         ]
 
     def _build_stations(self, count: int) -> List[GroundStation]:
@@ -171,6 +174,3 @@ class CapacityPlanningService:
             for n_sat in satellite_counts
             for n_stat in station_counts
         ]
-
-
-capacity_planning_service = CapacityPlanningService()

@@ -4,7 +4,7 @@ from typing import Optional
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from service.maneuver_service import maneuver_service
+from backend.api.dependencies import ServicesDep
 
 router = APIRouter(prefix="/maneuver", tags=["Maneuver Optimization"])
 
@@ -37,9 +37,9 @@ class ManeuverResponse(BaseModel):
 
 
 @router.post("/calculate", response_model=ManeuverResponse)
-def calculate_maneuver(req: ManeuverRequest):
+def calculate_maneuver(req: ManeuverRequest, services: ServicesDep):
     """Plan the smallest burn that brings the miss distance and collision probability to a safe level."""
-    return maneuver_service.calculate_avoidance_maneuver(
+    return services.maneuver.calculate_avoidance_maneuver(
         primary_norad_id=req.primary_norad_id,
         secondary_norad_id=req.secondary_norad_id,
         tca=req.tca,

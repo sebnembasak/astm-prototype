@@ -1,5 +1,4 @@
 from ingest.tle_fetcher import GroupResult, GroupStatus, IngestReport, save_tles
-from service.tle_service import tle_service
 from tests.tle_samples import GOES_16, ISS, with_norad_id
 
 PAGED_ENDPOINTS = (
@@ -43,9 +42,9 @@ def _report(*groups):
     return IngestReport([GroupResult(name, status, stored=stored) for name, status, stored in groups])
 
 
-def test_tle_refresh_reports_each_group(run_job, monkeypatch):
+def test_tle_refresh_reports_each_group(run_job, services, monkeypatch):
     report = _report(("stations", GroupStatus.FETCHED, 12), ("debris", GroupStatus.FAILED, 0))
-    monkeypatch.setattr(tle_service, "update_tles_from_source", lambda: report)
+    monkeypatch.setattr(services.tle, "update_tles_from_source", lambda: report)
 
     result = run_job("/tle/refresh")["result"]
 

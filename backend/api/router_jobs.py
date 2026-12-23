@@ -1,10 +1,11 @@
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend.api.dependencies import JobRunnerDep
 from backend.api.security import PROTECTED
-from backend.jobs import JobRunner, JobStatus
+from backend.jobs import JobStatus
 
 router = APIRouter(prefix="/jobs", tags=["Background Jobs"])
 
@@ -20,16 +21,12 @@ class JobSchema(BaseModel):
     error: Optional[str]
 
 
-def job_runner(request: Request) -> JobRunner:
-    return request.app.state.jobs
-
-
 # Route options shared by the endpoints that start a job.
 STARTS_JOB = {"response_model": JobSchema, "status_code": 202, "dependencies": PROTECTED}
 
 
 @router.get("/{job_id}", response_model=JobSchema, dependencies=PROTECTED)
-def get_job(job_id: str, jobs: JobRunner = Depends(job_runner)):
+def get_job(job_id: str, jobs: JobRunnerDep):
     """Return the state of a job, with its result or error once it has finished."""
     job = jobs.get(job_id)
     if job is None:

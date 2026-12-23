@@ -13,7 +13,7 @@ from processing.propagator import propagate, tle_to_satrec
 from processing.pruner import find_candidates
 from processing.timeutil import parse_utc, utc_now
 from service.errors import EmptyCatalogueError, NotFoundError, OutdatedAlertError
-from service.tle_service import tle_service
+from service.tle_service import TleService
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,9 @@ ALWAYS_SAVED_EVENT_TYPES = frozenset({"DOCKING", "FORMATION", "GEO_NEIGHBOR"})
 
 class ConjunctionService:
     """Catalogue-wide conjunction screening and alert retrieval."""
+
+    def __init__(self, tle: TleService):
+        self._tle = tle
 
     def run_conjunction_screening(
             self,
@@ -93,11 +96,10 @@ class ConjunctionService:
             "alerts_saved": len(alerts),
         }
 
-    @staticmethod
-    def _load_objects(epoch: datetime) -> Tuple[List[Tuple[Dict[str, Any], Satrec]], int]:
+    def _load_objects(self, epoch: datetime) -> Tuple[List[Tuple[Dict[str, Any], Satrec]], int]:
         """Catalogue rows with their SGP4 records, and the number of rows whose TLE is too old."""
         objects, stale, invalid = [], 0, 0
-        for row in tle_service.get_all_tles():
+        for row in self._tle.get_all_tles():
             try:
                 satrec = tle_to_satrec(row["line1"], row["line2"])
                 tle_age = abs(epoch - parse_utc(row["epoch"]))
@@ -159,6 +161,3 @@ class ConjunctionService:
             norad_id=row["norad_id"], name=row["sat_name"], international_designator=satrec.intldesg,
             tle_epoch=parse_utc(row["epoch"]), r_km=r_km, v_km_s=v_km_s,
         )
-
-
-conjunction_service = ConjunctionService()

@@ -3,8 +3,6 @@ import pytest
 from backend.models.db import get_conn
 from processing.errors import InvalidTleError, PropagationError
 from processing.propagator import tle_to_satrec
-from service.propagation_service import propagation_service
-from service.tle_service import tle_service
 from tests.tle_samples import ISS
 
 _, ISS_LINE1, ISS_LINE2 = ISS
@@ -26,11 +24,11 @@ def test_malformed_tle_is_rejected(lines):
         tle_to_satrec(*lines)
 
 
-def test_invalid_catalogue_entries_are_skipped_and_logged(temp_db, caplog):
+def test_invalid_catalogue_entries_are_skipped_and_logged(services, caplog):
     _add_satellite(1)
     _add_satellite(2, "broken", "broken")
 
-    rows = tle_service.get_satellites_by_orbit_profile(
+    rows = services.tle.get_satellites_by_orbit_profile(
         inclination_range_deg=(0, 180), altitude_range_km=(0, 50000),
     )
 
@@ -46,10 +44,10 @@ def test_unknown_satellites_return_404(client):
     assert client.post("/maneuver/calculate", json=maneuver).status_code == 404
 
 
-def test_unpropagatable_satellite_returns_422(client, monkeypatch):
+def test_unpropagatable_satellite_returns_422(client, services, monkeypatch):
     def decayed(*_, **__):
         raise PropagationError("SGP4 hata kodu 6")
-    monkeypatch.setattr(propagation_service, "propagate_satellite", decayed)
+    monkeypatch.setattr(services.propagation, "propagate_satellite", decayed)
 
     response = client.get("/orbit/propagate/1")
 

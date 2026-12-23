@@ -17,7 +17,7 @@ from processing.orbital_elements import MeanElements
 from processing.propagator import tle_to_satrec
 from processing.timeutil import parse_utc, utc_now
 from service.errors import EmptyCatalogueError, UnknownStationError
-from service.tle_service import tle_service
+from service.tle_service import TleService
 
 logger = logging.getLogger(__name__)
 
@@ -208,6 +208,9 @@ class MaintenanceAnalysisResult:
 class MaintenanceService:
     """Ranks ground-station maintenance windows by the weighted contact time they would cost."""
 
+    def __init__(self, tle: TleService):
+        self._tle = tle
+
     def _resolve_station(self, name: str) -> Optional[GroundStation]:
         """Look the station up in the database, then in the candidate configuration."""
         with connection() as conn:
@@ -236,7 +239,7 @@ class MaintenanceService:
         remaining = limit - len(priority_rows)
         general_rows: List[dict] = []
         if remaining > 0:
-            for row in tle_service.get_satellites_by_orbit_profile(limit=limit):
+            for row in self._tle.get_satellites_by_orbit_profile(limit=limit):
                 if row["norad_id"] not in loaded_ids:
                     general_rows.append(row)
                     if len(general_rows) >= remaining:
@@ -380,6 +383,3 @@ class MaintenanceService:
             worst_windows=worst,
             computation_time_s=round(time.monotonic() - t0, 1),
         )
-
-
-maintenance_service = MaintenanceService()

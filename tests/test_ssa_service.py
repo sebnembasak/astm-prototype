@@ -1,10 +1,8 @@
 import csv
 import random
-import shutil
 
 import pytest
 
-from backend.config import get_settings
 from ingest.tle_fetcher import save_tles
 from processing.object_type import object_type, satellite_family
 from processing.orbital_elements import MeanElements
@@ -49,22 +47,18 @@ def _write_ucs_dataset(path):
 
 
 @pytest.fixture(scope="module")
-def trained_data_dir(tmp_path_factory):
-    """Data directory holding a synthetic dataset and the model trained on it."""
+def trained_paths(tmp_path_factory):
+    """Synthetic dataset and the model trained on it."""
     data_dir = tmp_path_factory.mktemp("ssa")
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("ASTM_DATA_DIR", str(data_dir))
-        get_settings.cache_clear()
-        _write_ucs_dataset(get_settings().ucs_database_path)
-        SSAService().train_model()
-    get_settings.cache_clear()
-    return data_dir
+    dataset_path, model_path = data_dir / "ucs.csv", data_dir / "model.joblib"
+    _write_ucs_dataset(dataset_path)
+    SSAService(dataset_path, model_path).train_model()
+    return dataset_path, model_path
 
 
 @pytest.fixture
-def service(trained_data_dir, isolated_settings, temp_db):
-    shutil.copytree(trained_data_dir, get_settings().data_dir, dirs_exist_ok=True)
-    return SSAService()
+def service(trained_paths, temp_db):
+    return SSAService(*trained_paths)
 
 
 def test_model_is_judged_on_unseen_families(service):
@@ -76,8 +70,10 @@ def test_model_is_judged_on_unseen_families(service):
     assert len(metrics["dataset_sha256"]) == 64
 
 
-def test_unusable_model_file_asks_for_training(service):
-    get_settings().ssa_model_path.write_bytes(b"not a model")
+def test_unusable_model_file_asks_for_training(trained_paths, tmp_path):
+    damaged = tmp_path / "damaged.joblib"
+    damaged.write_bytes(b"not a model")
+    service = SSAService(trained_paths[0], damaged)
 
     assert service.get_metrics() is None
     with pytest.raises(SSANotReadyError):

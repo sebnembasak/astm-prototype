@@ -12,7 +12,6 @@ from ingest.tle_fetcher import (
     save_tles,
     tle_checksum_valid,
 )
-from service.tle_service import tle_service
 from tests.tle_samples import GOES_16, ISS, tle_checksum, with_norad_id
 
 T0 = datetime(2026, 7, 1, 12, 0, tzinfo=timezone.utc)
@@ -95,7 +94,7 @@ def test_save_updates_source_and_archives_superseded_epoch(temp_db):
     assert history[0]["epoch"].startswith("2026-07-01")
 
 
-def test_older_tle_does_not_replace_the_current_one(temp_db):
+def test_older_tle_does_not_replace_the_current_one(temp_db, services):
     newer = _with_epoch_day(ISS, "183.12120860")
     save_tles([newer], source="stations")
 
@@ -103,17 +102,17 @@ def test_older_tle_does_not_replace_the_current_one(temp_db):
 
     row = _stored_rows(temp_db)[25544]
     assert (row["line1"], row["source"]) == (newer[1], "stations")
-    assert tle_service.get_tle_history(25544) == [{**row, "archived_at": None}]
+    assert services.tle.get_tle_history(25544) == [{**row, "archived_at": None}]
 
 
-def test_same_epoch_updates_the_record_without_archiving(temp_db):
+def test_same_epoch_updates_the_record_without_archiving(temp_db, services):
     save_tles([ISS], source="stations")
 
     assert save_tles([("ISS RENAMED", *ISS[1:])], source="active") == 1
 
     row = _stored_rows(temp_db)[25544]
     assert (row["sat_name"], row["source"]) == ("ISS RENAMED", "active")
-    assert len(tle_service.get_tle_history(25544)) == 1
+    assert len(services.tle.get_tle_history(25544)) == 1
 
 
 def test_successful_fetch_stores_records_and_reports_per_group(temp_db):

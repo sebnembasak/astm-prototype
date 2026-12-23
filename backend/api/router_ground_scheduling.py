@@ -1,11 +1,11 @@
 from typing import Annotated, List
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel, Field, model_validator
 
-from backend.api.router_jobs import STARTS_JOB, job_runner
+from backend.api.dependencies import JobRunnerDep, ServicesDep
+from backend.api.router_jobs import STARTS_JOB
 from backend.api.security import PROTECTED
-from backend.jobs import JobRunner
 from backend.models.db import connection
 from backend.repositories import ground_stations
 from ground_scheduling_config import (
@@ -18,7 +18,6 @@ from ground_scheduling_config import (
     SCENARIO_STATION_COUNTS,
 )
 from processing.timeutil import utc_now
-from service.capacity_planning_service import capacity_planning_service
 
 router = APIRouter(prefix="/ground-scheduling", tags=["Ground Station Scheduling"])
 
@@ -91,12 +90,12 @@ def get_candidate_stations():
 
 
 @router.post("/scenario", **STARTS_JOB)
-def run_single_scenario(req: ScenarioRequest, jobs: JobRunner = Depends(job_runner)):
+def run_single_scenario(req: ScenarioRequest, jobs: JobRunnerDep, services: ServicesDep):
     """Start a contact capacity scenario for one satellite and station count."""
-    return jobs.submit("ground-scenario", capacity_planning_service.run_scenario, **req.model_dump())
+    return jobs.submit("ground-scenario", services.capacity_planning.run_scenario, **req.model_dump())
 
 
 @router.post("/scenarios", **STARTS_JOB)
-def run_scenario_grid(req: ScenarioGridRequest, jobs: JobRunner = Depends(job_runner)):
+def run_scenario_grid(req: ScenarioGridRequest, jobs: JobRunnerDep, services: ServicesDep):
     """Start contact capacity scenarios for every satellite and station count combination."""
-    return jobs.submit("ground-scenario-grid", capacity_planning_service.run_all_scenarios, **req.model_dump())
+    return jobs.submit("ground-scenario-grid", services.capacity_planning.run_all_scenarios, **req.model_dump())

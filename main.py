@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from typing import Optional
 
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,6 +24,7 @@ from backend.config import get_settings
 from backend.jobs import JobRunner
 from backend.logging_config import configure_logging
 from backend.models.db import init_db, is_database_ready
+from backend.services import Services, build_services
 
 ALLOWED_METHODS = ("GET", "POST")
 ALLOWED_HEADERS = ("Content-Type", API_KEY_HEADER)
@@ -47,7 +49,8 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-def create_app() -> FastAPI:
+def create_app(services: Optional[Services] = None) -> FastAPI:
+    """Build the application, with its own services unless others are given."""
     settings = get_settings()
     app = FastAPI(
         title="ASTM Prototype API",
@@ -62,6 +65,7 @@ def create_app() -> FastAPI:
         allow_headers=list(ALLOWED_HEADERS),
     )
 
+    app.state.services = services or build_services(settings)
     app.state.jobs = JobRunner(describe_error=public_message)
     register_error_handlers(app)
     for module in ROUTERS:

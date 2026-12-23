@@ -9,10 +9,7 @@ from backend.repositories import intelligence
 from ingest.tle_fetcher import save_tles
 from main import create_app
 from processing.timeutil import utc_now
-from service.conjunction_service import conjunction_service
-from service.maneuver_detection_service import maneuver_detection_service
 from service.purpose_model import PurposeModel, save_model
-from service.ssa_service import SSAService
 from tests.tle_samples import GOES_16, ISS, ISS_EPOCH, with_elements, with_norad_id
 
 SSO = with_elements(with_norad_id(ISS, 90001, "SSO SAT"), inclination_deg=97.8, mean_motion=14.9)
@@ -75,9 +72,7 @@ STUBBED_ROUTES = {("POST", "/tle/refresh"), ("POST", "/ssa/train"), ("POST", "/s
 
 
 @pytest.fixture
-def populated_client(client, monkeypatch):
-    # The shared service would keep models loaded by other tests.
-    monkeypatch.setattr("backend.api.router_ssa.ssa_service", SSAService())
+def populated_client(client, services, monkeypatch):
     monkeypatch.setattr("service.conjunction_service.utc_now", lambda: ISS_EPOCH)
     monkeypatch.setattr("service.maintenance_service.utc_now", lambda: ISS_EPOCH)
     monkeypatch.setattr("service.capacity_planning_service.utc_now", lambda: ISS_EPOCH)
@@ -86,8 +81,8 @@ def populated_client(client, monkeypatch):
 
     save_tles([with_elements(ISS, epoch=26181.5, mean_motion=15.48)])
     save_tles([ISS, CLONE, SSO, GOES_16])
-    conjunction_service.run_conjunction_screening(analysis_start_time=ISS_EPOCH)
-    maneuver_detection_service.detect_all_satellites()
+    services.conjunction.run_conjunction_screening(analysis_start_time=ISS_EPOCH)
+    services.maneuver_detection.detect_all_satellites()
     with connection() as conn:
         intelligence.upsert_many(conn, [{
             "norad_id": 25544, "category": "Space Science", "category_source": "MODEL", "confidence": 0.9,

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from backend.api.security import API_KEY_ENV_VAR, API_KEY_HEADER
 from backend.config import Settings, get_settings
 from backend.models import db
+from backend.services import build_services
 from main import create_app
 
 TEST_API_KEY = "test-api-key"
@@ -40,6 +41,12 @@ def temp_db():
 
 
 @pytest.fixture
+def services(temp_db):
+    """Services over the temporary database; the HTTP client uses the same ones."""
+    return build_services(get_settings())
+
+
+@pytest.fixture
 def api_key(set_env):
     """Configure the server-side API key for the duration of a test."""
     set_env(API_KEY_ENV_VAR, TEST_API_KEY)
@@ -47,9 +54,9 @@ def api_key(set_env):
 
 
 @pytest.fixture
-def client(temp_db, api_key):
+def client(services, api_key):
     """Authenticated HTTP client for the full application backed by the temporary database."""
-    return TestClient(create_app(), headers={API_KEY_HEADER: api_key})
+    return TestClient(create_app(services), headers={API_KEY_HEADER: api_key})
 
 
 @pytest.fixture

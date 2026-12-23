@@ -1,11 +1,11 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from backend.api.router_jobs import STARTS_JOB, job_runner
-from backend.jobs import JobRunner
-from service.maintenance_service import DEFAULT_SATELLITE_LIMIT, maintenance_service
+from backend.api.dependencies import JobRunnerDep, ServicesDep
+from backend.api.router_jobs import STARTS_JOB
+from service.maintenance_service import DEFAULT_SATELLITE_LIMIT
 
 router = APIRouter(prefix="/maintenance", tags=["Maintenance Impact Analysis"])
 
@@ -25,7 +25,7 @@ class AnalyzeRequest(BaseModel):
 
 
 @router.post("/analyze", **STARTS_JOB)
-def analyze_maintenance_impact(req: AnalyzeRequest, jobs: JobRunner = Depends(job_runner)):
+def analyze_maintenance_impact(req: AnalyzeRequest, jobs: JobRunnerDep, services: ServicesDep):
     """Start ranking maintenance windows at a station over the next 7 days by lost contact.
 
     Window cost is the sum of overlapping pass durations, each weighted by the
@@ -34,7 +34,7 @@ def analyze_maintenance_impact(req: AnalyzeRequest, jobs: JobRunner = Depends(jo
     """
     return jobs.submit(
         "maintenance-analysis",
-        maintenance_service.analyze,
+        services.maintenance.analyze,
         station_name=req.station_name,
         duration_hours=req.duration_hours,
         priority_norad_ids=req.priority_satellite_norad_ids,

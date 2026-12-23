@@ -6,7 +6,6 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest
 
-from backend.config import get_settings
 from backend.models.db import connection
 from backend.repositories import intelligence, satellites
 from ingest.ucs_dataset import load_ucs_dataset
@@ -31,20 +30,20 @@ Purpose = Tuple[Optional[str], Optional[str], Optional[float]]  # Category, sour
 class SSAService:
     """Space situational awareness: satellite purpose, orbit regime, unusual orbits and decay risk."""
 
-    def __init__(self):
+    def __init__(self, dataset_path: Path, model_path: Path):
+        self._ucs_path = dataset_path
+        self._model_path = model_path
         self._model: Optional[PurposeModel] = None
 
     def _loaded_model(self) -> Optional[PurposeModel]:
         if self._model is None:
-            self._model = load_model(get_settings().ssa_model_path)
+            self._model = load_model(self._model_path)
         return self._model
 
-    @staticmethod
-    def _dataset_path() -> Path:
-        path = get_settings().ucs_database_path
-        if not path.exists():
+    def _dataset_path(self) -> Path:
+        if not self._ucs_path.exists():
             raise SSANotReadyError("UCS veri seti bulunamadı.")
-        return path
+        return self._ucs_path
 
     def train_model(self) -> str:
         """Train and store the purpose model; returns a status message.
@@ -53,7 +52,7 @@ class SSAService:
             SSANotReadyError: If the UCS dataset is missing.
         """
         model = train_purpose_model(self._dataset_path())
-        save_model(model, get_settings().ssa_model_path)
+        save_model(model, self._model_path)
         self._model = model
         return f"Model eğitildi. Daha önce görmediği uydu ailelerinde doğruluk: %{model.metadata['accuracy'] * 100:.1f}"
 
@@ -202,6 +201,3 @@ class SSAService:
                 "regime": elements.regime,
             })
         return points
-
-
-ssa_service = SSAService()

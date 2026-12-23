@@ -4,6 +4,7 @@ import pytest
 
 from processing.ground_station import PassWindow
 from service.capacity_planning_service import CapacityPlanningService
+from service.tle_service import TleService
 
 EPOCH = datetime(2026, 1, 1, tzinfo=timezone.utc)
 SATELLITES = [(1, "SAT-1", None), (2, "SAT-2", None)]
@@ -32,7 +33,7 @@ def test_most_useful_station_is_added_first(monkeypatch, reduction_pct, expected
     )
 
     # The base station can only serve one of the two satellites.
-    count, path = CapacityPlanningService()._stations_needed_for_target(
+    count, path = CapacityPlanningService(TleService())._stations_needed_for_target(
         SATELLITES, 1, [make_window(1, "Base", 100), make_window(2, "Base", 100)], 100,
         EPOCH, EPOCH + timedelta(days=1), reduction_pct,
     )

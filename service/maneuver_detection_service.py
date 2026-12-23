@@ -50,6 +50,3 @@ class ManeuverDetectionService:
             if norad_id is not None and satellites.get(conn, norad_id) is None:
                 raise NotFoundError(f"Uydu bulunamadı. NORAD ID: {norad_id}")
             return maneuvers.list_events(conn, limit, offset, norad_id)
-
-
-maneuver_detection_service = ManeuverDetectionService()

@@ -230,6 +230,7 @@ Proje, Servis Katmanı Mimarisi (Service Layer Architecture) kullanılarak tasar
 | Dizin | Amaç                                                                                                      |
 | :--- |:----------------------------------------------------------------------------------------------------------|
 | **backend/api** | FastAPI router'ları, HTTP isteklerini (`router_*.py`) işler                                               |
+| **backend/services.py** | Servislerin oluşturulup birbirine bağlandığı tek yer; endpoint'lere FastAPI bağımlılığı olarak verilir. |
 | **service** | İş mantığı katmanı. API ile çekirdek hesaplama (`processing`, `planner`) modüllerini bağlar               |
 | **processing** | Çekirdek uzay mekaniği ve matematiksel hesaplamalar (SGP4, koordinat dönüşümü, budama, çarpışma analizi). |
 | **planner** | Optimizasyon motorunu ve manevra hesaplama algoritmalarını içerir.                                        |
