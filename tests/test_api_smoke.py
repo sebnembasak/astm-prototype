@@ -55,7 +55,7 @@ REQUESTS = {
 }
 # Path of a background operation: (JSON body, keys expected in the job result or its first element)
 JOB_REQUESTS = {
-    "/conjunctions/run-screening": ({}, {"status", "processed_pairs", "alerts_saved"}),
+    "/conjunctions/run-screening": ({}, {"screened_objects", "stale_objects", "alerts_saved"}),
     "/maneuver-detection/run": ({}, {"new_events"}),
     "/ground-scheduling/scenario": (
         {"num_satellites": 1, "num_stations": 1, "duration_hours": 2},
@@ -78,6 +78,7 @@ STUBBED_ROUTES = {("POST", "/tle/refresh"), ("POST", "/ssa/train"), ("POST", "/s
 def populated_client(client, monkeypatch):
     # The shared service would keep models loaded by other tests.
     monkeypatch.setattr("backend.api.router_ssa.ssa_service", SSAService())
+    monkeypatch.setattr("service.conjunction_service.utc_now", lambda: ISS_EPOCH)
     monkeypatch.setattr("service.maintenance_service.utc_now", lambda: ISS_EPOCH)
     monkeypatch.setattr("service.capacity_planning_service.utc_now", lambda: ISS_EPOCH)
     monkeypatch.setattr("backend.api.router_propagate.utc_now", lambda: ISS_EPOCH)

@@ -36,4 +36,4 @@ def test_unexpected_failures_hide_details_and_keep_the_worker_alive(run_job, mon
         patch.setattr(conjunction_service, "run_conjunction_screening", broken)
         assert run_job(SCREENING)["error"] == "Beklenmeyen bir sunucu hatası oluştu."
 
-    assert run_job(SCREENING)["status"] == "succeeded"
+    assert "güncel TLE yok" in run_job(SCREENING)["error"]

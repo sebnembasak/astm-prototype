@@ -14,9 +14,9 @@ Frontend ise etkileşimli bir Dashboard, Uydu Kataloğu ve Canlı Harita Görsel
 ### Backend
 
 * **Çarpışma Tarama (Conjunction Screening):**
-    * **Broad Phase:** Uyduları coğrafi olarak gruplayarak (KD-Tree ile O(N logN)) potansiyel çarpışma adaylarını hızla eler/budar (`processing/pruner.py`).
-    * **Narrow Phase:** Kalan aday çiftler için SGP4 modeli ve Skalar Optimizasyon (Bisection/Brent) kullanarak En Yakın Geçiş Zamanı (TCA) ve En Kısa Mesafe'yi (Miss Distance) hassas bir şekilde hesaplar.
-    * **Bilinen sınırlama (bkz. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)):** Broad-phase budama TEK bir anlık görüntüde (tarama anı, t0) çalışır; 2 saatlik analiz penceresi içinde TCA'sı t0'a göre uzak olan (ama t0 anında 300km'den fazla mesafede olan) çiftler budama aşamasını hiç geçemeyebilir. Yüksek bağıl hızlı (dolayısıyla en riskli) yakınlaşmalar bu etkiden en çok etkilenenlerdir.
+    * **Broad Phase:** İki saatlik pencerenin tamamını 30 saniyelik adımlarla örnekler; her adımda KD-Tree ile yakın nesneleri bulur ve doğrusal bağıl hareketle yalnızca gerçekten yaklaşan çiftleri seçer (`processing/pruner.py`).
+    * **Narrow Phase:** Kalan aday çiftler için SGP4 modeli ve sınırlı skalar optimizasyon (Brent) kullanarak En Yakın Geçiş Zamanı (TCA) ve En Kısa Mesafe'yi (Miss Distance) hassas bir şekilde hesaplar.
+    * **Veri Tazeliği:** TLE'si 3 günden eski nesneler taranmaz ve sayıları sonuçta bildirilir.
 * **Manevra Optimizasyonu (Maneuver Optimization):**
     * Çarpışma riskini azaltmak için gereken minimum DeltaV (yakıt maliyeti) vektörünü bulmak için kısıtlanmış L-BFGS-B (Box-Constrained Broyden–Fletcher–Goldfarb–Shanno) algoritmasını kullanır.
     * Manevra, TCA'dan belirli bir süre önce (örneğin 1 saat) yapılan anlık (impulsive) bir hız değişimi olarak modellenir.
@@ -203,7 +203,7 @@ başlatılmaz, süren işin `id`'si döner.
 | **SGP4 Propagatör** | `processing/propagator.py` | TLE'den alınan yörüngeyi belirli bir zamana kadar ilerletir (r ve v vektörlerini TEME'de verir).       |
 | **Koordinat Dönüşümü** | `processing/coord_utils.py` | TEME (uzay) koordinatlarını haritada çizmek için Lat/Lon/Alt (Dünya yüzeyi) değerlerine çevirir        |
 | **Yörünge Elemanları** | `processing/orbital_elements.py` | TLE'den ortalama eğim, dış merkezlik, periyot ve irtifa değerlerini hesaplar |
-| **Budama (Pruner)** | `processing/pruner.py` | **cKDTree** kullanarak binlerce uydu arasından sadece birbirine yakın olan aday çiftleri hızlıca seçer |
+| **Budama (Pruner)** | `processing/pruner.py` | **cKDTree** kullanarak iki saatlik pencere boyunca birbirine yaklaşan aday çiftleri hızlıca seçer |
 | **Manevra Optimizasyonu** | `planner/optimizer.py` | **Scipy.optimize** (L-BFGS-B) kullanarak çarpışma sonrası güvenli mesafeyi sağlayan minimum DeltaV değerini bulur |
 | **Manevra Tespiti** | `processing/maneuver_detection.py` | Ardışık TLE'lerin mean orbital elementlerinden (faz-bağımsız) fizik tabanlı ΔV tahminiyle geçmiş manevraları tespit eder |
 | **Yer İstasyonu Görüş Geometrisi** | `processing/ground_station.py` | TEME konumundan topocentric elevasyon açısı hesaplar, AOS/LOS geçiş pencerelerini bulur |

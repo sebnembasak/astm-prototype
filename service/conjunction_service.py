@@ -1,26 +1,23 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-import numpy as np
 from sgp4.api import Satrec
 
 from backend.models.db import connection
 from backend.repositories import conjunctions
-from processing.conjunction import Conjunction, compute_conjunction_for_pair
+from processing.conjunction import MONITORING_THRESHOLD_KM, Conjunction, assess_pair
 from processing.propagator import propagate, tle_to_satrec
-from processing.pruner import prune_pairs
-from processing.timeutil import utc_now
+from processing.pruner import find_candidates
+from processing.timeutil import parse_utc, utc_now
+from service.errors import EmptyCatalogueError
 from service.tle_service import tle_service
 
 logger = logging.getLogger(__name__)
 
-PRUNE_RADIUS_KM = 300.0
-COLLISION_SAVE_THRESHOLD_KM = 150.0
-COLLISION_MIN_SCORE = 0.05
+# SGP4 errors grow by kilometres per day in LEO, past the distances screened for.
+MAX_TLE_AGE = timedelta(days=3)
 ALWAYS_SAVED_EVENT_TYPES = frozenset({"DOCKING", "FORMATION", "GEO_NEIGHBOR"})
-
-StateVector = Tuple[np.ndarray, np.ndarray]
 
 
 class ConjunctionService:
@@ -31,87 +28,90 @@ class ConjunctionService:
             analysis_start_time: Optional[datetime] = None,
             duration_hours: float = 2.0,
     ) -> Dict[str, Any]:
-        """Screen the full TLE catalogue for close approaches.
+        """Screen every object with a recent TLE for close approaches over the look-ahead window.
 
-        Candidate pairs are selected with a KD-tree over positions at the
-        screening epoch and refined with SGP4. Previous alerts are archived and
-        replaced by the new set in a single transaction.
+        Each pair is reported once, at its closest approach. Previous alerts are
+        archived and replaced by the new set in a single transaction.
 
         Args:
             analysis_start_time: Screening epoch in UTC. Defaults to now.
-            duration_hours: Look-ahead window of the analytic TCA filter.
+            duration_hours: Look-ahead window.
 
         Returns:
-            Summary with ``status``, ``processed_pairs`` and ``alerts_saved``.
+            Summary with ``screened_objects``, ``stale_objects``,
+            ``processed_pairs`` and ``alerts_saved``.
+
+        Raises:
+            EmptyCatalogueError: If fewer than two objects have a recent TLE.
         """
         epoch = analysis_start_time or utc_now()
-        satrecs, states, names = self._load_initial_states(epoch)
-        if len(states) < 2:
-            return {"status": "insufficient_data", "processed_pairs": 0, "alerts_saved": 0}
+        window_s = duration_hours * 3600.0
+        objects, stale = self._load_objects(epoch)
+        if len(objects) < 2:
+            raise EmptyCatalogueError(
+                f"Taranacak güncel TLE yok; {stale} kayıt {MAX_TLE_AGE.days} günden eski."
+                " Önce TLE verilerini güncelleyin."
+            )
 
-        positions = {norad_id: r for norad_id, (r, _) in states.items()}
-        candidate_pairs = prune_pairs(positions, radius_km=PRUNE_RADIUS_KM)
-        window_sec = duration_hours * 3600.0
+        candidates = find_candidates([satrec for _, satrec in objects], epoch, window_s)
         created_at = utc_now().isoformat()
 
         alerts: List[conjunctions.AlertRow] = []
-        for id1, id2 in candidate_pairs:
-            (r1, v1), (r2, v2) = states[id1], states[id2]
+        for first, second, estimate_s in candidates:
+            (row1, satrec1), (row2, satrec2) = objects[first], objects[second]
             try:
-                conj = compute_conjunction_for_pair(
-                    satrecs[id1], satrecs[id2], epoch, r1, v1, r2, v2,
-                    propagate,
-                    analytic_window_sec=window_sec,
-                    sat1_name=names[id1],
-                    sat2_name=names[id2],
+                conj = assess_pair(
+                    satrec1, satrec2, epoch, estimate_s, window_s, propagate,
+                    sat1_name=row1["sat_name"] or "", sat2_name=row2["sat_name"] or "",
                 )
             except RuntimeError:
-                logger.warning("Conjunction assessment failed for pair %s-%s", id1, id2, exc_info=True)
+                logger.warning(
+                    "Conjunction assessment failed for pair %s-%s", row1["norad_id"], row2["norad_id"], exc_info=True,
+                )
                 continue
 
             if self._should_save(conj):
                 alerts.append((
-                    id1, id2, conj.tca.isoformat(), conj.miss_distance_km,
+                    row1["norad_id"], row2["norad_id"], conj.tca.isoformat(), conj.miss_distance_km,
                     conj.rel_velocity_km_s, conj.score, conj.event_type, created_at,
                 ))
 
         with connection() as conn:
             conjunctions.replace_alerts(conn, alerts, archived_at=utc_now().isoformat())
         logger.info(
-            "Conjunction screening finished: %d objects, %d candidate pairs, %d alerts",
-            len(states), len(candidate_pairs), len(alerts),
+            "Conjunction screening finished: %d objects, %d stale TLEs skipped, %d candidate pairs, %d alerts",
+            len(objects), stale, len(candidates), len(alerts),
         )
-        return {"status": "completed", "processed_pairs": len(candidate_pairs), "alerts_saved": len(alerts)}
+        return {
+            "screened_objects": len(objects),
+            "stale_objects": stale,
+            "processed_pairs": len(candidates),
+            "alerts_saved": len(alerts),
+        }
 
     @staticmethod
-    def _load_initial_states(
-            epoch: datetime,
-    ) -> Tuple[Dict[int, Satrec], Dict[int, StateVector], Dict[int, str]]:
-        """Build SGP4 records and epoch state vectors, skipping unusable TLEs."""
-        satrecs: Dict[int, Satrec] = {}
-        states: Dict[int, StateVector] = {}
-        names: Dict[int, str] = {}
-        skipped = 0
-
+    def _load_objects(epoch: datetime) -> Tuple[List[Tuple[Dict[str, Any], Satrec]], int]:
+        """Catalogue rows with their SGP4 records, and the number of rows whose TLE is too old."""
+        objects, stale, invalid = [], 0, 0
         for row in tle_service.get_all_tles():
             try:
                 satrec = tle_to_satrec(row["line1"], row["line2"])
-                states[row["norad_id"]] = propagate(satrec, epoch)
-            except (RuntimeError, ValueError):
-                skipped += 1
+                tle_age = abs(epoch - parse_utc(row["epoch"]))
+            except (TypeError, ValueError):
+                invalid += 1
                 continue
-            satrecs[row["norad_id"]] = satrec
-            names[row["norad_id"]] = row["sat_name"] or ""
+            if tle_age > MAX_TLE_AGE:
+                stale += 1
+            else:
+                objects.append((row, satrec))
 
-        if skipped:
-            logger.info("Skipped %d TLEs that could not be propagated to %s", skipped, epoch.isoformat())
-        return satrecs, states, names
+        if invalid:
+            logger.warning("Skipped %d catalogue entries with an invalid TLE", invalid)
+        return objects, stale
 
     @staticmethod
     def _should_save(conj: Conjunction) -> bool:
-        if conj.event_type in ALWAYS_SAVED_EVENT_TYPES:
-            return True
-        return conj.score >= COLLISION_MIN_SCORE and conj.miss_distance_km < COLLISION_SAVE_THRESHOLD_KM
+        return conj.event_type in ALWAYS_SAVED_EVENT_TYPES or conj.miss_distance_km < MONITORING_THRESHOLD_KM
 
     def get_alerts(
             self, event_types: Sequence[str], limit: int, offset: int,

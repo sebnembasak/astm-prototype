@@ -310,7 +310,9 @@
                 done: result => {
                     loadAlerts();
                     loadDashboardStats();
-                    return `Tarama bitti: ${result.processed_pairs} çift incelendi, ${result.alerts_saved} olay kaydedildi.`;
+                    const skipped = result.stale_objects
+                        ? ` TLE'si 3 günden eski ${result.stale_objects} nesne atlandı.` : '';
+                    return `${result.screened_objects} nesne tarandı, ${result.alerts_saved} yakınlaşma kaydedildi.${skipped}`;
                 },
             },
             'ssa-training': {

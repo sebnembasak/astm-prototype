@@ -67,7 +67,7 @@
                     <li><strong>Katalogdaki Nesne:</strong> Veritabanında kayıtlı, Celestrak'tan gerçek zamanlı çekilmiş TLE (yörünge verisi) sayısı — uydu, roket gövdesi ve enkaz dahil.</li>
                     <li><strong>Kritik Riskler:</strong> Son çarpışma taramasında bulunan, mesafe eşiğinin altında kalan potansiyel çarpışma uyarısı sayısı.</li>
                     <li><strong>Tespit Edilen Manevra:</strong> Ardışık TLE çiftleri arasındaki yörünge elemanı farkından (mean-element farkı yöntemi) tespit edilen geçmiş manevra sayısı.</li>
-                    <li><strong>Celestrak Güncelle:</strong> Katalogdaki TLE'leri Celestrak'tan yeniden çeker. <strong>Tarama Başlat:</strong> Mevcut katalog üzerinde çarpışma taraması çalıştırır (bkz. <code class="text-warning">KNOWN_LIMITATIONS.md</code> — bu tarama yalnızca tarama anına yakın zamanlı yakınlaşmaları güvenilir şekilde yakalar).</li>
+                    <li><strong>Celestrak Güncelle:</strong> Katalogdaki TLE'leri Celestrak'tan yeniden çeker. <strong>Tarama Başlat:</strong> Güncel TLE'si olan nesneleri önümüzdeki iki saat için birbirine karşı tarar.</li>
                 </ul>
             </div>
 
@@ -207,15 +207,16 @@
             </button>
             <div class="collapse explainer-body mb-4" id="conj-explainer">
                 <ul class="small opacity-90 mb-3" style="line-height: 1.7;">
+                    <li><strong>Kapsam:</strong> TLE'si en fazla 3 günlük olan nesneler, önümüzdeki iki saatin tamamı boyunca taranır. Daha eski TLE'lerin konum hatası aranan mesafeleri aştığı için bu nesneler atlanır. Her çift, en yakın olduğu anla bir kez listelenir.</li>
                     <li><strong>CDM (Conjunction Data Message):</strong> Uzay durum farkındalığı (SSA) literatüründe, iki nesne arasındaki yakınlaşma riskini raporlamak için kullanılan standart mesaj formatının adı — bu sayfa, sistemin tespit ettiği yakınlaşmaları bu mantıkla listeler.</li>
                     <li><strong>TCA (Time of Closest Approach):</strong> İki nesnenin birbirine en yakın olacağı, SGP4 (Simplified General Perturbations 4) yörünge yayılımıyla hesaplanan an.</li>
                     <li><strong>Miss Distance:</strong> TCA anındaki tahmini en kısa mesafe (km).</li>
-                    <li><strong>Risk (%):</strong> Mesafeye dayalı bir skor — 10 km'nin altı %100 (kritik), 75 km'nin üstü %0 olacak şekilde lineer ölçeklenir. <strong>Bu, gerçek bir çarpışma olasılığı (Pc — probability of collision) değildir</strong>, basitleştirilmiş bir mesafe göstergesidir; tam bir Pc hesabı nesnelerin konum kovaryans matrislerini gerektirir.</li>
-                    <li><strong>Kenetlenme (DOCKING):</strong> Mesafe &lt;5 km VE bağıl hız &lt;50 m/s — fiziksel temas veya randevu (örn. ISS/CSS modülleri). TLE doğruluk sınırı ~1–2 km olduğundan eşik 5 km'ye ayarlanmıştır.</li>
-                    <li><strong>Formasyon (FORMATION):</strong> Mesafe 5–15 km VE bağıl hız &lt;50 m/s — aynı konstellasyondan eş yörüngeli uydular (Planet Flock, Spire LEMUR, GEO komşular vb.). Gerçek çarpışma riski ihmal edilebilir düzeydedir; bu nesneler aynı yörünge düzleminde faz farkıyla uçmaktadır. Profesyonel SSA sistemlerinde bu kategori "false alarm" gürültüsünü çarpışma alarmlarından ayırmak için ayrı tutulur.</li>
+                    <li><strong>Risk (%):</strong> Mesafeye dayalı bir skor — 1 km'nin altı %100 (kritik), 5 km'nin üstü %0 olacak şekilde lineer ölçeklenir. <strong>Bu, gerçek bir çarpışma olasılığı (Pc — probability of collision) değildir</strong>, basitleştirilmiş bir mesafe göstergesidir; tam bir Pc hesabı nesnelerin konum kovaryans matrislerini gerektirir.</li>
+                    <li><strong>Kenetlenme (DOCKING):</strong> Mesafe &lt;5 km VE bağıl hız &lt;100 m/s — fiziksel temas veya randevu (örn. ISS/CSS modülleri). TLE doğruluk sınırı ~1–2 km olduğundan eşik 5 km'ye ayarlanmıştır.</li>
+                    <li><strong>Formasyon (FORMATION):</strong> Mesafe 5–15 km VE bağıl hız &lt;100 m/s — aynı konstellasyondan eş yörüngeli uydular (Planet Flock, Spire LEMUR, GEO komşular vb.). Gerçek çarpışma riski ihmal edilebilir düzeydedir; bu nesneler aynı yörünge düzleminde faz farkıyla uçmaktadır. Profesyonel SSA sistemlerinde bu kategori "false alarm" gürültüsünü çarpışma alarmlarından ayırmak için ayrı tutulur.</li>
                 </ul>
                 <div class="alert alert-warning bg-opacity-10 border-warning small mb-0">
-                    <i class="fas fa-triangle-exclamation me-2"></i><strong>Bilinen sınırlama:</strong> Aynı uzay istasyonunun farklı modülleri (örn. CSS bileşenleri) arasında bazen yüksek risk skoru (%100) görülebilir. Bu genelde gerçek bir tehlike değil — modüllerin TLE'leri farklı zamanlarda (epoch) güncellenmiş olabilir, gösterilen mesafe bu epoch farkının SGP4 ekstrapolasyon artefaktıdır. Yüksek riskli bir çift aynı istasyona aitse, önce ilgili TLE'lerin epoch'larının yakın olup olmadığını kontrol edin. Detay: <code class="text-warning">KNOWN_LIMITATIONS.md</code> → "Kenetli Nesnelerde Epoch Tutarsızlığı Artefaktı".
+                    <i class="fas fa-triangle-exclamation me-2"></i><strong>Bilinen sınırlama:</strong> Aynı uzay istasyonunun modülleri (örn. CSS bileşenleri) Kenetlenme listesinde aralarında birkaç kilometre varmış gibi görünebilir. Modüllerin TLE'leri farklı zamanlarda (epoch) güncellendiği için bu mesafe gerçek bir ayrılmayı değil, hesap farkını gösterir. Detay: <code class="text-warning">KNOWN_LIMITATIONS.md</code> → "Kenetli Nesnelerde Epoch Tutarsızlığı Artefaktı".
                 </div>
             </div>
 

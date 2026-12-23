@@ -5,13 +5,12 @@ import numpy as np
 import pytest
 
 from processing.conjunction import (
-    analytic_tca_and_miss,
+    assess_pair,
     classify_event,
-    compute_conjunction_for_pair,
     distance_score,
     is_geostationary,
     is_inactive_object,
-    refine_tca_with_propagator,
+    refine_tca,
 )
 
 EPOCH = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -39,42 +38,25 @@ def linear_propagate(satrec: FakeSatrec, t: datetime):
     return satrec.r0 + satrec.v0 * dt, satrec.v0
 
 
-def failing_propagate(*_args, **_kwargs):
-    raise RuntimeError("SGP4 error code 6")
+def assess(sat1: FakeSatrec, sat2: FakeSatrec, estimate_s: float = 0.0):
+    return assess_pair(sat1, sat2, EPOCH, estimate_s, 7200.0, linear_propagate)
 
 
-def assess(sat1: FakeSatrec, sat2: FakeSatrec, propagate=linear_propagate, **kwargs):
-    return compute_conjunction_for_pair(sat1, sat2, EPOCH, sat1.r0, sat1.v0, sat2.r0, sat2.v0, propagate, **kwargs)
-
-
-class TestAnalyticTcaAndMiss:
-    def test_head_on_collision_course(self):
-        t_star, miss = analytic_tca_and_miss(np.zeros(3), np.zeros(3), np.array([100.0, 0, 0]), np.array([-10.0, 0, 0]))
-        assert t_star == pytest.approx(10.0)
-        assert miss == pytest.approx(0.0, abs=1e-9)
-
-    def test_zero_relative_velocity_returns_current_distance(self):
-        v = np.array([5.0, 0, 0])
-        t_star, miss = analytic_tca_and_miss(np.zeros(3), v, np.array([50.0, 0, 0]), v)
-        assert t_star == 0.0
-        assert miss == pytest.approx(50.0)
-
-
-class TestRefineTcaWithPropagator:
-    def test_matches_analytic_result_for_linear_motion(self):
+class TestRefineTca:
+    def test_finds_the_exact_approach_from_a_rough_estimate(self):
         sat1 = make_satrec([0, 0, 0], [0, 0, 0])
         sat2 = make_satrec([100, 0, 0], [-10, 0, 0])
 
-        tca, miss, rel_vel = refine_tca_with_propagator(sat1, sat2, EPOCH, 10.0, linear_propagate)
+        tca, miss, rel_vel = refine_tca(sat1, sat2, EPOCH, 25.0, 7200.0, linear_propagate)
 
         assert (tca - EPOCH).total_seconds() == pytest.approx(10.0, abs=0.02)
-        assert miss == pytest.approx(0.0, abs=1e-6)
+        assert miss == pytest.approx(0.0, abs=0.1)
         assert rel_vel == pytest.approx(10.0)
 
 
 class TestDistanceScore:
     @pytest.mark.parametrize("miss_km, expected", [
-        (10.0, 1.0), (42.5, 0.5), (75.0, 0.0),
+        (1.0, 1.0), (3.0, 0.5), (5.0, 0.0),
     ])
     def test_linear_between_critical_and_monitoring_thresholds(self, miss_km, expected):
         assert distance_score(miss_km) == pytest.approx(expected)
@@ -108,24 +90,15 @@ class TestClassifyEvent:
         assert classify_event(miss_km, rel_vel, both_geo, inactive) == expected
 
 
-class TestComputeConjunctionForPair:
-    def test_far_pair_skips_refinement(self):
-        sat1 = make_satrec([0, 0, 0], [0, 0, 0])
-        sat2 = make_satrec([1000, 0, 0], [0, 1, 0])
-
-        result = assess(sat1, sat2, propagate=failing_propagate)
-
-        assert result.score == 0.0
-        assert result.miss_distance_km == pytest.approx(1000.0)
-
+class TestAssessPair:
     def test_head_on_approach_is_collision_with_full_score(self):
         sat1 = make_satrec([0, 0, 0], [0, 0, 0])
         sat2 = make_satrec([100, 0, 0], [-10, 0, 0])
 
-        result = assess(sat1, sat2)
+        result = assess(sat1, sat2, estimate_s=10.0)
 
         assert result.event_type == "COLLISION"
-        assert result.miss_distance_km == pytest.approx(0.0, abs=1e-6)
+        assert result.miss_distance_km == pytest.approx(0.0, abs=0.1)
         assert result.score == pytest.approx(1.0)
         assert result.rel_velocity_km_s == pytest.approx(10.0)
 
