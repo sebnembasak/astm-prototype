@@ -17,5 +17,9 @@ class EmptyCatalogueError(ServiceError):
     """The operation needs satellites but the catalogue has none."""
 
 
+class ManeuverNotPossibleError(ServiceError):
+    """No avoidance maneuver can be planned for the encounter."""
+
+
 class SSANotReadyError(ServiceError):
     """The SSA training data or trained model is not available."""

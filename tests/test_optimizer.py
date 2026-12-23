@@ -1,117 +1,66 @@
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pytest
 
-from planner.optimizer import (
-    compute_miss_distance_after_burn,
-    find_minimal_dv,
-    propagate_orbit_to,
-    rv_to_orbit,
-)
+from planner.optimizer import TARGET_PROBABILITY, kepler_position, plan_avoidance_burn
+from processing.collision_probability import rtn_axes
+from processing.orbital_elements import EARTH_MU_KM3_S2
+from processing.propagator import utc_dt_to_jd
 
-EPOCH = datetime(2026, 1, 1, tzinfo=timezone.utc)
-
-# Circular orbit at about 400 km altitude.
-R_CIRC = 6778.0
-V_CIRC = float(np.sqrt(398600.4418 / R_CIRC))
+TCA = datetime(2026, 1, 1, tzinfo=timezone.utc)
+RADIUS_KM = 7100.0
+SPEED_KM_S = float(np.sqrt(EARTH_MU_KM3_S2 / RADIUS_KM))
 
 
-def make_linear_propagator():
-    def propagate(satrec, t):
-        dt = (t - satrec['t0']).total_seconds()
-        r = satrec['r0'] + satrec['v0'] * dt
-        v = satrec['v0']
-        return r, v
-    return propagate
+@dataclass
+class TwoBodySatellite:
+    """Satellite on a two-body orbit, given by its state at the TCA."""
+    r: np.ndarray
+    v: np.ndarray
+    jdsatepoch: float = utc_dt_to_jd(TCA)[0]
+    jdsatepochF: float = utc_dt_to_jd(TCA)[1]
 
 
-def make_satrec(r0, v0, t0=EPOCH):
-    return {'r0': np.array(r0, dtype=float), 'v0': np.array(v0, dtype=float), 't0': t0}
+def propagate(satellite, t):
+    def position(offset_s):
+        return kepler_position(satellite.r[np.newaxis], satellite.v[np.newaxis], offset_s)[0]
+    dt = (t - TCA).total_seconds()
+    return position(dt), (position(dt + 0.5) - position(dt - 0.5))
 
 
-class TestRvToOrbitAndPropagate:
-
-    def test_propagate_preserves_circular_radius(self):
-        r = np.array([R_CIRC, 0.0, 0.0])
-        v = np.array([0.0, V_CIRC, 0.0])
-        orbit = rv_to_orbit(r, v, EPOCH)
-        r_after = propagate_orbit_to(orbit, EPOCH + timedelta(seconds=300))
-        assert np.linalg.norm(r_after) == pytest.approx(R_CIRC, abs=1e-2)
-        assert np.linalg.norm(r_after - r) > 1.0
+def crossing_pair(miss_km):
+    own = TwoBodySatellite(np.array([RADIUS_KM, 0, 0]), np.array([0, SPEED_KM_S, 0]))
+    other = TwoBodySatellite(np.array([RADIUS_KM + miss_km, 0, 0]), np.array([0, 0, SPEED_KM_S]))
+    return own, other
 
 
-class TestComputeMissDistanceAfterBurn:
-    """Co-moving pair 0.5 km apart in z; burn precedes TCA so the delta-v effect is observable."""
+def test_burn_reaches_the_target_when_the_encounter_is_flown_again():
+    own, other = crossing_pair(miss_km=0.1)
 
-    def _make_pair(self):
-        burn_time = EPOCH
-        tca_time = EPOCH + timedelta(seconds=300)
-        our = make_satrec([R_CIRC, 0.0, 0.0], [0.0, V_CIRC, 0.0], t0=burn_time)
-        target = make_satrec([R_CIRC, 0.0, 0.5], [0.0, V_CIRC, 0.0], t0=burn_time)
-        return our, target, burn_time, tca_time
+    plan = plan_avoidance_burn(own, other, TCA, TCA - timedelta(hours=2), propagate, target_miss_km=2.0)
 
-    def test_zero_dv_keeps_baseline_miss_distance(self):
-        our, target, burn_time, tca_time = self._make_pair()
-        propagate = make_linear_propagator()
-        miss, rel_vel = compute_miss_distance_after_burn(
-            target, our, burn_time, np.zeros(3), tca_time, propagate
-        )
-        assert miss == pytest.approx(0.5, abs=1e-6)
-        assert rel_vel == pytest.approx(0.0, abs=1e-6)
-
-    def test_nonzero_dv_changes_miss_distance(self):
-        # Out-of-plane delta-v causes an oscillation, so only a change from baseline is asserted.
-        our, target, burn_time, tca_time = self._make_pair()
-        propagate = make_linear_propagator()
-        miss_a, _ = compute_miss_distance_after_burn(
-            target, our, burn_time, np.array([0.0, 0.0, -0.001]), tca_time, propagate
-        )
-        miss_b, _ = compute_miss_distance_after_burn(
-            target, our, burn_time, np.array([0.0, 0.0, 0.001]), tca_time, propagate
-        )
-        assert miss_a != pytest.approx(0.5, abs=1e-6)
-        assert miss_b != pytest.approx(0.5, abs=1e-6)
-        assert miss_a != pytest.approx(miss_b, abs=1e-6)
+    r, v = propagate(own, plan.burn_time)
+    v = v + rtn_axes(r, v).T @ plan.dv_rtn_km_s
+    offsets = np.arange(-2, 2, 0.01)
+    burn_to_tca = (TCA - plan.burn_time).total_seconds()
+    separations = [
+        np.linalg.norm(
+            kepler_position(r[np.newaxis], v[np.newaxis], burn_to_tca + dt)[0]
+            - propagate(other, TCA + timedelta(seconds=dt))[0]
+        ) for dt in offsets
+    ]
+    assert min(separations) == pytest.approx(plan.miss_distance_km, abs=0.02)
+    assert plan.miss_distance_km >= 1.98
+    assert plan.probability_after <= TARGET_PROBABILITY * 1.02 < plan.probability_before
+    assert 0 < plan.dv_km_s < 1e-3
 
 
-class TestFindMinimalDv:
+def test_no_burn_is_planned_for_a_safe_encounter():
+    own, other = crossing_pair(miss_km=4.0)
 
-    def test_small_dv_bound_cannot_reach_far_target(self):
-        # Bounds are per axis, so the delta-v magnitude can reach dv_bound * sqrt(3).
-        our = make_satrec([R_CIRC, 0.0, 0.0], [0.0, V_CIRC, 0.0])
-        target = make_satrec([R_CIRC, 0.0, 0.5], [0.0, V_CIRC, 0.0])
-        propagate = make_linear_propagator()
-        dv_bound = 0.001
-        proposal = find_minimal_dv(
-            target, our, EPOCH, EPOCH + timedelta(seconds=300), propagate,
-            target_miss_km=5.0, dv_bound_km_s=dv_bound
-        )
-        assert proposal.success is False
-        assert proposal.dv_mag_km_s <= dv_bound * np.sqrt(3) + 1e-6
-        assert proposal.predicted_miss_km < 5.0
+    plan = plan_avoidance_burn(own, other, TCA, TCA - timedelta(hours=2), propagate, target_miss_km=2.0)
 
-    def test_sufficient_dv_bound_reaches_target(self):
-        our = make_satrec([R_CIRC, 0.0, 0.0], [0.0, V_CIRC, 0.0])
-        target = make_satrec([R_CIRC, 0.0, 0.5], [0.0, V_CIRC, 0.0])
-        propagate = make_linear_propagator()
-        proposal = find_minimal_dv(
-            target, our, EPOCH, EPOCH + timedelta(seconds=300), propagate,
-            target_miss_km=1.0, dv_bound_km_s=0.1
-        )
-        assert proposal.success is True
-        assert proposal.predicted_miss_km >= 1.0 - 0.001
-
-    def test_already_safe_target_does_not_leak_raw_scipy_message(self):
-        # The cost has a kink at dv=0, where L-BFGS-B may stop with a raw "ABNORMAL" status.
-        our = make_satrec([R_CIRC, 0.0, 0.0], [0.0, V_CIRC, 0.0])
-        target = make_satrec([R_CIRC, 0.0, 0.5], [0.0, V_CIRC, 0.0])
-        propagate = make_linear_propagator()
-        proposal = find_minimal_dv(
-            target, our, EPOCH, EPOCH + timedelta(seconds=300), propagate,
-            target_miss_km=0.1, dv_bound_km_s=0.002
-        )
-        assert proposal.success is True
-        assert proposal.dv_mag_km_s == pytest.approx(0.0, abs=1e-9)
-        assert "ABNORMAL" not in proposal.message
-        assert proposal.message == "Manevra gerekli değil: mevcut mesafe hedefi zaten karşılıyor."
+    assert plan.dv_km_s == 0.0
+    assert plan.miss_distance_km == pytest.approx(4.0, abs=0.01)

@@ -886,50 +886,46 @@
             modal.show();
         }
 
-async function calculateManeuver() {
-    if(!selectedAlert) return;
-    const targetMiss = parseFloat(document.getElementById('target-miss').value);
-     try {
-        showLoading(true);
-        const res = await fetch(`${API_BASE}/maneuver/calculate`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-                primary_norad_id: selectedAlert.sat1_norad_id,
-                secondary_norad_id: selectedAlert.sat2_norad_id,
-                tca: selectedAlert.tca,
-                target_miss_km: targetMiss
-            })
-        });
-        const result = await res.json();
-        showLoading(false);
+        async function calculateManeuver() {
+            if (!selectedAlert) return;
+            const panel = document.getElementById('maneuver-result');
+            const show = (id, content) => { document.getElementById(id).innerHTML = html`${content}`; };
+            let result;
+            showLoading(true);
+            try {
+                const res = await fetch(`${API_BASE}/maneuver/calculate`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        primary_norad_id: selectedAlert.sat1_norad_id,
+                        secondary_norad_id: selectedAlert.sat2_norad_id,
+                        tca: selectedAlert.tca,
+                        target_miss_km: parseFloat(document.getElementById('target-miss').value)
+                    })
+                });
+                result = await res.json();
+            } catch(e) {
+                console.error(e);
+                result = {};
+            } finally {
+                showLoading(false);
+            }
 
-        if (result.success) {
-            document.getElementById('maneuver-result').classList.remove('d-none');
-            document.getElementById('maneuver-result').classList.remove('alert-danger');
-            document.getElementById('maneuver-result').classList.add('alert-dark');
+            panel.classList.remove('d-none');
+            panel.classList.toggle('border-danger', !result.success);
+            panel.classList.toggle('border-success', Boolean(result.success));
+            document.getElementById('res-details').classList.toggle('d-none', !result.success);
+            const error = typeof result.detail === 'string' ? result.detail : 'Manevra hesaplanamadı.';
+            show('res-msg', result.message || error);
+            if (!result.success) return;
 
-            document.getElementById('res-burn').innerText = formatUtcTime(result.burn_time) + " UTC";
-            document.getElementById('res-dv').innerText = result.dv_magnitude_m_s.toFixed(5) + " m/s";
-            document.getElementById('res-dist').innerText = result.predicted_miss_km.toFixed(4) + " km";
-            document.getElementById('res-msg').innerText = result.message;
-
-        } else {
-            document.getElementById('maneuver-result').classList.remove('d-none');
-            document.getElementById('maneuver-result').classList.remove('alert-dark');
-            document.getElementById('maneuver-result').classList.add('alert-danger');
-
-            document.getElementById('res-msg').innerText = "HATA: " + (result.message || result.detail || 'Manevra hesaplanamadı.');
-            document.getElementById('res-burn').innerText = "-";
-            document.getElementById('res-dv').innerText = "-";
-            document.getElementById('res-dist').innerText = "-";
+            const { radial, along_track: alongTrack, cross_track: crossTrack } = result.dv_rtn_m_s;
+            show('res-burn', result.burn_time ? `${formatUtcTime(result.burn_time)} UTC` : '—');
+            show('res-dv', `${result.dv_magnitude_m_s.toFixed(3)} m/s`);
+            show('res-dv-rtn', `R ${radial.toFixed(3)} · T ${alongTrack.toFixed(3)} · N ${crossTrack.toFixed(3)}`);
+            show('res-dist', `${result.predicted_miss_km.toFixed(2)} km`);
+            show('res-pc', html`${formatProbability(result.probability_before)} → ${formatProbability(result.probability_after)}`);
         }
-
-    } catch(e) {
-        showLoading(false);
-        alert("Hata: " + e);
-    }
-}
 
         function updateTLEs() {
             return startJob('/tle/refresh');

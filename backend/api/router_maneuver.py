@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Optional
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
@@ -15,19 +16,29 @@ class ManeuverRequest(BaseModel):
     target_miss_km: float = Field(1.0, gt=0, le=100)
 
 
+class DeltaV(BaseModel):
+    """Burn components in the orbit frame at the burn time."""
+    radial: float
+    along_track: float
+    cross_track: float
+
+
 class ManeuverResponse(BaseModel):
     success: bool
-    burn_time: str
-    tca_original: str
-    predicted_miss_km: float
-    dv_vector_m_s: list
-    dv_magnitude_m_s: float
     message: str
+    burn_time: Optional[str]  # None when no burn is needed.
+    tca_original: str
+    tca_predicted: str
+    predicted_miss_km: float
+    dv_magnitude_m_s: float
+    dv_rtn_m_s: DeltaV
+    probability_before: float
+    probability_after: float
 
 
 @router.post("/calculate", response_model=ManeuverResponse)
 def calculate_maneuver(req: ManeuverRequest):
-    """Compute the minimum-ΔV avoidance burn for a conjunction."""
+    """Plan the smallest burn that brings the miss distance and collision probability to a safe level."""
     return maneuver_service.calculate_avoidance_maneuver(
         primary_norad_id=req.primary_norad_id,
         secondary_norad_id=req.secondary_norad_id,

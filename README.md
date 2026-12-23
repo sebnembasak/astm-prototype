@@ -19,8 +19,8 @@ Frontend ise etkileşimli bir Dashboard, Uydu Kataloğu ve Canlı Harita Görsel
     * **Çarpışma Olasılığı (Pc):** Her yakınlaşma için kısa süreli karşılaşma varsayımıyla (Chan serisinin ilk terimi) hesaplanır (`processing/collision_probability.py`). TLE'ler kovaryans içermediğinden konum hatası TLE yaşından varsayılır.
     * **Veri Tazeliği:** TLE'si 3 günden eski nesneler taranmaz ve sayıları sonuçta bildirilir.
 * **Manevra Optimizasyonu (Maneuver Optimization):**
-    * Çarpışma riskini azaltmak için gereken minimum DeltaV (yakıt maliyeti) vektörünü bulmak için kısıtlanmış L-BFGS-B (Box-Constrained Broyden–Fletcher–Goldfarb–Shanno) algoritmasını kullanır.
-    * Manevra, TCA'dan belirli bir süre önce (örneğin 1 saat) yapılan anlık (impulsive) bir hız değişimi olarak modellenir.
+    * Hem hedef mesafeyi hem de 10⁻⁵ çarpışma olasılığını sağlayan en küçük DeltaV'yi arar; ateşleme zamanını (10 dakika sonrası ile TCA'dan 10 dakika öncesi arası) ve yönünü birlikte seçer.
+    * Manevra anlık (impulsive) bir hız değişimi olarak modellenir, RTN çerçevesinde raporlanır ve en yakın geçiş manevradan sonra yeniden aranır.
 * **Veri Yönetimi:** SQLite veritabanı kullanarak TLE verilerini ve çarpışma uyarılarını kaydeder.
 
 ### Yapay Zeka ve SSA (Uzay Durum Farkındalığı) Modülü
@@ -205,7 +205,7 @@ başlatılmaz, süren işin `id`'si döner.
 | **Koordinat Dönüşümü** | `processing/coord_utils.py` | TEME (uzay) koordinatlarını haritada çizmek için Lat/Lon/Alt (Dünya yüzeyi) değerlerine çevirir        |
 | **Yörünge Elemanları** | `processing/orbital_elements.py` | TLE'den ortalama eğim, dış merkezlik, periyot ve irtifa değerlerini hesaplar |
 | **Budama (Pruner)** | `processing/pruner.py` | **cKDTree** kullanarak iki saatlik pencere boyunca birbirine yaklaşan aday çiftleri hızlıca seçer |
-| **Manevra Optimizasyonu** | `planner/optimizer.py` | **Scipy.optimize** (L-BFGS-B) kullanarak çarpışma sonrası güvenli mesafeyi sağlayan minimum DeltaV değerini bulur |
+| **Manevra Optimizasyonu** | `planner/optimizer.py` | Mesafe ve çarpışma olasılığı hedefini sağlayan en küçük DeltaV'yi ve ateşleme zamanını bulur |
 | **Manevra Tespiti** | `processing/maneuver_detection.py` | Ardışık TLE'lerin mean orbital elementlerinden (faz-bağımsız) fizik tabanlı ΔV tahminiyle geçmiş manevraları tespit eder |
 | **Yer İstasyonu Görüş Geometrisi** | `processing/ground_station.py` | TEME konumundan topocentric elevasyon açısı hesaplar, AOS/LOS geçiş pencerelerini bulur |
 | **Çakışma Tespiti (İstasyon)** | `processing/schedule_conflict.py` | Aynı istasyonda zaman içinde örtüşen geçiş pencerelerini ve çakışma oranını tespit eder |
@@ -214,7 +214,7 @@ başlatılmaz, süren işin `id`'si döner.
 
 ## Test ve Doğrulama
 
-Çekirdek uzay mekaniği modülleri (`processing/conjunction.py`, `planner/optimizer.py`) için `tests/` dizininde deterministik birim testleri bulunur. Testler, gerçek SGP4/poliastro çağrıları yerine doğrusal hareket varsayan sahte (mock) propagator fonksiyonları kullanarak el ile doğrulanabilir kapalı-form sonuçlar üzerinden çalışır:
+Çekirdek uzay mekaniği modülleri (`processing/conjunction.py`, `planner/optimizer.py`) için `tests/` dizininde deterministik birim testleri bulunur. Testler, SGP4 yerine doğrusal veya iki cisim hareketi kullanan basit propagator fonksiyonlarıyla, el ile doğrulanabilir kapalı-form sonuçlar üzerinden çalışır:
 
 ```bash
 pytest tests/ -v
@@ -292,7 +292,7 @@ Bir risk satırındaki "araç" ikonuyla açılan, hedef güvenli mesafe girilen 
 
 ### Kaçınma Manevrası — Sonuç
 ![Kaçınma Manevrası Sonuç](docs/Screenshots_v2/08_kacinma_manevrasi_sonuc.png "Kaçınma manevrası sonucu")
-`scipy.optimize` L-BFGS-B ile bulunan optimum ateşleme zamanı, gereken Delta-V ve yeni mesafe — gerçek sayısal optimizasyon çıktısı.
+Ateşleme zamanı, gereken Delta-V ve yeni mesafe. Görüntü önceki sürümden; ekranda artık Delta-V'nin RTN bileşenleri ve çarpışma olasılığının manevra öncesi ve sonrası da gösterilir.
 
 ### Kenetlenme & Formasyon
 ![Kenetlenme](docs/Screenshots_v2/09_kenetlenme_formasyon.png "Kenetlenme ve Formasyon uçuşu")

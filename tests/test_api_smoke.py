@@ -18,7 +18,7 @@ from tests.tle_samples import GOES_16, ISS, ISS_EPOCH, with_elements, with_norad
 SSO = with_elements(with_norad_id(ISS, 90001, "SSO SAT"), inclination_deg=97.8, mean_motion=14.9)
 CLONE = with_norad_id(ISS, 99001, "ISS CLONE")
 STATION = {"name": "Ankara", "lat": 39.9, "lon": 32.8}
-MANEUVER = {"primary_norad_id": 25544, "secondary_norad_id": 99001, "tca": "2026-07-01T06:00:00Z"}
+MANEUVER = {"primary_norad_id": 25544, "secondary_norad_id": 90001, "tca": "2026-07-01T06:00:00Z"}
 
 # (method, route path): (request path, JSON body, keys expected in the response or its first element)
 REQUESTS = {
@@ -34,7 +34,7 @@ REQUESTS = {
     ),
     ("GET", "/conjunctions/alerts"): ("/conjunctions/alerts?type=DOCKING", None, {"items", "total"}),
     ("POST", "/maneuver/calculate"): (
-        "/maneuver/calculate", MANEUVER, {"success", "burn_time", "dv_vector_m_s", "predicted_miss_km"},
+        "/maneuver/calculate", MANEUVER, {"success", "burn_time", "dv_rtn_m_s", "probability_after"},
     ),
     ("GET", "/maneuver-detection/events"): (
         "/maneuver-detection/events?norad_id=25544", None, {"items", "total"},
@@ -82,6 +82,7 @@ def populated_client(client, monkeypatch):
     monkeypatch.setattr("service.maintenance_service.utc_now", lambda: ISS_EPOCH)
     monkeypatch.setattr("service.capacity_planning_service.utc_now", lambda: ISS_EPOCH)
     monkeypatch.setattr("backend.api.router_propagate.utc_now", lambda: ISS_EPOCH)
+    monkeypatch.setattr("service.maneuver_service.utc_now", lambda: ISS_EPOCH)
 
     save_tles([with_elements(ISS, epoch=26181.5, mean_motion=15.48)])
     save_tles([ISS, CLONE, SSO, GOES_16])
@@ -123,6 +124,16 @@ def test_every_endpoint_returns_the_expected_fields(populated_client):
         assert expected <= set(first), path
         if "items" in expected:
             assert payload["total"] == len(payload["items"]) > 0, path
+
+
+@pytest.mark.parametrize("change", [
+    {"tca": "2026-07-01T06:10:00+03:00"},  # Ten minutes after the current time.
+    {"secondary_norad_id": 99001},  # Flies together with the primary.
+])
+def test_impossible_maneuver_returns_422(populated_client, change):
+    response = populated_client.post("/maneuver/calculate", json=MANEUVER | change)
+
+    assert response.status_code == 422, response.text
 
 
 def test_every_background_operation_returns_its_result(populated_client, run_job):

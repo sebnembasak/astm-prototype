@@ -15,7 +15,6 @@ dependencies = [
     "joblib>=1.5",
     "numpy>=1.26",
     "pandas>=2.2",
-    "poliastro>=0.7",
     "pydantic>=2.5",
     "pydantic-settings>=2.1",
     "scikit-learn>=1.8",

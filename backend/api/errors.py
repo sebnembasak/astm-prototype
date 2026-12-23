@@ -7,12 +7,19 @@ from fastapi.responses import JSONResponse
 
 from ingest.tle_fetcher import TleIngestError
 from processing.errors import InvalidTleError, PropagationError
-from service.errors import EmptyCatalogueError, NotFoundError, SSANotReadyError, UnknownStationError
+from service.errors import (
+    EmptyCatalogueError,
+    ManeuverNotPossibleError,
+    NotFoundError,
+    SSANotReadyError,
+    UnknownStationError,
+)
 
 ERROR_STATUS: Dict[Type[Exception], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
     SSANotReadyError: status.HTTP_409_CONFLICT,
     UnknownStationError: status.HTTP_422_UNPROCESSABLE_ENTITY,
+    ManeuverNotPossibleError: status.HTTP_422_UNPROCESSABLE_ENTITY,
     InvalidTleError: status.HTTP_422_UNPROCESSABLE_ENTITY,
     PropagationError: status.HTTP_422_UNPROCESSABLE_ENTITY,
     TleIngestError: status.HTTP_502_BAD_GATEWAY,

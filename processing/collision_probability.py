@@ -18,13 +18,18 @@ ALONG_TRACK_ERROR_LOW_ORBIT_KM = (0.30, 1.20)  # Drag dominates below the limit.
 LOW_ORBIT_RADIUS_KM = EARTH_RADIUS_KM + 600.0
 
 
+def rtn_axes(r_km: np.ndarray, v_km_s: np.ndarray) -> np.ndarray:
+    """Radial, along-track and cross-track unit vectors, as matrix rows."""
+    radial = r_km / np.linalg.norm(r_km)
+    normal = np.cross(r_km, v_km_s)
+    normal = normal / np.linalg.norm(normal)
+    return np.array([radial, np.cross(normal, radial), normal])
+
+
 def tle_position_covariance(r_km: np.ndarray, v_km_s: np.ndarray, age_days: float) -> np.ndarray:
     """Assumed 3x3 position covariance (km^2) of a TLE state, in the frame of the state."""
     radius = np.linalg.norm(r_km)
-    radial = r_km / radius
-    normal = np.cross(r_km, v_km_s)
-    normal = normal / np.linalg.norm(normal)
-    axes = np.array([radial, np.cross(normal, radial), normal])
+    axes = rtn_axes(r_km, v_km_s)
 
     along_track = ALONG_TRACK_ERROR_LOW_ORBIT_KM if radius < LOW_ORBIT_RADIUS_KM else ALONG_TRACK_ERROR_KM
     sigmas = np.array([
@@ -32,6 +37,13 @@ def tle_position_covariance(r_km: np.ndarray, v_km_s: np.ndarray, age_days: floa
         for at_epoch, per_day in (RADIAL_ERROR_KM, along_track, CROSS_TRACK_ERROR_KM)
     ])
     return axes.T @ np.diag(sigmas ** 2) @ axes
+
+
+def encounter_plane(dv_km_s: np.ndarray) -> np.ndarray:
+    """Two unit vectors perpendicular to the relative velocity, as matrix rows."""
+    direction = dv_km_s / np.linalg.norm(dv_km_s)
+    # The last two right singular vectors span the plane perpendicular to the direction.
+    return np.linalg.svd(direction[np.newaxis])[2][1:]
 
 
 def collision_probability(
@@ -48,12 +60,30 @@ def collision_probability(
         dv_km_s: Relative velocity at the closest approach.
         covariance_km2: Sum of both position covariances.
     """
-    direction = dv_km_s / np.linalg.norm(dv_km_s)
-    # The last two right singular vectors span the plane perpendicular to the direction.
-    plane = np.linalg.svd(direction[np.newaxis])[2][1:]
+    plane = encounter_plane(dv_km_s)
     miss = plane @ dr_km
     projected = plane @ covariance_km2 @ plane.T
 
     distance_sq = float(miss @ np.linalg.solve(projected, miss))
-    size = radius_km ** 2 / math.sqrt(np.linalg.det(projected))
-    return math.exp(-distance_sq / 2) * -math.expm1(-size / 2)
+    return math.exp(-distance_sq / 2) * _direct_hit_probability(projected, radius_km)
+
+
+def distance_for_probability(
+        directions: np.ndarray, projected_km2: np.ndarray, probability: float, radius_km: float = COMBINED_RADIUS_KM,
+) -> np.ndarray:
+    """Miss distance (km) at which the collision probability drops to ``probability``.
+
+    Args:
+        directions: Unit vectors in the encounter plane, shape ``(2, n)``.
+        projected_km2: Combined 2x2 covariance in the encounter plane.
+        probability: Collision probability to reach.
+    """
+    ratio = _direct_hit_probability(projected_km2, radius_km) / probability
+    if ratio <= 1.0:
+        return np.zeros(directions.shape[1])
+    per_km_sq = np.sum(directions * np.linalg.solve(projected_km2, directions), axis=0)
+    return np.sqrt(2.0 * math.log(ratio) / per_km_sq)
+
+
+def _direct_hit_probability(projected_km2: np.ndarray, radius_km: float) -> float:
+    return -math.expm1(-radius_km ** 2 / math.sqrt(np.linalg.det(projected_km2)) / 2)

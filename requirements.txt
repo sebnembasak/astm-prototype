@@ -11,30 +11,17 @@ anyio==4.11.0
     #   httpcore
     #   starlette
 astropy==7.1.1
-    # via
-    #   astm-prototype (pyproject.toml)
-    #   poliastro
+    # via astm-prototype (pyproject.toml)
 astropy-iers-data==0.2025.11.10.0.38.31
     # via astropy
-beautifulsoup4==4.14.2
-    # via poliastro
 certifi==2025.11.12
     # via
     #   httpcore
     #   httpx
-    #   requests
-charset-normalizer==3.4.4
-    # via requests
 click==8.3.1
     # via uvicorn
-contourpy==1.3.3
-    # via matplotlib
-cycler==0.12.1
-    # via matplotlib
 fastapi==0.109.1
     # via astm-prototype (pyproject.toml)
-fonttools==4.61.0
-    # via matplotlib
 h11==0.14.0
     # via
     #   httpcore
@@ -47,45 +34,21 @@ idna==3.11
     # via
     #   anyio
     #   httpx
-    #   requests
 joblib==1.5.3
     # via
     #   astm-prototype (pyproject.toml)
     #   scikit-learn
-jplephem==2.23
-    # via poliastro
-kiwisolver==1.4.9
-    # via matplotlib
-llvmlite==0.45.1
-    # via numba
-matplotlib==3.10.7
-    # via poliastro
-numba==0.62.1
-    # via poliastro
 numpy==1.26.0
     # via
     #   astm-prototype (pyproject.toml)
     #   astropy
-    #   contourpy
-    #   jplephem
-    #   matplotlib
-    #   numba
     #   pandas
-    #   poliastro
     #   pyerfa
     #   scikit-learn
     #   scipy
 packaging==25.0
-    # via
-    #   astropy
-    #   matplotlib
+    # via astropy
 pandas==2.2.0
-    # via
-    #   astm-prototype (pyproject.toml)
-    #   poliastro
-pillow==12.0.0
-    # via matplotlib
-poliastro==0.7.0
     # via astm-prototype (pyproject.toml)
 pydantic==2.5.0
     # via
@@ -98,26 +61,19 @@ pydantic-settings==2.2.1
     # via astm-prototype (pyproject.toml)
 pyerfa==2.0.1.5
     # via astropy
-pyparsing==3.2.5
-    # via matplotlib
 python-dateutil==2.9.0.post0
-    # via
-    #   matplotlib
-    #   pandas
+    # via pandas
 python-dotenv==1.2.4
     # via pydantic-settings
 pytz==2025.2
     # via pandas
 pyyaml==6.0.3
     # via astropy
-requests==2.32.5
-    # via poliastro
 scikit-learn==1.8.0
     # via astm-prototype (pyproject.toml)
 scipy==1.16.3
     # via
     #   astm-prototype (pyproject.toml)
-    #   poliastro
     #   scikit-learn
 sgp4==2.20
     # via astm-prototype (pyproject.toml)
@@ -128,8 +84,6 @@ sniffio==1.3.1
     #   anyio
     #   httpcore
     #   httpx
-soupsieve==2.8
-    # via beautifulsoup4
 starlette==0.35.1
     # via fastapi
 threadpoolctl==3.6.0
@@ -137,13 +91,10 @@ threadpoolctl==3.6.0
 typing-extensions==4.15.0
     # via
     #   anyio
-    #   beautifulsoup4
     #   fastapi
     #   pydantic
     #   pydantic-core
 tzdata==2025.2
     # via pandas
-urllib3==2.5.0
-    # via requests
 uvicorn==0.58.0
     # via astm-prototype (pyproject.toml)

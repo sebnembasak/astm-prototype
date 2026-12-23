@@ -8,6 +8,10 @@ Tarama iki saatlik pencerenin tamamını kapsar, ancak sonuçların doğruluğu 
 
 Her çift, penceredeki en yakın geçişiyle bir kez raporlanır; aynı çiftin iki saat içindeki diğer geçişleri listelenmez.
 
+## Kaçınma Manevrası
+
+`planner/optimizer.py` tek bir anlık ateşleme planlar. Ateşleme hatası, itki süresi ve yakıt bütçesi modellenmez; manevranın başka nesnelerle yeni bir yakınlaşma yaratıp yaratmadığı ve aynı çiftin daha sonraki geçişleri kontrol edilmez. Sonuç, varsayılan TLE konum hatasına dayanır (bkz. Çarpışma olasılığı girdileri).
+
 ## Kenetli Nesnelerde Epoch Tutarsızlığı Artefaktı
 
 Çin Uzay İstasyonu (CSS) gibi fiziksel olarak kenetli/dokunmuş modül grupları (örn. CSS-TIANHE, CSS-MENGTIAN, CSS-WENTIAN, TIANZHOU-10, SHENZHOU-23), Celestrak kataloğunda her modül için ayrı bir NORAD ID ile listelenir, ancak Celestrak bu modüllere genellikle istasyonun TEK bir takip çözümünü (aynı inklinasyon, RAAN, eksantriklik, argüman, mean anomaly) kopyalar. Aynı kenetli grup içindeki TLE'lerin **epoch'u farklı zamanlarda güncellenebilir** (gözlemlenen örnekte iki alt-küme arası ~16.9 saatlik epoch farkı).

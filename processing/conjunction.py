@@ -67,6 +67,14 @@ def refine_tca(
     return tca, propagate_func(satrec1, tca), propagate_func(satrec2, tca)
 
 
+def combined_covariance(satrec1, satrec2, tca: datetime, state1: StateVector, state2: StateVector) -> np.ndarray:
+    """Sum of the position covariances assumed for both objects at ``tca``."""
+    return (
+        tle_position_covariance(*state1, tle_age_days(satrec1, tca))
+        + tle_position_covariance(*state2, tle_age_days(satrec2, tca))
+    )
+
+
 def is_geostationary(satrec) -> bool:
     """Near-circular orbit with a period close to one sidereal day."""
     return float(satrec.no_kozai) < GEO_MEAN_MOTION_MAX_RAD_MIN and float(satrec.ecco) < GEO_ECCENTRICITY_MAX
@@ -119,10 +127,7 @@ def assess_pair(
 
     probability = None
     if event_type == "COLLISION":
-        covariance = (
-            tle_position_covariance(r1, v1, tle_age_days(satrec1, tca))
-            + tle_position_covariance(r2, v2, tle_age_days(satrec2, tca))
-        )
+        covariance = combined_covariance(satrec1, satrec2, tca, (r1, v1), (r2, v2))
         probability = collision_probability(r2 - r1, v2 - v1, covariance)
 
     return Conjunction(
