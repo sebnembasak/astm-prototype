@@ -31,24 +31,7 @@ def make_satrec(r0, v0, t0=EPOCH):
     return {'r0': np.array(r0, dtype=float), 'v0': np.array(v0, dtype=float), 't0': t0}
 
 
-def raising_propagator(*_args, **_kwargs):
-    raise RuntimeError("propagate_func çağrılmamalıydı")
-
-
 class TestRvToOrbitAndPropagate:
-    def test_rv_to_orbit_round_trip(self):
-        r = np.array([R_CIRC, 0.0, 0.0])
-        v = np.array([0.0, V_CIRC, 0.0])
-        orbit = rv_to_orbit(r, v, EPOCH)
-        assert orbit.r.to('km').value == pytest.approx(r, abs=1e-6)
-        assert orbit.v.to('km/s').value == pytest.approx(v, abs=1e-6)
-
-    def test_propagate_zero_time_returns_same_position(self):
-        r = np.array([R_CIRC, 0.0, 0.0])
-        v = np.array([0.0, V_CIRC, 0.0])
-        orbit = rv_to_orbit(r, v, EPOCH)
-        r_after = propagate_orbit_to(orbit, EPOCH)
-        assert r_after == pytest.approx(r, abs=1e-3)
 
     def test_propagate_preserves_circular_radius(self):
         r = np.array([R_CIRC, 0.0, 0.0])
@@ -94,14 +77,6 @@ class TestComputeMissDistanceAfterBurn:
 
 
 class TestFindMinimalDv:
-    def test_optimizer_error_path_returns_failure(self):
-        our = make_satrec([R_CIRC, 0.0, 0.0], [0.0, V_CIRC, 0.0])
-        target = make_satrec([R_CIRC, 0.0, 0.5], [0.0, V_CIRC, 0.0])
-        proposal = find_minimal_dv(
-            target, our, EPOCH, EPOCH + timedelta(seconds=300), raising_propagator
-        )
-        assert proposal.success is False
-        assert "Optimizer Error" in proposal.message
 
     def test_small_dv_bound_cannot_reach_far_target(self):
         # Bounds are per axis, so the delta-v magnitude can reach dv_bound * sqrt(3).

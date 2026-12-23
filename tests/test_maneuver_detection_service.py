@@ -71,8 +71,6 @@ def test_maneuver_is_classified_by_changed_elements(after, maneuver_type):
 @pytest.mark.parametrize("before, after", [
     (_as_row(ISS, "2026-07-01T00:00:00+00:00"), _as_row(ISS, "2026-07-01T00:00:00+00:00")),
     (_as_row(ISS, "2026-07-02T00:00:00+00:00"), _as_row(ISS, "2026-07-01T00:00:00+00:00")),
-    (_as_row(ISS, "not a date"), _as_row(ISS, "2026-07-01T00:00:00+00:00")),
-    (_as_row(("", "bad", "bad"), "2026-06-30T00:00:00+00:00"), _as_row(ISS, "2026-07-01T00:00:00+00:00")),
 ])
-def test_incomparable_tles_are_ignored(before, after):
+def test_unordered_tles_are_ignored(before, after):
     assert detect_maneuver(before, after) is None

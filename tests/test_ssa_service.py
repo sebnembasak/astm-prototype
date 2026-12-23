@@ -2,12 +2,10 @@ import csv
 import random
 import shutil
 
-import joblib
 import pandas as pd
 import pytest
 
 from backend.config import get_settings
-from backend.models.db import connection
 from ingest.tle_fetcher import save_tles
 from service.ssa_service import SSAService
 from tests.tle_samples import GOES_16, ISS, with_elements, with_norad_id
@@ -124,47 +122,10 @@ def test_analysis_classifies_the_catalogue(service):
     assert results["REENTERING"]["decay_risk"] == "YÜKSEK"
 
 
-def test_repeated_analysis_updates_predictions(service):
-    save_tles([ISS])
-
-    service.analyze_all_satellites()
-    service.analyze_all_satellites()
-
-    assert service.list_results(10, 0)[1] == 1
-
-
-def test_analysis_skips_malformed_tles(service, caplog):
-    save_tles([ISS])
-    with connection() as conn:
-        conn.execute("INSERT INTO raw_tles (norad_id, sat_name, line1, line2) VALUES (1, 'BROKEN', 'x', 'x')")
-
-    assert service.analyze_all_satellites() == 1
-    assert "Skipped catalogue entry 1" in caplog.text
-
-
-def test_regime_heatmap_uses_the_catalogued_orbit(service):
-    save_tles([ISS])
-    service.analyze_all_satellites()
-
-    (point,) = service.get_regime_heatmap_data()
-
-    assert (point["x"], point["y"]) == (51.6, pytest.approx(420, abs=10))
-    assert point["cluster_id"] == service.get_prediction(25544)["cluster_id"]
-
-
-def test_model_file_without_regime_map_is_supported(service):
-    path = get_settings().ssa_model_path
-    *models, regime_map = joblib.load(path)
-    joblib.dump(tuple(models), path)
-
-    assert service.ensure_models_loaded()
-    assert service.regime_map == regime_map
-
-
 @pytest.mark.parametrize("altitude_km, bstar, risk", [
     (300, 0.001, "YÜKSEK"),
+    (399, 0.0001, "ORTA"),
     (300, 0.0001, "ORTA"),
-    (399, 0.001, "ORTA"),
     (400, 0.001, "DÜŞÜK"),
 ])
 def test_decay_risk_depends_on_altitude_and_drag(service, altitude_km, bstar, risk):

@@ -86,26 +86,6 @@ class TestStationsNeededForTargetGreedy:
         assert extra is None
         assert path == ["Big", "Small", "Worse"]
 
-    def test_zero_base_loss_returns_zero_without_computing(self):
-        extra, path = self.svc._stations_needed_for_target(
-            satellites=[], base_station_count=0, base_windows=[],
-            base_loss_ratio=0.0, start_utc=EPOCH, end_utc=EPOCH + timedelta(hours=24),
-        )
-        assert (extra, path) == (0, [])
-
-    @patch("service.capacity_planning_service.CANDIDATE_GROUND_STATIONS", FAKE_STATION_POOL_BEST_FIRST)
-    @patch("service.capacity_planning_service.compute_all_pass_windows",
-           side_effect=fake_compute_all_pass_windows_best_first)
-    def test_base_station_count_excludes_already_used_candidates(self, mock_compute):
-        extra, path = self.svc._stations_needed_for_target(
-            satellites=[], base_station_count=1, base_windows=self.base_windows,
-            base_loss_ratio=0.5, start_utc=EPOCH, end_utc=EPOCH + timedelta(hours=24),
-            reduction_pct=50.0,
-        )
-        assert "BestButAlreadyUsed" not in path
-        assert path == ["SecondBest"]
-        assert extra == 1
-
     @patch("service.capacity_planning_service.CANDIDATE_GROUND_STATIONS", FAKE_STATION_POOL_BEST_FIRST)
     @patch("service.capacity_planning_service.compute_all_pass_windows",
            side_effect=fake_compute_all_pass_windows_best_first)

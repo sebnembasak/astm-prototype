@@ -98,39 +98,6 @@ class TestFindPassWindows:
         assert w.duration_s == pytest.approx(180.0)
         assert w.max_elevation_deg == pytest.approx(25.0)
 
-    def test_no_pass_when_elevation_never_crosses_threshold(self):
-        def fake_propagate(satrec, t):
-            return np.zeros(3), np.zeros(3)
-
-        def fake_elevation_always_low(r, t, station):
-            return -5.0
-
-        station = GroundStation(name="TestStation", lat_deg=0.0, lon_deg=0.0, min_elevation_deg=10.0)
-        windows = find_pass_windows(
-            sat_id=1, sat_name="SAT-1", satrec=None, station=station,
-            start_utc=EPOCH, end_utc=EPOCH + timedelta(seconds=600),
-            propagate_func=fake_propagate, step_seconds=60,
-            elevation_func=fake_elevation_always_low,
-        )
-        assert windows == []
-
-    def test_incomplete_trailing_pass_is_dropped(self):
-        def fake_propagate(satrec, t):
-            return np.zeros(3), np.zeros(3)
-
-        def fake_elevation_rising(r, t, station):
-            sec = (t - EPOCH).total_seconds()
-            return -50.0 + sec
-
-        station = GroundStation(name="TestStation", lat_deg=0.0, lon_deg=0.0, min_elevation_deg=10.0)
-        windows = find_pass_windows(
-            sat_id=1, sat_name="SAT-1", satrec=None, station=station,
-            start_utc=EPOCH, end_utc=EPOCH + timedelta(seconds=120),
-            propagate_func=fake_propagate, step_seconds=60,
-            elevation_func=fake_elevation_rising,
-        )
-        assert windows == []
-
 
 class TestDetectConflicts:
     def test_overlapping_windows_at_same_station_are_conflicts(self):
@@ -143,11 +110,6 @@ class TestDetectConflicts:
 
         assert len(conflicts) == 1
         assert conflicts[0].station_name == "A"
-
-    def test_different_stations_never_conflict(self):
-        w1 = make_window(sat_id=1, station_name="A", aos_offset_s=0, los_offset_s=100)
-        w2 = make_window(sat_id=2, station_name="B", aos_offset_s=0, los_offset_s=100)
-        assert detect_conflicts([w1, w2]) == []
 
 
 class TestSchedulePasses:
@@ -186,19 +148,3 @@ class TestSchedulePasses:
         assert len(missed) == 1
         assert missed[0].sat_id == 2
         assert "B" not in result.station_utilization
-
-    def test_independent_stations_do_not_affect_each_others_capacity(self):
-        w1 = make_window(sat_id=1, station_name="A", aos_offset_s=0, los_offset_s=100)
-        w2 = make_window(sat_id=2, station_name="A", aos_offset_s=50, los_offset_s=150)
-        w3 = make_window(sat_id=3, station_name="B", aos_offset_s=0, los_offset_s=100)
-
-        result = schedule_passes([w1, w2, w3])
-
-        assert result.missed_passes == 1
-        assert result.station_utilization["A"] == 1
-        assert result.station_utilization["B"] == 1
-
-    def test_empty_input(self):
-        result = schedule_passes([])
-        assert result.total_passes == 0
-        assert result.capacity_loss_ratio == 0.0

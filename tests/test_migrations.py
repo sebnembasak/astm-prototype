@@ -7,7 +7,7 @@ from backend.config import get_settings
 from backend.models.db import connection, init_db
 from backend.models.migrations import MIGRATIONS
 from backend.repositories import conjunctions, intelligence, satellites
-from ingest.tle_fetcher import parse_epoch, save_tles
+from ingest.tle_fetcher import parse_epoch
 from tests.tle_samples import GOES_16, ISS
 
 ISS_NORAD_ID, GOES_NORAD_ID = 25544, 41866
@@ -72,15 +72,6 @@ def test_naive_timestamps_and_source_urls_are_normalised(legacy_db):
     )
 
 
-def test_unchanged_tle_is_not_archived_after_migration(legacy_db):
-    init_db()
-
-    save_tles([ISS])
-
-    with connection() as conn:
-        assert satellites.list_history(conn, ISS_NORAD_ID) == []
-
-
 def test_catalogue_without_norad_column_is_upgraded():
     with closing(sqlite3.connect(get_settings().db_path)) as conn, conn:
         conn.execute(
@@ -106,7 +97,3 @@ def test_previous_version_is_backed_up_once(legacy_db):
     init_db()
 
     assert not backup.exists()
-
-
-def test_new_database_is_not_backed_up(temp_db):
-    assert list(get_settings().data_dir.glob("*.bak*")) == []

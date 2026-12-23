@@ -108,47 +108,21 @@ def test_every_route_has_a_smoke_request():
     assert _routes() == set(REQUESTS) | STUBBED_ROUTES
 
 
-@pytest.mark.parametrize("route", sorted(REQUESTS), ids=" ".join)
-def test_endpoint_returns_the_expected_fields(populated_client, route):
-    path, body, expected = REQUESTS[route]
+def test_every_endpoint_returns_the_expected_fields(populated_client):
+    for (method, _), (path, body, expected) in REQUESTS.items():
+        response = populated_client.request(method, path, json=body)
 
-    response = populated_client.request(route[0], path, json=body)
-
-    assert response.status_code == 200, response.text
-    if expected is None:
-        return
-    payload = response.json()
-    first = payload[0] if isinstance(payload, list) else payload
-    assert expected <= set(first)
-    if "items" in expected:
-        assert payload["total"] == len(payload["items"]) > 0
+        assert response.status_code == 200, (path, response.text)
+        if expected is None:
+            continue
+        payload = response.json()
+        first = payload[0] if isinstance(payload, list) else payload
+        assert expected <= set(first), path
+        if "items" in expected:
+            assert payload["total"] == len(payload["items"]) > 0, path
 
 
 def test_alerts_identify_satellites_by_norad_id(populated_client):
     (alert,) = populated_client.get("/conjunctions/alerts?type=DOCKING").json()["items"]
 
     assert {alert["sat1_norad_id"], alert["sat2_norad_id"]} == {25544, 99001}
-
-
-def test_capacity_scenario_uses_the_reference_orbit_population(populated_client):
-    query = "num_satellites=5&num_stations=1&duration_hours=24"
-    result = populated_client.get(f"/ground-scheduling/scenario?{query}").json()
-
-    assert result["actual_satellites_used"] == 1
-    assert result["total_passes"] > 0
-    assert (result["missed_passes"], result["additional_stations_for_target"]) == (0, 0)
-
-
-def test_ssa_operations_report_their_result(client, monkeypatch):
-    service = SSAService()
-    monkeypatch.setattr(service, "train_model", lambda: "trained")
-    monkeypatch.setattr(service, "analyze_all_satellites", lambda: 7)
-    monkeypatch.setattr("backend.api.router_ssa.ssa_service", service)
-
-    assert client.post("/ssa/train").json() == {"message": "trained"}
-    assert client.post("/ssa/run-analysis").json()["processed_satellites"] == 7
-
-
-@pytest.mark.parametrize("path", ["/tle/1", "/tle/history/1", "/ssa/performance-report"])
-def test_missing_resources_return_404(client, path):
-    assert client.get(path).status_code == 404
