@@ -71,7 +71,7 @@ Bir yer istasyonunda planlanan bakım çalışmasının (anten söküm, yazılı
 
 * **B* → Ömür Dönüşümü:** 1976 US Standard Atmosphere piecewise-exponential atmosfer modeli (150–1000 km) ile TLE'deki B* sürüklenme katsayısından tahmini yörünge ömrü türetilir; ömre göre uyduya bir "kayıp önceliği" ağırlığı atanır (<180 gün → 3.0, 180-365 gün → 2.0, >365 gün → 1.0).
 * **B* Regresyonu:** B*, tek bir TLE anlık görüntüsü yerine `tle_history` tablosundaki geçmiş kayıtlara doğrusal regresyon uygulanarak hesaplanır — bozunma trendi hızlanan bir uydu daha yüksek ağırlık alır.
-* **Pencere Skorlama:** 7 günlük ufku 30 dakikalık adımlarla tarayarak her aday bakım penceresi için maliyet puanını (kayıp geçişlerin `süre × ağırlık` toplamı) hesaplar ve en iyi/en kötü zaman aralıklarını sıralar.
+* **Pencere Skorlama:** 7 günlük ufku 30 dakikalık adımlarla tarayarak her aday bakım penceresi için maliyet puanını (kayıp geçişlerin `süre × ağırlık` toplamı) hesaplar ve birbiriyle çakışmayan en iyi/en kötü üç zaman aralığını sıralar (uzun bakımlarda daha az olabilir).
 
 Detaylı doğrulama sonuçları: [RELEASE.md](RELEASE.md#bakım-etki-analizi-maintenance-impact-analyzer).
 

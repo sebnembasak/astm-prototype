@@ -3,7 +3,7 @@ import math
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 
@@ -137,6 +137,20 @@ def _weight_from_lifetime(lifetime_days: float) -> float:
     if lifetime_days < 365:
         return _WEIGHT_MED
     return _WEIGHT_LOW
+
+
+ScoredWindow = Tuple[float, datetime, List["PassLostDetail"]]  # Cost, start and lost passes.
+
+
+def _first_disjoint(ranked: Iterable[ScoredWindow], duration: timedelta, count: int) -> List[ScoredWindow]:
+    """Take up to ``count`` windows in ranking order, skipping any that overlaps an earlier choice."""
+    chosen: List[ScoredWindow] = []
+    for window in ranked:
+        if all(abs(window[1] - other[1]) >= duration for other in chosen):
+            chosen.append(window)
+            if len(chosen) == count:
+                break
+    return chosen
 
 
 @dataclass
@@ -332,7 +346,7 @@ class MaintenanceService:
             candidates.append(t)
             t += step
 
-        scored: List[Tuple[float, datetime, List[PassLostDetail]]] = []
+        scored: List[ScoredWindow] = []
         for win_start in candidates:
             cost, lost = self._score_window(win_start, win_start + duration, all_passes, weights)
             scored.append((cost, win_start, lost))
@@ -347,8 +361,8 @@ class MaintenanceService:
                 passes_lost_detail=sorted(lost, key=lambda p: p.aos),
             )
 
-        best  = [_rec(i + 1, *item) for i, item in enumerate(scored[:TOP_N])]
-        worst = [_rec(i + 1, *item) for i, item in enumerate(scored[-TOP_N:][::-1])]
+        best = [_rec(i, *item) for i, item in enumerate(_first_disjoint(scored, duration, TOP_N), start=1)]
+        worst = [_rec(i, *item) for i, item in enumerate(_first_disjoint(reversed(scored), duration, TOP_N), start=1)]
 
         return MaintenanceAnalysisResult(
             station_name=station.name,

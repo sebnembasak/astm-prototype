@@ -103,6 +103,9 @@ def test_analysis_ranks_windows_by_cost(service):
     assert best[0].cost_score <= best[1].cost_score <= best[2].cost_score
     assert worst[0].cost_score >= worst[1].cost_score >= worst[2].cost_score
     assert best[0].cost_score < worst[0].cost_score
+    for windows in (best, worst):
+        by_time = sorted(windows, key=lambda w: w.start_utc)
+        assert all(earlier.end_utc <= later.start_utc for earlier, later in zip(by_time, by_time[1:]))
     assert worst[0].passes_lost == len(worst[0].passes_lost_detail) > 0
 
 
