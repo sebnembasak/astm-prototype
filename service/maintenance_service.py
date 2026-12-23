@@ -2,7 +2,7 @@ import logging
 import math
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -13,6 +13,7 @@ from processing.errors import InvalidTleError
 from processing.ground_station import GroundStation, PassWindow, compute_all_pass_windows
 from processing.propagate_wrapper import propagate_satrec_single
 from processing.propagator import tle_to_satrec
+from processing.timeutil import parse_utc, utc_now
 from service.errors import EmptyCatalogueError, UnknownStationError
 from service.tle_service import tle_service
 
@@ -113,10 +114,7 @@ def _bstar_regression(norad_id: int, now_utc: datetime) -> Tuple[Optional[float]
     if not rows:
         return None, 0, "snapshot"
 
-    try:
-        ref_epoch = datetime.fromisoformat(rows[0]["epoch"])
-    except ValueError:
-        ref_epoch = datetime.strptime(rows[0]["epoch"][:19], "%Y-%m-%dT%H:%M:%S")
+    ref_epoch = parse_utc(rows[0]["epoch"])
 
     xs: List[float] = []
     ys: List[float] = []
@@ -126,11 +124,7 @@ def _bstar_regression(norad_id: int, now_utc: datetime) -> Tuple[Optional[float]
             bstar = float(st.bstar)
             if bstar <= 0:
                 continue
-            try:
-                epoch_t = datetime.fromisoformat(row["epoch"])
-            except ValueError:
-                epoch_t = datetime.strptime(row["epoch"][:19], "%Y-%m-%dT%H:%M:%S")
-            xs.append((epoch_t - ref_epoch).total_seconds() / 86400.0)
+            xs.append((parse_utc(row["epoch"]) - ref_epoch).total_seconds() / 86400.0)
             ys.append(bstar)
         except ValueError as exc:
             logger.warning("Skipped a history entry of NORAD %s: %s", norad_id, exc)
@@ -347,7 +341,7 @@ class MaintenanceService:
         if not satellites:
             raise EmptyCatalogueError("Katalogda uydu yok. Önce TLE verilerini güncelleyin.")
 
-        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        now_utc = utc_now()
         analysis_end = now_utc + timedelta(days=ANALYSIS_DAYS)
 
         weights, weight_details = self._build_weights(satellites, now_utc)

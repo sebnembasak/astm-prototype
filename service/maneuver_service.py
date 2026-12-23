@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from typing import Dict, Any
+from processing.timeutil import as_utc
 from service.errors import NotFoundError
 from service.tle_service import tle_service
 from planner.optimizer import find_minimal_dv
@@ -19,12 +20,13 @@ class ManeuverService:
         Args:
             sat_id_primary: Satellite performing the maneuver.
             sat_id_secondary: Conjunction counterpart (debris or satellite).
-            tca: Time of closest approach.
+            tca: Time of closest approach; a naive value is taken as UTC.
             target_miss_km: Required miss distance at TCA.
 
         Raises:
             NotFoundError: If either satellite does not exist.
         """
+        tca = as_utc(tca)
         sat1 = tle_service.get_satrec_by_id(sat_id_primary)
         sat2 = tle_service.get_satrec_by_id(sat_id_secondary)
 

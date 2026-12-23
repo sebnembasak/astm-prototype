@@ -5,6 +5,7 @@ from typing import List, Tuple
 from sgp4.api import Satrec, jday
 
 from processing.errors import InvalidTleError, PropagationError
+from processing.timeutil import as_utc
 
 EARTH_MU_KM3_S2 = 398600.4418
 EARTH_RADIUS_KM = 6378.137  # WGS84 equatorial radius
@@ -38,7 +39,8 @@ def orbit_params_from_tle(line1: str, line2: str) -> Tuple[float, float]:
 
 
 def utc_dt_to_jd(dt: datetime) -> Tuple[float, float]:
-    """Split Julian date ``(jd, fraction)`` for a UTC datetime, as expected by SGP4."""
+    """Split Julian date ``(jd, fraction)`` in UTC, as expected by SGP4."""
+    dt = as_utc(dt)
     return jday(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second + dt.microsecond * 1e-6)
 
 

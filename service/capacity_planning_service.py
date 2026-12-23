@@ -4,7 +4,7 @@ Measures the share of passes lost to station conflicts for satellite/station
 count combinations and searches for the extra stations needed to halve that loss.
 """
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import List, Optional, Tuple
 
 from backend.models.db import get_conn
@@ -19,6 +19,7 @@ from ground_scheduling_config import (
 from planner.ground_scheduler import schedule_passes
 from processing.ground_station import GroundStation, compute_all_pass_windows
 from processing.propagate_wrapper import propagate_satrec_single
+from processing.timeutil import utc_now
 from service.tle_service import tle_service
 
 
@@ -120,7 +121,7 @@ class CapacityPlanningService:
             duration_hours: int = DEFAULT_SCENARIO_DURATION_HOURS,
     ) -> ScenarioResult:
         """Compute capacity loss and the extra stations needed for one combination."""
-        start_utc = datetime.now(timezone.utc)
+        start_utc = utc_now()
         end_utc = start_utc + timedelta(hours=duration_hours)
 
         satellites = self._load_satellites(num_satellites)
@@ -162,7 +163,7 @@ class CapacityPlanningService:
 
     def save_scenario_results(self, scenario_label: str, num_stations: int, num_satellites: int) -> None:
         """Persist the schedule assignments of one scenario to ``scheduling_results``."""
-        start_utc = datetime.now(timezone.utc)
+        start_utc = utc_now()
         end_utc = start_utc + timedelta(hours=DEFAULT_SCENARIO_DURATION_HOURS)
 
         satellites = self._load_satellites(num_satellites)
@@ -170,7 +171,7 @@ class CapacityPlanningService:
         windows = compute_all_pass_windows(satellites, stations, start_utc, end_utc, propagate_satrec_single)
         result = schedule_passes(windows)
 
-        now = datetime.now(timezone.utc).isoformat()
+        now = utc_now().isoformat()
         conn = get_conn()
         cur = conn.cursor()
         for a in result.assignments:

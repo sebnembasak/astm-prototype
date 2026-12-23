@@ -1,9 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import List
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from processing.timeutil import utc_now
 from service.propagation_service import propagation_service
 
 MAX_DURATION_MINUTES = 1440
@@ -35,7 +36,7 @@ def propagate_satellite_path(
             detail=f"Requested track exceeds {MAX_POINTS} points; increase step_seconds or shorten the duration.",
         )
 
-    now = datetime.now(timezone.utc)
+    now = utc_now()
     end = now + timedelta(minutes=duration_minutes)
 
     return propagation_service.propagate_satellite(sat_id, now, end, step_seconds)

@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -10,6 +10,7 @@ from processing.conjunction import Conjunction, compute_conjunction_for_pair
 from processing.propagate_wrapper import propagate_satrec_single
 from processing.propagator import tle_to_satrec
 from processing.pruner import prune_pairs
+from processing.timeutil import utc_now
 from service.tle_service import tle_service
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ class ConjunctionService:
         Returns:
             Summary with ``status``, ``processed_pairs`` and ``alerts_saved``.
         """
-        epoch = analysis_start_time or datetime.now(timezone.utc)
+        epoch = analysis_start_time or utc_now()
         satrecs, states, names = self._load_initial_states(epoch)
         if len(states) < 2:
             return {"status": "insufficient_data", "processed_pairs": 0, "alerts_saved": 0}
@@ -52,7 +53,7 @@ class ConjunctionService:
         positions = {sat_id: r for sat_id, (r, _) in states.items()}
         candidate_pairs = prune_pairs(positions, radius_km=PRUNE_RADIUS_KM)
         window_sec = duration_hours * 3600.0
-        created_at = datetime.now(timezone.utc).isoformat()
+        created_at = utc_now().isoformat()
 
         alerts: List[AlertRow] = []
         for id1, id2 in candidate_pairs:
@@ -114,7 +115,7 @@ class ConjunctionService:
 
     @staticmethod
     def _replace_alerts(alerts: List[AlertRow]) -> None:
-        archived_at = datetime.now(timezone.utc).isoformat()
+        archived_at = utc_now().isoformat()
         conn = get_conn()
         try:
             with conn:

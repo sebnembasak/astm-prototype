@@ -17,6 +17,7 @@ import httpx
 from backend import __version__
 from backend.logging_config import configure_logging
 from backend.models.db import get_conn, init_db
+from processing.timeutil import parse_utc, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -90,10 +91,6 @@ class TleIngestError(RuntimeError):
         self.report = report
 
 
-def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
-
-
 def tle_checksum_valid(line: str) -> bool:
     """Check the modulo-10 checksum in column 69 of a TLE line."""
     if len(line) != TLE_LINE_LENGTH or not line[-1].isdigit():
@@ -110,7 +107,7 @@ def parse_epoch(line1: str) -> Optional[str]:
     except ValueError:
         return None
     year = 2000 + yy if yy < 57 else 1900 + yy
-    return (datetime(year, 1, 1) + timedelta(days=day_of_year - 1)).isoformat()
+    return (datetime(year, 1, 1, tzinfo=timezone.utc) + timedelta(days=day_of_year - 1)).isoformat()
 
 
 def validate_tle(line1: str, line2: str) -> Optional[str]:
@@ -164,7 +161,7 @@ def save_tles(records: List[TleRecord], source: str = "celestrak") -> int:
     Returns:
         Number of records written.
     """
-    now = _utcnow().isoformat()
+    now = utc_now().isoformat()
     conn = get_conn()
     try:
         with conn:
@@ -243,7 +240,7 @@ def _next_allowed_fetch(state: Optional[Dict[str, Optional[str]]]) -> Optional[d
         return None
     failed = state["last_status"] == GroupStatus.FAILED.value
     interval = RETRY_AFTER_FAILURE if failed else MIN_FETCH_INTERVAL
-    return datetime.fromisoformat(state["last_attempt_at"]) + interval
+    return parse_utc(state["last_attempt_at"]) + interval
 
 
 def fetch_group(group: str, url: str, client: httpx.Client, now: datetime) -> GroupResult:
@@ -255,7 +252,7 @@ def fetch_group(group: str, url: str, client: httpx.Client, now: datetime) -> Gr
 
     headers = {}
     if state and state["last_success_at"]:
-        last_success = datetime.fromisoformat(state["last_success_at"])
+        last_success = parse_utc(state["last_success_at"])
         headers["If-Modified-Since"] = format_datetime(last_success, usegmt=True)
 
     try:
@@ -287,7 +284,7 @@ def fetch_and_store(
     Raises:
         TleIngestError: If no group could be refreshed.
     """
-    now = now or _utcnow()
+    now = now or utc_now()
     owns_client = client is None
     client = client or httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT_S)
     try:

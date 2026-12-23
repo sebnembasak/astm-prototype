@@ -1,9 +1,9 @@
 import logging
-from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from backend.models.db import get_conn
 from processing.maneuver_detection import detect_maneuver
+from processing.timeutil import utc_now
 from service.errors import NotFoundError
 from service.tle_service import tle_service
 
@@ -47,7 +47,7 @@ class ManeuverDetectionService:
         norad_ids = [row["norad_id"] for row in cur.fetchall()]
 
         new_count = 0
-        now = datetime.now(timezone.utc).isoformat()
+        now = utc_now().isoformat()
 
         for norad_id in norad_ids:
             cur.execute("SELECT id FROM raw_tles WHERE norad_id = ?", (norad_id,))

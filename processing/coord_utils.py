@@ -11,7 +11,7 @@ def teme_pos_to_latlon(r_km, time_utc: datetime):
     Longitude is wrapped to [-180, 180) so ground tracks break at the
     antimeridian rather than at 0/360.
     """
-    t = Time(time_utc.strftime('%Y-%m-%dT%H:%M:%S.%f'), format="isot", scale="utc")
+    t = Time(time_utc)
     teme = TEME(CartesianRepresentation([x * 1000.0 for x in r_km] * u.m), obstime=t)
     itrs = teme.transform_to(ITRS(obstime=t))
 

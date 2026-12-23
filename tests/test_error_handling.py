@@ -56,7 +56,10 @@ def test_database_errors_are_not_reported_as_empty_catalogue(isolated_settings):
 
 def test_norad_column_is_added_to_legacy_database(isolated_settings):
     conn = get_conn()
-    conn.execute("CREATE TABLE raw_tles (id INTEGER PRIMARY KEY, sat_name TEXT, line1 TEXT, line2 TEXT)")
+    conn.execute(
+        "CREATE TABLE raw_tles "
+        "(id INTEGER PRIMARY KEY, sat_name TEXT, line1 TEXT, line2 TEXT, epoch TEXT, source TEXT, fetched_at TEXT)"
+    )
     conn.commit()
     conn.close()
 

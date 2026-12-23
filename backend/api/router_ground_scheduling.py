@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
@@ -14,6 +13,7 @@ from ground_scheduling_config import (
     SCENARIO_SATELLITE_COUNTS,
     SCENARIO_STATION_COUNTS,
 )
+from processing.timeutil import utc_now
 from service.capacity_planning_service import capacity_planning_service
 
 router = APIRouter(prefix="/ground-scheduling", tags=["Ground Station Scheduling"])
@@ -77,7 +77,7 @@ def create_ground_station(station: GroundStationIn):
     """Register a ground station."""
     conn = get_conn()
     cur = conn.cursor()
-    now = datetime.now(timezone.utc).isoformat()
+    now = utc_now().isoformat()
     cur.execute("""
         INSERT INTO ground_stations (name, lat, lon, alt_km, min_elevation_deg, created_at)
         VALUES (?, ?, ?, ?, ?, ?)

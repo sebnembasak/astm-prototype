@@ -10,6 +10,27 @@ def get_conn():
     return conn
 
 
+# Columns that were written without a UTC offset before schema version 1.
+_NAIVE_TIMESTAMP_COLUMNS = {
+    "raw_tles": ("epoch", "fetched_at"),
+    "tle_history": ("epoch", "fetched_at", "archived_at"),
+    "maneuver_events": ("epoch_before", "epoch_after"),
+}
+
+
+def _add_utc_offsets(conn: sqlite3.Connection) -> None:
+    """Mark stored naive timestamps as UTC, so that they compare equal to new ones."""
+    if conn.execute("PRAGMA user_version").fetchone()[0] >= 1:
+        return
+    for table, columns in _NAIVE_TIMESTAMP_COLUMNS.items():
+        for column in columns:
+            conn.execute(
+                f"UPDATE {table} SET {column} = {column} || '+00:00' "
+                f"WHERE {column} LIKE '____-__-__T%' AND {column} NOT LIKE '%+__:__' AND {column} NOT LIKE '%Z'"
+            )
+    conn.execute("PRAGMA user_version = 1")
+
+
 def init_db():
     """Create missing tables and indexes; safe to run on every start."""
     get_settings().db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -184,6 +205,7 @@ def init_db():
         ON scheduling_results(scenario_label)
     """)
 
+    _add_utc_offsets(conn)
     conn.commit()
     conn.close()
 

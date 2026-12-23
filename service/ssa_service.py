@@ -4,7 +4,6 @@ import json
 import logging
 import sqlite3
 import joblib
-from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from sklearn.ensemble import RandomForestClassifier, IsolationForest
 from sklearn.mixture import GaussianMixture
@@ -17,6 +16,7 @@ from backend.config import get_settings
 from backend.models.db import get_conn
 from processing.errors import InvalidTleError
 from processing.propagator import tle_to_satrec
+from processing.timeutil import utc_now
 from service.errors import SSANotReadyError
 
 logger = logging.getLogger(__name__)
@@ -209,7 +209,7 @@ class SSAService:
             "classification_report": classification_report(y_test, y_pred, output_dict=True),
             "sample_size": len(df),
             "calibration_applied": calibration_applied,
-            "timestamp": datetime.now().isoformat()
+            "timestamp": utc_now().isoformat()
         }
 
         with open(get_settings().ssa_metrics_path, "w") as f:
@@ -352,7 +352,7 @@ class SSAService:
             decay_risk = "DÜŞÜK"
 
         values = (category, confidence, cluster_id, is_anomaly, country, decay_risk,
-                  datetime.now(timezone.utc).isoformat(), sat_id)
+                  utc_now().isoformat(), sat_id)
         updated = conn.execute("""
             UPDATE satellite_intelligence
             SET predicted_category=?, confidence=?, cluster_id=?, is_anomaly=?,

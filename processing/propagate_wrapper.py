@@ -1,9 +1,10 @@
 from datetime import datetime
 
 import numpy as np
-from sgp4.api import Satrec, jday
+from sgp4.api import Satrec
 
 from processing.errors import PropagationError
+from processing.propagator import utc_dt_to_jd
 
 
 def propagate_satrec_single(satrec: Satrec, dt: datetime) -> tuple[np.ndarray, np.ndarray]:
@@ -12,7 +13,7 @@ def propagate_satrec_single(satrec: Satrec, dt: datetime) -> tuple[np.ndarray, n
     Raises:
         PropagationError: If SGP4 reports an error.
     """
-    jd, fr = jday(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second + dt.microsecond * 1e-6)
+    jd, fr = utc_dt_to_jd(dt)
     err, r, v = satrec.sgp4(jd, fr)
     if err != 0:
         raise PropagationError(f"Uydu konumu {dt.isoformat()} için hesaplanamadı (SGP4 hata kodu {err}).")

@@ -39,7 +39,7 @@ class PassWindow:
 def elevation_deg(r_km, time_utc: datetime, station: GroundStation) -> float:
     """Topocentric elevation (deg) of a TEME position as seen from ``station``."""
     r_m = [x * 1000.0 for x in r_km]
-    t = Time(time_utc.strftime('%Y-%m-%dT%H:%M:%S.%f'), format="isot", scale="utc")
+    t = Time(time_utc)
     vec = CartesianRepresentation(r_m * u.m)
     teme_coord = TEME(vec, obstime=t)
     itrs = teme_coord.transform_to(ITRS(obstime=t))

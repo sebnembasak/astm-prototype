@@ -28,14 +28,12 @@ class ManeuverProposal:
 
 def rv_to_orbit(r_km: np.ndarray, v_km_s: np.ndarray, epoch_dt: datetime) -> Orbit:
     """Two-body orbit from a state vector."""
-    t = Time(epoch_dt.replace(tzinfo=None).strftime('%Y-%m-%dT%H:%M:%S.%f'), format="isot", scale="utc")
-    return Orbit.from_vectors(Earth, r_km * u.km, v_km_s * u.km / u.s, epoch=t)
+    return Orbit.from_vectors(Earth, r_km * u.km, v_km_s * u.km / u.s, epoch=Time(epoch_dt))
 
 
 def propagate_orbit_to(orbit: Orbit, target_dt: datetime) -> np.ndarray:
     """Keplerian position (km) of ``orbit`` at ``target_dt``."""
-    t_target = Time(target_dt.replace(tzinfo=None).strftime('%Y-%m-%dT%H:%M:%S.%f'), format="isot", scale="utc")
-    tof = (t_target - orbit.epoch).to(u.s)
+    tof = (Time(target_dt) - orbit.epoch).to(u.s)
     new_orbit = orbit.propagate(tof)
     return np.array(new_orbit.r.to(u.km).value, dtype=float)
 

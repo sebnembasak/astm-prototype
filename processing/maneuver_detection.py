@@ -1,10 +1,10 @@
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Optional, Dict
 import numpy as np
 
 from processing.errors import InvalidTleError
 from processing.propagator import tle_to_satrec
+from processing.timeutil import parse_utc
 
 MU_EARTH = 398600.4418  # km^3/s^2
 
@@ -74,8 +74,8 @@ def detect_maneuver(tle_before: dict, tle_after: dict) -> Optional[ManeuverDetec
         the TLEs cannot be parsed.
     """
     try:
-        epoch_before = datetime.fromisoformat(tle_before["epoch"])
-        epoch_after = datetime.fromisoformat(tle_after["epoch"])
+        epoch_before = parse_utc(tle_before["epoch"])
+        epoch_after = parse_utc(tle_after["epoch"])
     except (KeyError, ValueError):
         return None
 

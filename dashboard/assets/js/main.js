@@ -30,6 +30,15 @@
                 (out, part, i) => out + part + (i < values.length ? render(values[i]) : ''), ''));
         }
 
+        /** Timestamps are shown in UTC everywhere; the caller labels them as such. */
+        function formatUtcDateTime(value) {
+            return new Date(value).toLocaleString('tr-TR', { timeZone: 'UTC' });
+        }
+
+        function formatUtcTime(value) {
+            return new Date(value).toLocaleTimeString('tr-TR', { timeZone: 'UTC' });
+        }
+
         let satCurrentPage    = 1;
         let alertCurrentPage  = 1;
         let maneuverCurrentPage = 1;
@@ -156,7 +165,7 @@
                     layer.marker.setPopupContent(html`<strong>${layer.meta.sat_name}</strong><br>
                         Anlık: ${lat.toFixed(3)}°, ${lon.toFixed(3)}°<br>
                         Yükseklik: ${alt.toFixed(1)} km<br>
-                        <span class="text-muted" style="font-size:0.8em">${new Date(now).toLocaleTimeString()}</span>`.toString());
+                        <span class="text-muted" style="font-size:0.8em">${formatUtcTime(now)} UTC</span>`.toString());
                 });
             }, 1000);
             updateMapLiveBadge();
@@ -427,7 +436,7 @@ const CLUSTER_COLORS = {
                     .bindPopup(html`<strong>${name}</strong><br>
                         Anlık: ${currentPt[0].toFixed(3)}°, ${currentPt[1].toFixed(3)}°<br>
                         Yükseklik: ${currentData.alt_km.toFixed(1)} km${geoNote}
-                        <br><span class="text-muted" style="font-size:0.8em">${new Date(currentData.time).toLocaleTimeString()}</span>`.toString());
+                        <br><span class="text-muted" style="font-size:0.8em">${formatUtcTime(currentData.time)} UTC</span>`.toString());
 
                 activeLayers[id] = { polyline, marker, color, meta, pathData };
                 updateActiveSatList();
@@ -557,7 +566,7 @@ const CLUSTER_COLORS = {
                     });
 
                     L.marker([closestPoint.lat, closestPoint.lon], {icon: dangerIcon}).addTo(map)
-                        .bindPopup(`<strong class="text-danger">TAHMİNİ ÇARPIŞMA NOKTASI</strong><br>TCA: ${new Date(tcaStr).toLocaleTimeString()}`)
+                        .bindPopup(`<strong class="text-danger">TAHMİNİ ÇARPIŞMA NOKTASI</strong><br>TCA: ${formatUtcTime(tcaStr)} UTC`)
                         .openPopup();
 
                     map.setView([closestPoint.lat, closestPoint.lon], 4);
@@ -712,7 +721,7 @@ const CLUSTER_COLORS = {
                                 <div class="fw-bold">${a.sat2_name}</div>
                                 <div class="small font-mono">${a.sat2_id}</div>
                             </td>
-                            <td class="font-mono small">${new Date(a.tca).toLocaleString()}</td>
+                            <td class="font-mono small">${formatUtcDateTime(a.tca)}</td>
                             <td class="fw-bold ${distClass} font-mono">${a.miss_distance_km.toFixed(4)} km</td>
                             <td>${actionButtons}</td>
                         </tr>
@@ -733,7 +742,7 @@ const CLUSTER_COLORS = {
             selectedAlert = alertData;
             document.getElementById('m-sat1').innerText = `${alertData.sat1_name} (${alertData.sat1_id})`;
             document.getElementById('m-sat2').innerText = `${alertData.sat2_name} (${alertData.sat2_id})`;
-            document.getElementById('m-tca').innerText = new Date(alertData.tca).toLocaleString();
+            document.getElementById('m-tca').innerText = formatUtcDateTime(alertData.tca) + " UTC";
             document.getElementById('m-miss').innerText = alertData.miss_distance_km.toFixed(4);
             document.getElementById('maneuver-result').classList.add('d-none');
             const modal = new bootstrap.Modal(document.getElementById('maneuverModal'));
@@ -763,7 +772,7 @@ async function calculateManeuver() {
             document.getElementById('maneuver-result').classList.remove('alert-danger');
             document.getElementById('maneuver-result').classList.add('alert-dark');
 
-            document.getElementById('res-burn').innerText = new Date(result.burn_time).toLocaleTimeString();
+            document.getElementById('res-burn').innerText = formatUtcTime(result.burn_time) + " UTC";
             document.getElementById('res-dv').innerText = result.dv_magnitude_m_s.toFixed(5) + " m/s";
             document.getElementById('res-dist').innerText = result.predicted_miss_km.toFixed(4) + " km";
             document.getElementById('res-msg').innerText = result.message;
@@ -847,7 +856,7 @@ async function calculateManeuver() {
                             <tr>
                                 <td class="text-info">${a.sat1_name}</td>
                                 <td class="text-warning">${a.sat2_name}</td>
-                                <td class="font-mono small">${new Date(a.tca).toLocaleTimeString()}</td>
+                                <td class="font-mono small">${formatUtcTime(a.tca)}</td>
                                 <td><span class="badge bg-danger">${a.miss_distance_km.toFixed(2)} km</span></td>
                             </tr>`)}`;
                 }
@@ -957,7 +966,7 @@ async function calculateManeuver() {
                             <div class="small font-mono">${ev.norad_id}</div>
                         </td>
                         <td><span class="badge ${badge.class}" style="${badge.style || ''}">${badge.label}</span></td>
-                        <td class="font-mono small">${new Date(ev.epoch_before).toLocaleString()} → ${new Date(ev.epoch_after).toLocaleString()}</td>
+                        <td class="font-mono small">${formatUtcDateTime(ev.epoch_before)} → ${formatUtcDateTime(ev.epoch_after)}</td>
                         <td class="font-mono">${ev.delta_semi_major_km.toFixed(3)}</td>
                         <td class="font-mono">${ev.delta_inclination_deg.toFixed(4)}</td>
                         <td class="font-mono">${ev.delta_eccentricity.toFixed(6)}</td>
@@ -1142,7 +1151,7 @@ async function calculateManeuver() {
                     <div class="d-flex justify-content-between mb-1"><span>Veri Kaynağı:</span><span class="text-info font-mono">UCS Database</span></div>
                     <div class="d-flex justify-content-between mb-1"><span>Toplam Sınıf:</span><span class="text-info font-mono">${data.classes.length} Birim</span></div>
                     <div class="d-flex justify-content-between mb-1"><span>Özellik (Features):</span><span class="text-info font-mono">${Object.keys(data.feature_importance).length} Parametre</span></div>
-                    <div class="d-flex justify-content-between"><span>Eğitim Tarihi:</span><span class="text-info font-mono" style="font-size:0.6rem;">${new Date(data.timestamp).toLocaleString()}</span></div>
+                    <div class="d-flex justify-content-between"><span>Eğitim Tarihi:</span><span class="text-info font-mono" style="font-size:0.6rem;">${formatUtcDateTime(data.timestamp)} UTC</span></div>
                 `;
             }
 
@@ -1466,7 +1475,7 @@ async function calculateManeuver() {
         // Short form, e.g. "26 Haz 14:00 → 18:00 UTC".
         const s = new Date(startUtc);
         const e = new Date(endUtc);
-        const dateStr = s.toLocaleDateString('tr-TR', { day:'numeric', month:'short' });
+        const dateStr = s.toLocaleDateString('tr-TR', { day:'numeric', month:'short', timeZone:'UTC' });
         const sTime   = s.toISOString().slice(11, 16);
         const eTime   = e.toISOString().slice(11, 16);
         return `${dateStr} ${sTime} → ${eTime} UTC`;
