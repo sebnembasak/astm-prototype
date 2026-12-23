@@ -3,10 +3,9 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 import pytest
 
+from planner.ground_scheduler import schedule_passes
 from processing.ground_station import GroundStation, PassWindow, elevation_deg, find_pass_windows
 from processing.schedule_conflict import detect_conflicts
-from planner.ground_scheduler import schedule_passes
-
 
 EPOCH = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -26,9 +25,9 @@ class TestElevationDeg:
     """Checked against points with known geometry converted ITRS -> TEME."""
 
     def test_point_directly_overhead_has_high_elevation(self):
-        from astropy.time import Time
         from astropy import units as u
-        from astropy.coordinates import CartesianRepresentation, ITRS, TEME, EarthLocation
+        from astropy.coordinates import ITRS, TEME, CartesianRepresentation, EarthLocation
+        from astropy.time import Time
 
         t = Time(EPOCH.strftime('%Y-%m-%dT%H:%M:%S.%f'), format="isot", scale="utc")
         station = GroundStation(name="Equator", lat_deg=0.0, lon_deg=0.0)
@@ -44,13 +43,12 @@ class TestElevationDeg:
         assert elev == pytest.approx(90.0, abs=1.0)
 
     def test_point_on_opposite_side_of_earth_is_below_horizon(self):
-        from astropy.time import Time
         from astropy import units as u
-        from astropy.coordinates import CartesianRepresentation, ITRS, TEME, EarthLocation
+        from astropy.coordinates import ITRS, TEME, CartesianRepresentation, EarthLocation
+        from astropy.time import Time
 
         t = Time(EPOCH.strftime('%Y-%m-%dT%H:%M:%S.%f'), format="isot", scale="utc")
         station = GroundStation(name="Equator", lat_deg=0.0, lon_deg=0.0)
-        loc = EarthLocation(lat=0.0 * u.deg, lon=0.0 * u.deg, height=0.0 * u.km)
 
         antipode_loc = EarthLocation(lat=0.0 * u.deg, lon=180.0 * u.deg, height=0.0 * u.km)
         antipode_ecef = antipode_loc.itrs.cartesian.xyz.to(u.m).value

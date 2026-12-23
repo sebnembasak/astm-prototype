@@ -90,7 +90,7 @@ Demo videosuna ve rapora ```docs``` dizininden ulaşabilirsiniz. Demo videosunu 
 
 ### Gereksinimler
 
-* Python 3.10+
+* Python 3.12+
 * Git
 
 ### Adımlar
@@ -109,11 +109,12 @@ Demo videosuna ve rapora ```docs``` dizininden ulaşabilirsiniz. Demo videosunu 
     
     # Sabitlenmiş bağımlılıkları yükle (geliştirme ve testler için requirements-dev.txt)
     pip install -r requirements-dev.txt
+    ruff check .
     pytest
     ```
 
     Bağımlılıklar `pyproject.toml`'da tanımlıdır; `requirements.txt` (çalışma zamanı) ve
-    `requirements-dev.txt` (çalışma zamanı + test) bu tanımdan üretilen kilit dosyalarıdır.
+    `requirements-dev.txt` (çalışma zamanı + test ve kod stili) bu tanımdan üretilen kilit dosyalarıdır.
     Bir bağımlılık eklendiğinde veya güncellendiğinde kilitler `pip-tools` ile yeniden üretilir:
     ```bash
     pip-compile --strip-extras -o requirements.txt pyproject.toml

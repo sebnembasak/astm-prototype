@@ -8,7 +8,8 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from backend.models.db import connection
-from backend.repositories import ground_stations, satellites as satellite_repository
+from backend.repositories import ground_stations
+from backend.repositories import satellites as satellite_repository
 from ground_scheduling_config import CANDIDATE_GROUND_STATIONS, DEFAULT_MIN_ELEVATION_DEG, DEFAULT_STATION_ALT_KM
 from processing.errors import InvalidTleError
 from processing.ground_station import GroundStation, PassWindow, compute_all_pass_windows

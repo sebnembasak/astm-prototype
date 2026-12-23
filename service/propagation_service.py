@@ -1,9 +1,10 @@
 from datetime import datetime, timedelta
-from typing import List, Dict, Any
+from typing import Any, Dict, List
+
+from processing.coord_utils import teme_pos_to_latlon
+from processing.propagator import propagate_satrec
 from service.errors import NotFoundError
 from service.tle_service import tle_service
-from processing.propagator import propagate_satrec
-from processing.coord_utils import teme_pos_to_latlon
 
 
 class PropagationService:

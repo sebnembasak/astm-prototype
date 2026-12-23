@@ -4,6 +4,7 @@
 
 # Python Dosyaları
 __pycache__/
+.ruff_cache/
 *.pyc
 *.log
 venv/

@@ -1,13 +1,14 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Tuple, Callable
-import numpy as np
-from scipy.optimize import minimize
-from astropy.time import Time
+from typing import Callable, Tuple
+
 import astropy.units as u
+import numpy as np
+from astropy.time import Time
 from poliastro.bodies import Earth
 from poliastro.twobody import Orbit
+from scipy.optimize import minimize
 
 logger = logging.getLogger(__name__)
 

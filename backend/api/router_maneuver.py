@@ -1,6 +1,8 @@
+from datetime import datetime
+
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
-from datetime import datetime
+
 from service.maneuver_service import maneuver_service
 
 router = APIRouter(prefix="/maneuver", tags=["Maneuver Optimization"])

@@ -1,5 +1,6 @@
 from dataclasses import dataclass
-from typing import Optional, Dict
+from typing import Dict, Optional
+
 import numpy as np
 
 from processing.errors import InvalidTleError

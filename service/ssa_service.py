@@ -1,16 +1,18 @@
-import pandas as pd
-import numpy as np
 import json
 import logging
-import joblib
 from typing import Any, Dict, List, Optional, Tuple
-from sklearn.ensemble import RandomForestClassifier, IsolationForest
-from sklearn.mixture import GaussianMixture
-from sklearn.neighbors import LocalOutlierFactor
+
+import joblib
+import numpy as np
+import pandas as pd
 from sklearn.calibration import CalibratedClassifierCV
-from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.ensemble import IsolationForest, RandomForestClassifier
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score, roc_auc_score
+from sklearn.mixture import GaussianMixture
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, f1_score, roc_auc_score, confusion_matrix, classification_report
+from sklearn.neighbors import LocalOutlierFactor
+from sklearn.preprocessing import LabelEncoder, StandardScaler
+
 from backend.config import get_settings
 from backend.models.db import connection
 from backend.repositories import intelligence, satellites

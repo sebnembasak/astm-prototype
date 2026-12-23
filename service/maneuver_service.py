@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta
-from typing import Dict, Any
+from typing import Any, Dict
+
+from planner.optimizer import find_minimal_dv
+from processing.propagate_wrapper import propagate_satrec_single
 from processing.timeutil import as_utc
 from service.errors import NotFoundError
 from service.tle_service import tle_service
-from planner.optimizer import find_minimal_dv
-from processing.propagate_wrapper import propagate_satrec_single
 
 
 class ManeuverService:

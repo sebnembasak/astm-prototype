@@ -119,6 +119,8 @@ pyyaml==6.0.3
     # via astropy
 requests==2.32.5
     # via poliastro
+ruff==0.17.8
+    # via astm-prototype (pyproject.toml)
 scikit-learn==1.8.0
     # via astm-prototype (pyproject.toml)
 scipy==1.16.3

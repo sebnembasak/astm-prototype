@@ -1,16 +1,17 @@
 import logging
-from typing import List, Optional, Dict, Any, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
 from backend.models.db import connection
 from backend.repositories import satellites
-from ingest.tle_fetcher import IngestReport, fetch_and_store
-from processing.errors import InvalidTleError
-from processing.propagator import tle_to_satrec, orbit_params_from_tle
 from ground_scheduling_config import (
+    ORBIT_FILTER_ALTITUDE_RANGE_KM,
+    ORBIT_FILTER_INCLINATION_RANGE_DEG,
     REFERENCE_ORBIT_ALTITUDE_KM,
     REFERENCE_ORBIT_INCLINATION_DEG,
-    ORBIT_FILTER_INCLINATION_RANGE_DEG,
-    ORBIT_FILTER_ALTITUDE_RANGE_KM,
 )
+from ingest.tle_fetcher import IngestReport, fetch_and_store
+from processing.errors import InvalidTleError
+from processing.propagator import orbit_params_from_tle, tle_to_satrec
 
 logger = logging.getLogger(__name__)
 

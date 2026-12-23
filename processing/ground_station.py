@@ -4,11 +4,10 @@ from typing import Callable, List, Optional, Tuple
 
 import numpy as np
 from astropy import units as u
-from astropy.coordinates import AltAz, CartesianRepresentation, EarthLocation, ITRS, TEME
+from astropy.coordinates import ITRS, TEME, AltAz, CartesianRepresentation, EarthLocation
 from astropy.time import Time
 
-from ground_scheduling_config import DEFAULT_MIN_ELEVATION_DEG, DEFAULT_PASS_SCAN_STEP_SECONDS, \
-    DEFAULT_STATION_ALT_KM
+from ground_scheduling_config import DEFAULT_MIN_ELEVATION_DEG, DEFAULT_PASS_SCAN_STEP_SECONDS, DEFAULT_STATION_ALT_KM
 
 
 @dataclass

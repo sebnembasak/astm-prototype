@@ -1,15 +1,14 @@
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pytest
 
 from planner.optimizer import (
-    rv_to_orbit,
-    propagate_orbit_to,
     compute_miss_distance_after_burn,
     find_minimal_dv,
+    propagate_orbit_to,
+    rv_to_orbit,
 )
-
 
 EPOCH = datetime(2026, 1, 1, tzinfo=timezone.utc)
 

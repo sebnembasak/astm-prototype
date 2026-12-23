@@ -102,7 +102,9 @@ def run_scenario_grid(
         duration_hours: int = Query(DEFAULT_SCENARIO_DURATION_HOURS, ge=1, le=MAX_SCENARIO_DURATION_HOURS),
 ):
     """Run capacity-loss scenarios over a grid of satellite and station counts."""
-    sat_counts = _parse_counts(satellite_counts, "satellite_counts", MAX_SCENARIO_SATELLITES) or SCENARIO_SATELLITE_COUNTS
+    sat_counts = (
+        _parse_counts(satellite_counts, "satellite_counts", MAX_SCENARIO_SATELLITES) or SCENARIO_SATELLITE_COUNTS
+    )
     stat_counts = _parse_counts(station_counts, "station_counts", MAX_SCENARIO_STATIONS) or SCENARIO_STATION_COUNTS
     if len(sat_counts) * len(stat_counts) > MAX_SCENARIO_GRID_SIZE:
         raise HTTPException(

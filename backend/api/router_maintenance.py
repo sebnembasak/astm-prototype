@@ -5,7 +5,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from backend.api.security import PROTECTED
-from service.maintenance_service import maintenance_service, DEFAULT_SATELLITE_LIMIT
+from service.maintenance_service import DEFAULT_SATELLITE_LIMIT, maintenance_service
 
 router = APIRouter(prefix="/maintenance", tags=["Maintenance Impact Analysis"])
 
