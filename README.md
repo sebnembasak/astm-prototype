@@ -213,7 +213,7 @@ başlatılmaz, süren işin `id`'si döner.
 | **Manevra Tespiti** | `processing/maneuver_detection.py` | Ardışık TLE'ler arasında doğal kuvvetlerin açıklamadığı yörünge değişimlerinden geçmiş manevraları tespit eder |
 | **Yer İstasyonu Görüş Geometrisi** | `processing/ground_station.py` | TEME konumundan topocentric elevasyon açısı hesaplar, AOS/LOS geçiş pencerelerini bulur |
 | **Yer İstasyonu Çizelgeleme** | `planner/ground_scheduler.py` | İstasyonların karşılayabileceği en yüksek temas süresini en büyük akış problemi olarak hesaplar |
-| **Bakım Etki Analizi** | `service/maintenance_service.py` | B*'tan atmosfer modeliyle yörünge ömrü/ağırlık türetir, 7 günlük ufukta bakım penceresi maliyetini puanlar |
+| **Bakım Etki Analizi** | `service/maintenance_service.py`, `processing/orbital_lifetime.py` | B*'tan atmosfer modeliyle yörünge ömrü/ağırlık türetir, 7 günlük ufukta bakım penceresi maliyetini puanlar |
 
 ## Test ve Doğrulama
 

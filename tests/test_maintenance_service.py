@@ -1,11 +1,9 @@
-import math
 from datetime import timedelta
 
 import pytest
 
-from ingest.tle_fetcher import parse_epoch, save_tles
+from ingest.tle_fetcher import save_tles
 from processing.ground_station import PassWindow
-from processing.timeutil import parse_utc
 from service import maintenance_service as maintenance
 from service.maintenance_service import MaintenanceService
 from service.tle_service import TleService
@@ -28,54 +26,9 @@ def _pass(start_min, end_min, sat_id=1):
     )
 
 
-def test_lifetime_is_one_year_at_the_calibration_point():
-    assert maintenance._estimate_lifetime_days(1e-4, 400) == pytest.approx(365)
-    assert maintenance._estimate_lifetime_days(2e-4, 400) == pytest.approx(182.5)
-
-
-def test_lifetime_grows_with_altitude():
-    lifetimes = [maintenance._estimate_lifetime_days(1e-4, altitude) for altitude in range(200, 1100, 50)]
-
-    assert lifetimes == sorted(lifetimes)
-    assert lifetimes[0] < 30 < 3650 < lifetimes[-1]
-
-
-@pytest.mark.parametrize("bstar, altitude_km", [(0, 400), (1e-4, 35786)])
-def test_lifetime_is_unbounded_without_measurable_drag(bstar, altitude_km):
-    assert maintenance._estimate_lifetime_days(bstar, altitude_km) == math.inf
-
-
 @pytest.mark.parametrize("days, weight", [(179, 3.0), (364, 2.0), (365, 1.0)])
 def test_short_lived_satellites_weigh_more(days, weight):
     assert maintenance._weight_from_lifetime(days) == weight
-
-
-def _history(bstars):
-    entries = [with_elements(ISS, epoch=26178.0 + day, bstar=bstar) for day, bstar in enumerate(bstars)]
-    return [
-        {"norad_id": 25544, "line1": line1, "line2": line2, "epoch": parse_epoch(line1)} for _, line1, line2 in entries
-    ]
-
-
-def test_bstar_trend_is_projected_to_the_analysis_time():
-    history = _history(["10000-3", "11000-3", "12000-3"])  # The trend is +1e-5 per day.
-
-    bstar, points, source = maintenance._bstar_regression(history, parse_utc("2026-06-30T00:00:00+00:00"))
-
-    assert (points, source) == (3, "regression")
-    assert bstar == pytest.approx(1.3e-4, rel=1e-3)
-
-
-def test_bstar_projection_is_bounded():
-    history = _history(["10000-3", "11000-3", "12000-3"])
-
-    bstar, _, _ = maintenance._bstar_regression(history, parse_utc("2027-06-30T00:00:00+00:00"))
-
-    assert bstar == pytest.approx(2 * 1.1e-4, rel=1e-3)
-
-
-def test_short_bstar_history_falls_back_to_the_snapshot():
-    assert maintenance._bstar_regression(_history(["10000-3", "11000-3"]), ISS_EPOCH) == (None, 2, "snapshot")
 
 
 def test_window_cost_is_weighted_contact_time():
