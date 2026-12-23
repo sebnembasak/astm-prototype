@@ -17,6 +17,7 @@ Frontend ise etkileşimli bir Dashboard, Uydu Kataloğu ve Canlı Harita Görsel
     * **Broad Phase:** İki saatlik pencerenin tamamını 30 saniyelik adımlarla örnekler; her adımda KD-Tree ile yakın nesneleri bulur ve doğrusal bağıl hareketle yalnızca gerçekten yaklaşan çiftleri seçer (`processing/pruner.py`).
     * **Narrow Phase:** Kalan aday çiftler için SGP4 modeli ve sınırlı skalar optimizasyon (Brent) kullanarak En Yakın Geçiş Zamanı (TCA) ve En Kısa Mesafe'yi (Miss Distance) hassas bir şekilde hesaplar.
     * **Çarpışma Olasılığı (Pc):** Her yakınlaşma için kısa süreli karşılaşma varsayımıyla (Chan serisinin ilk terimi) hesaplanır (`processing/collision_probability.py`). TLE'ler kovaryans içermediğinden konum hatası TLE yaşından varsayılır.
+    * **CDM Dışa Aktarımı:** Kayıtlı her yakınlaşma, CCSDS 508.0-B-1 standardına uygun Conjunction Data Message (KVN) olarak indirilebilir (`GET /conjunctions/alerts/{id}/cdm`). TLE'ler taramadan sonra değiştiyse eski sonuç yerine yeni tarama istenir.
     * **Veri Tazeliği:** TLE'si 3 günden eski nesneler taranmaz ve sayıları sonuçta bildirilir.
 * **Manevra Optimizasyonu (Maneuver Optimization):**
     * Hem hedef mesafeyi hem de 10⁻⁵ çarpışma olasılığını sağlayan en küçük DeltaV'yi arar; ateşleme zamanını (10 dakika sonrası ile TCA'dan 10 dakika öncesi arası) ve yönünü birlikte seçer.
@@ -82,7 +83,7 @@ Detaylı doğrulama sonuçları: [RELEASE.md](RELEASE.md#bakım-etki-analizi-mai
 * **Manevra Planlama Modalı:** Seçilen bir çarpışma uyarısı için, hedeflenen güvenli mesafeye ulaşmak için gereken optimal DeltaV değerlerini gösteren etkileşimli bir arayüz sunar.
 * **Manevra Tespiti Paneli:** Katalogdaki uydular için otomatik taranan geçmiş manevra olaylarını (tip, Δa/Δi/Δe, tahmini ΔV, güven skoru) listeler.
 * **Canlı Yörünge Yenileme:** Haritadaki uydu işaretçisi, 100 dakikalık hesaplama penceresinin sonuna yaklaştığında arka planda otomatik olarak yeni bir yörünge parçası çekerek kesintisiz takip sağlar.
-* **Sunucu Taraflı Sayfalama:** Uydu Kataloğu, CDM Çarpışma Uyarıları, Manevra Tespiti ve SSA Zekası listeleri `page`/`limit` parametreleriyle sayfalanır; binlerce kaydın tamamı tek seferde DOM'a basılmaz.
+* **Sunucu Taraflı Sayfalama:** Uydu Kataloğu, Çarpışma Uyarıları, Manevra Tespiti ve SSA Zekası listeleri `page`/`limit` parametreleriyle sayfalanır; binlerce kaydın tamamı tek seferde DOM'a basılmaz.
 
 ### ASTM-Demo Örneği
 [![ASTM Demo Video](docs/Screenshots/dashboard.png)](https://vimeo.com/1145363572)
@@ -207,6 +208,7 @@ başlatılmaz, süren işin `id`'si döner.
 | **Koordinat Dönüşümü** | `processing/coord_utils.py` | TEME (uzay) koordinatlarını haritada çizmek için Lat/Lon/Alt (Dünya yüzeyi) değerlerine çevirir        |
 | **Yörünge Elemanları** | `processing/orbital_elements.py` | TLE'den ortalama eğim, dış merkezlik, periyot ve irtifa değerlerini hesaplar |
 | **Budama (Pruner)** | `processing/pruner.py` | **cKDTree** kullanarak iki saatlik pencere boyunca birbirine yaklaşan aday çiftleri hızlıca seçer |
+| **CDM Yazıcı** | `processing/cdm.py` | Yakınlaşmayı CCSDS Conjunction Data Message olarak yazar |
 | **Manevra Optimizasyonu** | `planner/optimizer.py` | Mesafe ve çarpışma olasılığı hedefini sağlayan en küçük DeltaV'yi ve ateşleme zamanını bulur |
 | **Manevra Tespiti** | `processing/maneuver_detection.py` | Ardışık TLE'ler arasında doğal kuvvetlerin açıklamadığı yörünge değişimlerinden geçmiş manevraları tespit eder |
 | **Yer İstasyonu Görüş Geometrisi** | `processing/ground_station.py` | TEME konumundan topocentric elevasyon açısı hesaplar, AOS/LOS geçiş pencerelerini bulur |

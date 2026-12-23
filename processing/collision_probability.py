@@ -26,17 +26,20 @@ def rtn_axes(r_km: np.ndarray, v_km_s: np.ndarray) -> np.ndarray:
     return np.array([radial, np.cross(normal, radial), normal])
 
 
-def tle_position_covariance(r_km: np.ndarray, v_km_s: np.ndarray, age_days: float) -> np.ndarray:
-    """Assumed 3x3 position covariance (km^2) of a TLE state, in the frame of the state."""
-    radius = np.linalg.norm(r_km)
-    axes = rtn_axes(r_km, v_km_s)
-
-    along_track = ALONG_TRACK_ERROR_LOW_ORBIT_KM if radius < LOW_ORBIT_RADIUS_KM else ALONG_TRACK_ERROR_KM
-    sigmas = np.array([
+def tle_position_sigmas(r_km: np.ndarray, age_days: float) -> np.ndarray:
+    """Assumed one-sigma TLE position errors (km): radial, along-track, cross-track."""
+    low_orbit = np.linalg.norm(r_km) < LOW_ORBIT_RADIUS_KM
+    along_track = ALONG_TRACK_ERROR_LOW_ORBIT_KM if low_orbit else ALONG_TRACK_ERROR_KM
+    return np.array([
         at_epoch + per_day * abs(age_days)
         for at_epoch, per_day in (RADIAL_ERROR_KM, along_track, CROSS_TRACK_ERROR_KM)
     ])
-    return axes.T @ np.diag(sigmas ** 2) @ axes
+
+
+def tle_position_covariance(r_km: np.ndarray, v_km_s: np.ndarray, age_days: float) -> np.ndarray:
+    """Assumed 3x3 position covariance (km^2) of a TLE state, in the frame of the state."""
+    axes = rtn_axes(r_km, v_km_s)
+    return axes.T @ np.diag(tle_position_sigmas(r_km, age_days) ** 2) @ axes
 
 
 def encounter_plane(dv_km_s: np.ndarray) -> np.ndarray:

@@ -1,6 +1,7 @@
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
 from backend.api.pagination import Page, PageParams, page_params
@@ -57,3 +58,10 @@ def get_latest_alerts(
     """Return a page of stored alerts for the requested event types."""
     items, total = conjunction_service.get_alerts(event_types, params.limit, params.offset, min_probability)
     return Page.build(items, total, params)
+
+
+@router.get("/alerts/{alert_id}/cdm", response_class=PlainTextResponse)
+def download_cdm(alert_id: int):
+    """Return an alert as a CCSDS 508.0-B-1 Conjunction Data Message (KVN)."""
+    message_id, text = conjunction_service.export_cdm(alert_id)
+    return PlainTextResponse(text, headers={"Content-Disposition": f'attachment; filename="{message_id}.cdm"'})

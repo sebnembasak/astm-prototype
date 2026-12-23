@@ -1,6 +1,6 @@
-"""Conversions from the TEME frame of SGP4 to Earth-fixed coordinates.
+"""Conversions from the TEME frame of SGP4 to other frames.
 
-Positions are arrays with shape ``(..., n_time, 3)`` in km that share one time grid.
+Unless noted otherwise, positions are arrays with shape ``(..., n_time, 3)`` in km that share one time grid.
 """
 
 from datetime import datetime
@@ -8,7 +8,14 @@ from typing import Sequence, Tuple
 
 import numpy as np
 from astropy import units as u
-from astropy.coordinates import ITRS, TEME, CartesianRepresentation, EarthLocation
+from astropy.coordinates import (
+    GCRS,
+    ITRS,
+    TEME,
+    CartesianDifferential,
+    CartesianRepresentation,
+    EarthLocation,
+)
 from astropy.time import Time
 
 
@@ -17,6 +24,15 @@ def teme_to_itrs(r_teme_km: np.ndarray, times_utc: Sequence[datetime]) -> np.nda
     obstime = Time(times_utc)
     teme = TEME(CartesianRepresentation(r_teme_km, unit=u.km, xyz_axis=-1), obstime=obstime)
     return teme.transform_to(ITRS(obstime=obstime)).cartesian.get_xyz(xyz_axis=-1).to_value(u.km)
+
+
+def teme_to_gcrf(r_teme_km: np.ndarray, v_teme_km_s: np.ndarray, time_utc: datetime) -> Tuple[np.ndarray, np.ndarray]:
+    """Position and velocity of one state in the inertial GCRF frame."""
+    obstime = Time(time_utc)
+    velocity = CartesianDifferential(v_teme_km_s, unit=u.km / u.s)
+    teme = TEME(CartesianRepresentation(r_teme_km, unit=u.km, differentials=velocity), obstime=obstime)
+    gcrf = teme.transform_to(GCRS(obstime=obstime)).cartesian
+    return gcrf.xyz.to_value(u.km), gcrf.differentials["s"].d_xyz.to_value(u.km / u.s)
 
 
 def teme_to_geodetic(

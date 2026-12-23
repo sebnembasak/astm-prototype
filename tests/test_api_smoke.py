@@ -33,6 +33,7 @@ REQUESTS = {
         "/orbit/propagate/25544?duration_minutes=2&step_seconds=60", None, {"lat", "lon"},
     ),
     ("GET", "/conjunctions/alerts"): ("/conjunctions/alerts?type=DOCKING", None, {"items", "total"}),
+    ("GET", "/conjunctions/alerts/{alert_id}/cdm"): ("/conjunctions/alerts/1/cdm", None, None),
     ("POST", "/maneuver/calculate"): (
         "/maneuver/calculate", MANEUVER, {"success", "burn_time", "dv_rtn_m_s", "probability_after"},
     ),

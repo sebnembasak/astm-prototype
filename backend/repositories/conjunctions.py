@@ -5,6 +5,13 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 AlertRow = Tuple[int, int, str, float, float, Optional[float], str, str]
 
+_SELECT_ALERTS = """
+    SELECT a.*, s1.sat_name AS sat1_name, s2.sat_name AS sat2_name
+    FROM conjunction_alerts a
+    JOIN raw_tles s1 ON a.sat1_norad_id = s1.norad_id
+    JOIN raw_tles s2 ON a.sat2_norad_id = s2.norad_id
+"""
+
 
 def replace_alerts(conn: sqlite3.Connection, alerts: Sequence[AlertRow], archived_at: str) -> None:
     """Archive the current alerts and store the new set."""
@@ -45,10 +52,7 @@ def list_alerts(
     total = conn.execute(f"SELECT COUNT(*) FROM conjunction_alerts WHERE {condition}", params).fetchone()[0]
     rows = conn.execute(
         f"""
-        SELECT a.*, s1.sat_name AS sat1_name, s2.sat_name AS sat2_name
-        FROM conjunction_alerts a
-        JOIN raw_tles s1 ON a.sat1_norad_id = s1.norad_id
-        JOIN raw_tles s2 ON a.sat2_norad_id = s2.norad_id
+        {_SELECT_ALERTS}
         WHERE {condition}
         ORDER BY a.collision_probability DESC, a.miss_distance_km, a.id
         LIMIT ? OFFSET ?
@@ -56,3 +60,8 @@ def list_alerts(
         (*params, limit, offset),
     )
     return [dict(row) for row in rows], total
+
+
+def get_alert(conn: sqlite3.Connection, alert_id: int) -> Optional[Dict[str, Any]]:
+    row = conn.execute(f"{_SELECT_ALERTS} WHERE a.id = ?", (alert_id,)).fetchone()
+    return dict(row) if row else None

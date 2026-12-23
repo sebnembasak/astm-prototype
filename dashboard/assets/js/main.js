@@ -796,6 +796,20 @@
             loadAlerts();
         }
 
+        async function downloadCdm(alertId) {
+            try {
+                const res = await fetch(`${API_BASE}/conjunctions/alerts/${alertId}/cdm`);
+                if (!res.ok) throw new Error((await res.json()).detail);
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(await res.blob());
+                link.download = res.headers.get('Content-Disposition').match(/filename="(.+)"/)[1];
+                link.click();
+                URL.revokeObjectURL(link.href);
+            } catch (e) {
+                showNotice(`CDM indirilemedi: ${e.message}`, 'failed');
+            }
+        }
+
         async function loadAlerts(page = alertCurrentPage) {
             alertCurrentPage = page;
             try {
@@ -844,6 +858,7 @@
                         actionButtons = html`<div class="btn-group">
                                 ${viewButton(i, 'btn-outline-info', '')}
                                 <button class="btn btn-sm btn-outline-warning" data-action="maneuver" data-index="${i}"><i class="fas fa-tools"></i></button>
+                                <button class="btn btn-sm btn-outline-light" data-action="cdm" data-index="${i}" title="CDM dosyasını indir"><i class="fas fa-file-download"></i></button>
                            </div>`;
                     }
 
@@ -870,6 +885,7 @@
                     if (!button) return;
                     const a = data[Number(button.dataset.index)];
                     if (button.dataset.action === 'maneuver') openManeuverModal(a);
+                    else if (button.dataset.action === 'cdm') downloadCdm(a.id);
                     else visualizeConjunction(a.sat1_norad_id, a.sat1_name, a.sat2_norad_id, a.sat2_name, a.tca);
                 };
             } catch(e) { console.error(e); }

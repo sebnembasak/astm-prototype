@@ -11,6 +11,7 @@ from service.errors import (
     EmptyCatalogueError,
     ManeuverNotPossibleError,
     NotFoundError,
+    OutdatedAlertError,
     SSANotReadyError,
     UnknownStationError,
 )
@@ -18,6 +19,7 @@ from service.errors import (
 ERROR_STATUS: Dict[Type[Exception], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
     SSANotReadyError: status.HTTP_409_CONFLICT,
+    OutdatedAlertError: status.HTTP_409_CONFLICT,
     UnknownStationError: status.HTTP_422_UNPROCESSABLE_ENTITY,
     ManeuverNotPossibleError: status.HTTP_422_UNPROCESSABLE_ENTITY,
     InvalidTleError: status.HTTP_422_UNPROCESSABLE_ENTITY,

@@ -21,5 +21,9 @@ class ManeuverNotPossibleError(ServiceError):
     """No avoidance maneuver can be planned for the encounter."""
 
 
+class OutdatedAlertError(ServiceError):
+    """The orbits changed after the alert was computed."""
+
+
 class SSANotReadyError(ServiceError):
     """The SSA training data or trained model is not available."""
