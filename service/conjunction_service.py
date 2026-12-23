@@ -12,7 +12,7 @@ from processing.conjunction import MONITORING_THRESHOLD_KM, Conjunction, assess_
 from processing.propagator import propagate, tle_to_satrec
 from processing.pruner import find_candidates
 from processing.timeutil import parse_utc, utc_now
-from service.errors import EmptyCatalogueError, NotFoundError, OutdatedAlertError
+from service.errors import AlertNotFoundError, OutdatedAlertError, StaleCatalogueError
 from service.tle_service import TleService
 
 logger = logging.getLogger(__name__)
@@ -49,16 +49,13 @@ class ConjunctionService:
             ``processed_pairs`` and ``alerts_saved``.
 
         Raises:
-            EmptyCatalogueError: If fewer than two objects have a recent TLE.
+            StaleCatalogueError: If fewer than two objects have a recent TLE.
         """
         epoch = analysis_start_time or utc_now()
         window_s = duration_hours * 3600.0
         objects, stale = self._load_objects(epoch)
         if len(objects) < 2:
-            raise EmptyCatalogueError(
-                f"Taranacak güncel TLE yok; {stale} kayıt {MAX_TLE_AGE.days} günden eski."
-                " Önce TLE verilerini güncelleyin."
-            )
+            raise StaleCatalogueError(stale, MAX_TLE_AGE.days)
 
         candidates = find_candidates([satrec for _, satrec in objects], epoch, window_s)
         created_at = utc_now().isoformat()
@@ -133,20 +130,20 @@ class ConjunctionService:
             Message id and message text.
 
         Raises:
-            NotFoundError: If the alert does not exist.
+            AlertNotFoundError: If the alert does not exist.
             OutdatedAlertError: If the current TLEs no longer reproduce the alert.
         """
         with connection() as conn:
             alert = conjunctions.get_alert(conn, alert_id)
             if alert is None:
-                raise NotFoundError("Uyarı bulunamadı; liste yeni bir taramayla değişmiş olabilir.")
+                raise AlertNotFoundError(f"No alert with id {alert_id}")
             rows = [satellites.get(conn, alert[key]) for key in ("sat1_norad_id", "sat2_norad_id")]
 
         tca, created_at = parse_utc(alert["tca"]), parse_utc(alert["created_at"])
         object1, object2 = (self._cdm_object(row, tca) for row in rows)
         miss_km = float(np.linalg.norm(object2.r_km - object1.r_km))
         if abs(miss_km - alert["miss_distance_km"]) > CDM_MISS_TOLERANCE_KM:
-            raise OutdatedAlertError("TLE verileri bu taramadan sonra güncellendi; yeni tarama başlatın.")
+            raise OutdatedAlertError("The current TLEs no longer reproduce the alert")
 
         return (
             message_id(object1.norad_id, object2.norad_id, created_at),

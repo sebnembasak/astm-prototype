@@ -5,7 +5,7 @@ from backend.models.db import connection
 from backend.repositories import maneuvers, satellites
 from processing.maneuver_detection import detect_maneuvers
 from processing.timeutil import utc_now
-from service.errors import NotFoundError
+from service.errors import SatelliteNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -43,9 +43,9 @@ class ManeuverDetectionService:
         """Return one page of detected maneuvers, newest first, optionally for one satellite.
 
         Raises:
-            NotFoundError: If ``norad_id`` does not exist in the catalogue.
+            SatelliteNotFoundError: If ``norad_id`` does not exist in the catalogue.
         """
         with connection() as conn:
             if norad_id is not None and satellites.get(conn, norad_id) is None:
-                raise NotFoundError(f"Uydu bulunamadı. NORAD ID: {norad_id}")
+                raise SatelliteNotFoundError(norad_id)
             return maneuvers.list_events(conn, limit, offset, norad_id)

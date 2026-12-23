@@ -52,7 +52,7 @@ def _mean_elements(satrec: Satrec, jd: float) -> np.ndarray:
     """SGP4 mean elements at ``jd``, including the secular effect of drag, the Sun and the Moon."""
     error, _, _ = satrec.sgp4(math.floor(jd), jd % 1)
     if error:
-        raise InvalidTleError(f"SGP4 hata kodu {error}.")
+        raise InvalidTleError(f"SGP4 error {error}")
     return np.array([satrec.am * satrec.radiusearthkm, math.degrees(satrec.im), satrec.em])
 
 

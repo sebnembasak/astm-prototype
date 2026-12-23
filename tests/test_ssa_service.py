@@ -6,7 +6,7 @@ import pytest
 from ingest.tle_fetcher import save_tles
 from processing.object_type import object_type, satellite_family
 from processing.orbital_elements import MeanElements
-from service.errors import SSANotReadyError
+from service.errors import ModelNotTrainedError
 from service.ssa_service import SSAService
 from tests.tle_samples import GOES_16, ISS, with_elements, with_norad_id
 
@@ -76,7 +76,7 @@ def test_unusable_model_file_asks_for_training(trained_paths, tmp_path):
     service = SSAService(trained_paths[0], damaged)
 
     assert service.get_metrics() is None
-    with pytest.raises(SSANotReadyError):
+    with pytest.raises(ModelNotTrainedError):
         service.analyze_all_satellites()
 
 

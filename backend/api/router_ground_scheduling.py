@@ -63,7 +63,7 @@ class ScenarioGridRequest(BaseModel):
     @model_validator(mode="after")
     def _limit_combinations(self) -> "ScenarioGridRequest":
         if len(self.satellite_counts) * len(self.station_counts) > MAX_SCENARIO_GRID_SIZE:
-            raise ValueError(f"Scenario grid is limited to {MAX_SCENARIO_GRID_SIZE} combinations.")
+            raise ValueError(f"En fazla {MAX_SCENARIO_GRID_SIZE} senaryo birlikte çalıştırılabilir.")
         return self
 
 

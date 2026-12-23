@@ -1,6 +1,6 @@
-"""Mapping of domain errors to HTTP responses."""
+"""HTTP status and user message of every expected failure."""
 
-from typing import Dict, Type
+from typing import Dict, Optional, Tuple, Type
 
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
@@ -8,47 +8,82 @@ from fastapi.responses import JSONResponse
 from ingest.tle_fetcher import TleIngestError
 from processing.errors import InvalidTleError, PropagationError
 from service.errors import (
+    AlertNotFoundError,
+    DatasetMissingError,
     EmptyCatalogueError,
-    ManeuverNotPossibleError,
-    NotFoundError,
+    FormationFlightError,
+    ModelNotTrainedError,
+    NoReferenceSatelliteError,
     OutdatedAlertError,
-    SSANotReadyError,
+    SatelliteNotFoundError,
+    StaleCatalogueError,
+    TooLateToManeuverError,
     UnknownStationError,
 )
 
-ERROR_STATUS: Dict[Type[Exception], int] = {
-    NotFoundError: status.HTTP_404_NOT_FOUND,
-    SSANotReadyError: status.HTTP_409_CONFLICT,
-    OutdatedAlertError: status.HTTP_409_CONFLICT,
-    UnknownStationError: status.HTTP_422_UNPROCESSABLE_ENTITY,
-    ManeuverNotPossibleError: status.HTTP_422_UNPROCESSABLE_ENTITY,
-    InvalidTleError: status.HTTP_422_UNPROCESSABLE_ENTITY,
-    PropagationError: status.HTTP_422_UNPROCESSABLE_ENTITY,
-    TleIngestError: status.HTTP_502_BAD_GATEWAY,
-    EmptyCatalogueError: status.HTTP_503_SERVICE_UNAVAILABLE,
+# Message templates are formatted with the exception as ``e``.
+ERROR_RESPONSES: Dict[Type[Exception], Tuple[int, str]] = {
+    SatelliteNotFoundError: (status.HTTP_404_NOT_FOUND, "Uydu bulunamadı. NORAD ID: {e.norad_id}"),
+    AlertNotFoundError: (
+        status.HTTP_404_NOT_FOUND, "Uyarı bulunamadı; liste yeni bir taramayla değişmiş olabilir.",
+    ),
+    OutdatedAlertError: (
+        status.HTTP_409_CONFLICT, "TLE verileri bu taramadan sonra güncellendi; yeni tarama başlatın.",
+    ),
+    DatasetMissingError: (status.HTTP_409_CONFLICT, "UCS veri seti bulunamadı."),
+    ModelNotTrainedError: (status.HTTP_409_CONFLICT, "SSA modeli hazır değil. Önce modeli eğitin."),
+    UnknownStationError: (status.HTTP_422_UNPROCESSABLE_ENTITY, "Yer istasyonu bulunamadı: {e.name}"),
+    TooLateToManeuverError: (
+        status.HTTP_422_UNPROCESSABLE_ENTITY,
+        "Yakınlaşma geçmişte ya da manevra için çok yakın; yeni tarama başlatın.",
+    ),
+    FormationFlightError: (
+        status.HTTP_422_UNPROCESSABLE_ENTITY, "Birlikte uçan nesneler için kaçınma manevrası hesaplanamaz.",
+    ),
+    InvalidTleError: (status.HTTP_422_UNPROCESSABLE_ENTITY, "Uydunun TLE verisi geçersiz."),
+    PropagationError: (
+        status.HTTP_422_UNPROCESSABLE_ENTITY,
+        "Uydu konumu {e.time_utc:%Y-%m-%d %H:%M} UTC için hesaplanamadı (SGP4 hata kodu {e.sgp4_code}).",
+    ),
+    TleIngestError: (status.HTTP_502_BAD_GATEWAY, "Hiçbir Celestrak grubu alınamadı ({e.failures})."),
+    EmptyCatalogueError: (
+        status.HTTP_503_SERVICE_UNAVAILABLE, "Katalogda uydu yok. Önce TLE verilerini güncelleyin.",
+    ),
+    NoReferenceSatelliteError: (
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "Referans yörüngeye uygun uydu yok. Önce TLE verilerini güncelleyin.",
+    ),
+    StaleCatalogueError: (
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "Taranacak güncel TLE yok; {e.stale_count} kayıt {e.max_age_days} günden eski."
+        " Önce TLE verilerini güncelleyin.",
+    ),
 }
 UNEXPECTED_ERROR_MESSAGE = "Beklenmeyen bir sunucu hatası oluştu."
 
 
+def _expected_response(exc: Exception) -> Optional[Tuple[int, str]]:
+    for error in type(exc).__mro__:
+        if error in ERROR_RESPONSES:
+            status_code, template = ERROR_RESPONSES[error]
+            return status_code, template.format(e=exc)
+    return None
+
+
 def public_message(exc: Exception) -> str:
     """Message that may be shown to the client; internals of unexpected errors stay in the log."""
-    return str(exc) if isinstance(exc, tuple(ERROR_STATUS)) else UNEXPECTED_ERROR_MESSAGE
+    expected = _expected_response(exc)
+    return expected[1] if expected else UNEXPECTED_ERROR_MESSAGE
 
 
-def _domain_error(_: Request, exc: Exception) -> JSONResponse:
-    status_code = next(code for error, code in ERROR_STATUS.items() if isinstance(exc, error))
-    return JSONResponse({"detail": str(exc)}, status_code=status_code)
-
-
-def _unexpected_error(_: Request, __: Exception) -> JSONResponse:
-    # The traceback is logged by the server; the client must not see internals.
-    return JSONResponse(
-        {"detail": UNEXPECTED_ERROR_MESSAGE},
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+def _error_response(_: Request, exc: Exception) -> JSONResponse:
+    # The server logs the traceback of unexpected errors.
+    status_code, message = _expected_response(exc) or (
+        status.HTTP_500_INTERNAL_SERVER_ERROR, UNEXPECTED_ERROR_MESSAGE,
     )
+    return JSONResponse({"detail": message}, status_code=status_code)
 
 
 def register_error_handlers(app: FastAPI) -> None:
-    for error in ERROR_STATUS:
-        app.add_exception_handler(error, _domain_error)
-    app.add_exception_handler(Exception, _unexpected_error)
+    for error in (*ERROR_RESPONSES, Exception):
+        app.add_exception_handler(error, _error_response)

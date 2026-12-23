@@ -1,12 +1,13 @@
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from backend.api.dependencies import JobRunnerDep, ServicesDep
 from backend.api.pagination import Page, PageParams, page_params
 from backend.api.router_jobs import STARTS_JOB
 from ingest.tle_fetcher import GroupStatus
+from service.errors import SatelliteNotFoundError
 from service.tle_service import TleService
 
 router = APIRouter(prefix="/tle", tags=["TLE Data"])
@@ -78,7 +79,7 @@ def get_tle_history(norad_id: int, services: ServicesDep):
     """Return archived and current TLEs of a satellite in epoch order."""
     history = services.tle.get_tle_history(norad_id)
     if not history:
-        raise HTTPException(status_code=404, detail="Uydu bulunamadı")
+        raise SatelliteNotFoundError(norad_id)
     return history
 
 
@@ -88,5 +89,5 @@ def get_satellite_details(norad_id: int, services: ServicesDep):
     """Return the raw catalogue record of a satellite."""
     sat = services.tle.get_satellite(norad_id)
     if not sat:
-        raise HTTPException(status_code=404, detail="Uydu bulunamadı")
+        raise SatelliteNotFoundError(norad_id)
     return sat

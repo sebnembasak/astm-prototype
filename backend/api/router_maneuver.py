@@ -5,8 +5,15 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from backend.api.dependencies import ServicesDep
+from service.maneuver_service import MAX_DV_M_S, ManeuverOutcome
 
 router = APIRouter(prefix="/maneuver", tags=["Maneuver Optimization"])
+
+OUTCOME_MESSAGES = {
+    ManeuverOutcome.NOT_NEEDED: "Manevra gerekli değil: mesafe ve çarpışma olasılığı zaten güvenli.",
+    ManeuverOutcome.PLANNED: "En küçük ΔV ile güvenli geçiş bulundu.",
+    ManeuverOutcome.EXCEEDS_LIMIT: "Gereken ΔV ({dv:.2f} m/s), {limit:g} m/s sınırını aşıyor.",
+}
 
 
 class ManeuverRequest(BaseModel):
@@ -39,9 +46,15 @@ class ManeuverResponse(BaseModel):
 @router.post("/calculate", response_model=ManeuverResponse)
 def calculate_maneuver(req: ManeuverRequest, services: ServicesDep):
     """Plan the smallest burn that brings the miss distance and collision probability to a safe level."""
-    return services.maneuver.calculate_avoidance_maneuver(
+    plan = services.maneuver.calculate_avoidance_maneuver(
         primary_norad_id=req.primary_norad_id,
         secondary_norad_id=req.secondary_norad_id,
         tca=req.tca,
         target_miss_km=req.target_miss_km,
     )
+    outcome = plan["outcome"]
+    return {
+        **plan,
+        "success": outcome is not ManeuverOutcome.EXCEEDS_LIMIT,
+        "message": OUTCOME_MESSAGES[outcome].format(dv=plan["dv_magnitude_m_s"], limit=MAX_DV_M_S),
+    }

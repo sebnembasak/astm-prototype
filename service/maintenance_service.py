@@ -294,13 +294,13 @@ class MaintenanceService:
 
         station = self._resolve_station(station_name)
         if station is None:
-            raise UnknownStationError(f"Yer istasyonu bulunamadı: {station_name}")
+            raise UnknownStationError(station_name)
 
         satellites = self._tle.get_satellites_by_orbit_profile(
             limit=satellite_limit, always_include=priority_norad_ids or [],
         )
         if not satellites:
-            raise EmptyCatalogueError("Katalogda uydu yok. Önce TLE verilerini güncelleyin.")
+            raise EmptyCatalogueError("The catalogue has no satellites")
 
         now_utc = utc_now()
         analysis_end = now_utc + timedelta(days=ANALYSIS_DAYS)

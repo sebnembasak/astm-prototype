@@ -26,12 +26,12 @@ def require_api_key(provided: Optional[str] = Security(_api_key_header)) -> None
     if expected is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"This operation is disabled until {API_KEY_ENV_VAR} is configured on the server.",
+            detail=f"Bu işlem, sunucuda {API_KEY_ENV_VAR} tanımlanana kadar kapalı.",
         )
     if provided is None or not secrets.compare_digest(provided.encode(), expected.get_secret_value().encode()):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing or invalid API key.",
+            detail="API anahtarı eksik ya da geçersiz.",
             headers={"WWW-Authenticate": API_KEY_HEADER},
         )
 

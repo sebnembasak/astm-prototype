@@ -20,7 +20,7 @@ from ground_scheduling_config import (
 from planner.ground_scheduler import contact_capacity
 from processing.ground_station import GroundStation, compute_all_pass_windows
 from processing.timeutil import utc_now
-from service.errors import EmptyCatalogueError
+from service.errors import NoReferenceSatelliteError
 from service.tle_service import CatalogueSatellite, TleService
 
 
@@ -118,14 +118,14 @@ class CapacityPlanningService:
         """Compute the unmet demand and the extra stations needed for one combination.
 
         Raises:
-            EmptyCatalogueError: If no satellite matches the reference orbit.
+            NoReferenceSatelliteError: If no satellite matches the reference orbit.
         """
         start_utc = utc_now()
         end_utc = start_utc + timedelta(hours=duration_hours)
 
         satellites = self._tle.get_satellites_by_orbit_profile(limit=num_satellites)
         if not satellites:
-            raise EmptyCatalogueError("Referans yörüngeye uygun uydu yok. Önce TLE verilerini güncelleyin.")
+            raise NoReferenceSatelliteError("No satellite is close to the reference orbit")
         stations = self._build_stations(num_stations)
 
         windows = compute_all_pass_windows(satellites, stations, start_utc, end_utc)

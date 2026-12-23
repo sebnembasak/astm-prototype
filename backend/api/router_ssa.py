@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -7,6 +7,7 @@ from backend.api.dependencies import JobRunnerDep, ServicesDep
 from backend.api.pagination import Page, PageParams, page_params
 from backend.api.router_jobs import STARTS_JOB
 from processing.orbital_elements import OrbitRegime
+from service.ssa_service import SSAService
 
 router = APIRouter(prefix="/ssa", tags=["SSA Intelligence"])
 
@@ -28,10 +29,15 @@ class SSAResultSchema(SSAAssessmentSchema):
     sat_name: Optional[str]
 
 
+def _train(ssa: SSAService) -> Dict[str, str]:
+    accuracy = ssa.train_model()
+    return {"message": f"Model eğitildi. Daha önce görmediği uydu ailelerinde doğruluk: %{accuracy * 100:.1f}"}
+
+
 @router.post("/train", **STARTS_JOB)
 def train_ssa(jobs: JobRunnerDep, services: ServicesDep):
     """Start training the purpose model on the UCS dataset."""
-    return jobs.submit("ssa-training", lambda: {"message": services.ssa.train_model()})
+    return jobs.submit("ssa-training", lambda: _train(services.ssa))
 
 
 @router.post("/run-analysis", **STARTS_JOB)
@@ -50,7 +56,7 @@ def get_ssa_results(services: ServicesDep, params: PageParams = Depends(page_par
 def get_ssa_prediction(norad_id: int, services: ServicesDep):
     prediction = services.ssa.get_prediction(norad_id)
     if prediction is None:
-        raise HTTPException(status_code=404, detail=f"No prediction for satellite {norad_id}")
+        raise HTTPException(status_code=404, detail=f"Bu uydu için değerlendirme yok. NORAD ID: {norad_id}")
     return prediction
 
 

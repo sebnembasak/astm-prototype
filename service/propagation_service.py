@@ -3,7 +3,7 @@ from typing import Any, Dict, List
 
 from processing.coord_utils import teme_to_geodetic
 from processing.propagator import propagate_grid
-from service.errors import NotFoundError
+from service.errors import SatelliteNotFoundError
 from service.tle_service import TleService
 
 
@@ -22,7 +22,7 @@ class PropagationService:
 
         Raises:
             ValueError: If ``step_seconds`` is not positive.
-            NotFoundError: If the satellite does not exist.
+            SatelliteNotFoundError: If the satellite does not exist.
             PropagationError: If the satellite cannot be propagated over the interval.
         """
         if step_seconds <= 0:
@@ -30,7 +30,7 @@ class PropagationService:
 
         satrec = self._tle.get_satrec(norad_id)
         if not satrec:
-            raise NotFoundError(f"Uydu bulunamadı. NORAD ID: {norad_id}")
+            raise SatelliteNotFoundError(norad_id)
 
         times = []
         current = start_time

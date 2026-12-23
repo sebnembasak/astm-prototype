@@ -87,8 +87,8 @@ class TleIngestError(RuntimeError):
     """Raised when every requested group failed to refresh."""
 
     def __init__(self, report: IngestReport):
-        errors = "; ".join(f"{g.group}: {g.error}" for g in report.groups)
-        super().__init__(f"No Celestrak group could be fetched ({errors})")
+        self.failures = "; ".join(f"{g.group}: {g.error}" for g in report.groups)
+        super().__init__(f"No Celestrak group could be fetched ({self.failures})")
         self.report = report
 
 

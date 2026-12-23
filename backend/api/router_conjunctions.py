@@ -37,7 +37,7 @@ def event_types_param(
     if not requested or unknown:
         raise HTTPException(
             status_code=422,
-            detail=f"Unknown event type(s): {', '.join(unknown) or '(empty)'}. Allowed: {', '.join(EVENT_TYPES)}.",
+            detail=f"Bilinmeyen olay türü: {', '.join(unknown) or '(boş)'}. Geçerli türler: {', '.join(EVENT_TYPES)}.",
         )
     return requested
 

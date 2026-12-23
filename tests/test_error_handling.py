@@ -1,9 +1,11 @@
 import pytest
 
+from backend.api.errors import ERROR_RESPONSES
 from backend.models.db import get_conn
 from processing.errors import InvalidTleError, PropagationError
 from processing.propagator import tle_to_satrec
-from tests.tle_samples import ISS
+from service.errors import ServiceError
+from tests.tle_samples import ISS, ISS_EPOCH
 
 _, ISS_LINE1, ISS_LINE2 = ISS
 
@@ -44,11 +46,16 @@ def test_unknown_satellites_return_404(client):
     assert client.post("/maneuver/calculate", json=maneuver).status_code == 404
 
 
+def test_every_service_error_has_a_response():
+    assert set(ServiceError.__subclasses__()) <= set(ERROR_RESPONSES)
+
+
 def test_unpropagatable_satellite_returns_422(client, services, monkeypatch):
     def decayed(*_, **__):
-        raise PropagationError("SGP4 hata kodu 6")
+        raise PropagationError(ISS_EPOCH, 6)
     monkeypatch.setattr(services.propagation, "propagate_satellite", decayed)
 
     response = client.get("/orbit/propagate/1")
 
-    assert (response.status_code, response.json()) == (422, {"detail": "SGP4 hata kodu 6"})
+    assert response.status_code == 422
+    assert "SGP4 hata kodu 6" in response.json()["detail"]

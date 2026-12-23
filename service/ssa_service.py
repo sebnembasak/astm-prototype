@@ -14,7 +14,7 @@ from processing.object_type import object_type, satellite_family
 from processing.orbital_elements import MeanElements
 from processing.propagator import tle_to_satrec
 from processing.timeutil import utc_now
-from service.errors import SSANotReadyError
+from service.errors import DatasetMissingError, ModelNotTrainedError
 from service.purpose_model import PurposeModel, load_model, save_model, train_purpose_model
 
 logger = logging.getLogger(__name__)
@@ -42,29 +42,30 @@ class SSAService:
 
     def _dataset_path(self) -> Path:
         if not self._ucs_path.exists():
-            raise SSANotReadyError("UCS veri seti bulunamadı.")
+            raise DatasetMissingError(f"{self._ucs_path} does not exist")
         return self._ucs_path
 
-    def train_model(self) -> str:
-        """Train and store the purpose model; returns a status message.
+    def train_model(self) -> float:
+        """Train and store the purpose model; returns its accuracy on unseen satellite families.
 
         Raises:
-            SSANotReadyError: If the UCS dataset is missing.
+            DatasetMissingError: If the UCS dataset is missing.
         """
         model = train_purpose_model(self._dataset_path())
         save_model(model, self._model_path)
         self._model = model
-        return f"Model eğitildi. Daha önce görmediği uydu ailelerinde doğruluk: %{model.metadata['accuracy'] * 100:.1f}"
+        return model.metadata["accuracy"]
 
     def analyze_all_satellites(self) -> int:
         """Assess every catalogued object and store the results; returns the number processed.
 
         Raises:
-            SSANotReadyError: If the trained model or the UCS dataset is missing.
+            ModelNotTrainedError: If there is no usable model.
+            DatasetMissingError: If the UCS dataset is missing.
         """
         model = self._loaded_model()
         if model is None:
-            raise SSANotReadyError("SSA modeli hazır değil. Önce modeli eğitin.")
+            raise ModelNotTrainedError("There is no usable purpose model")
         registry = load_ucs_dataset(self._dataset_path())
 
         with connection() as conn:

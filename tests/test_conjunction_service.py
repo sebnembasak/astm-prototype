@@ -5,7 +5,7 @@ import pytest
 
 from ingest.tle_fetcher import save_tles
 from processing.timeutil import parse_utc
-from service.errors import EmptyCatalogueError, OutdatedAlertError
+from service.errors import OutdatedAlertError, StaleCatalogueError
 from tests.tle_samples import GOES_16, ISS, ISS_EPOCH, with_elements, with_norad_id
 
 
@@ -58,7 +58,7 @@ def test_screening_covers_the_whole_window(services):
 def test_stale_tles_are_not_screened(services):
     save_tles([ISS, with_norad_id(ISS, 99001, "ISS CLONE"), GOES_16])
 
-    with pytest.raises(EmptyCatalogueError, match="3 kayıt 3 günden eski"):
+    with pytest.raises(StaleCatalogueError, match="3 TLEs are older than 3 days"):
         services.conjunction.run_conjunction_screening(analysis_start_time=ISS_EPOCH + timedelta(days=10))
 
 

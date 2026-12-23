@@ -19,7 +19,7 @@ def tle_to_satrec(line1: str, line2: str) -> Satrec:
     satrec = Satrec.twoline2rv(line1 or "", line2 or "")
     # sgp4 accepts malformed lines silently, and Satrec.error is also set for valid ones.
     if not satrec.no_kozai > 0:
-        raise InvalidTleError("TLE satırları geçersiz.")
+        raise InvalidTleError("The TLE lines contain no usable orbit")
     return satrec
 
 
@@ -35,10 +35,6 @@ def tle_age_days(satrec: Satrec, time_utc: datetime) -> float:
     return (jd - satrec.jdsatepoch) + (fraction - satrec.jdsatepochF)
 
 
-def _propagation_error(time_utc: datetime, code: int) -> PropagationError:
-    return PropagationError(f"Uydu konumu {time_utc.isoformat()} için hesaplanamadı (SGP4 hata kodu {code}).")
-
-
 def propagate(satrec: Satrec, time_utc: datetime) -> Tuple[np.ndarray, np.ndarray]:
     """Position and velocity of one satellite at one instant.
 
@@ -47,7 +43,7 @@ def propagate(satrec: Satrec, time_utc: datetime) -> Tuple[np.ndarray, np.ndarra
     """
     error, r, v = satrec.sgp4(*utc_dt_to_jd(time_utc))
     if error:
-        raise _propagation_error(time_utc, error)
+        raise PropagationError(time_utc, error)
     return np.array(r), np.array(v)
 
 
@@ -64,5 +60,5 @@ def propagate_grid(satrecs: Sequence[Satrec], times_utc: Sequence[datetime]) -> 
     errors, r, v = SatrecArray(satrecs).sgp4(jd.copy(), fraction.copy())
     if errors.any():
         sat_idx, time_idx = np.argwhere(errors)[0]
-        raise _propagation_error(times_utc[time_idx], errors[sat_idx, time_idx])
+        raise PropagationError(times_utc[time_idx], errors[sat_idx, time_idx])
     return r, v
