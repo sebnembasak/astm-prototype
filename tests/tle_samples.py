@@ -25,3 +25,20 @@ def with_norad_id(tle, norad_id: int, name: str):
     line1 = f"{line1[:2]}{norad_id:05d}{line1[7:68]}"
     line2 = f"{line2[:2]}{norad_id:05d}{line2[7:68]}"
     return name, line1 + tle_checksum(line1), line2 + tle_checksum(line2)
+
+
+def with_elements(tle, epoch=None, bstar=None, inclination_deg=None, mean_motion=None):
+    """Return a copy of ``tle`` with the given elements replaced and valid checksums.
+
+    ``epoch`` and ``bstar`` use the TLE's own notation, e.g. ``26183.5`` and ``"13146-3"``.
+    """
+    name, line1, line2 = tle
+    if epoch is not None:
+        line1 = f"{line1[:18]}{epoch:014.8f}{line1[32:]}"
+    if bstar is not None:
+        line1 = f"{line1[:53]}{bstar:>8}{line1[61:]}"
+    if inclination_deg is not None:
+        line2 = f"{line2[:8]}{inclination_deg:8.4f}{line2[16:]}"
+    if mean_motion is not None:
+        line2 = f"{line2[:52]}{mean_motion:11.8f}{line2[63:]}"
+    return name, line1[:68] + tle_checksum(line1), line2[:68] + tle_checksum(line2)
