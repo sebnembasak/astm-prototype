@@ -1,6 +1,8 @@
 import pandas as pd
 import numpy as np
 import json
+import logging
+import sqlite3
 import joblib
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -13,7 +15,11 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, f1_score, roc_auc_score, confusion_matrix, classification_report
 from backend.config import get_settings
 from backend.models.db import get_conn
+from processing.errors import InvalidTleError
 from processing.propagator import tle_to_satrec
+from service.errors import SSANotReadyError
+
+logger = logging.getLogger(__name__)
 
 
 class SSAService:
@@ -127,116 +133,117 @@ class SSAService:
 
         Returns:
             Human-readable status message.
+
+        Raises:
+            SSANotReadyError: If the dataset is missing.
         """
         if not get_settings().ucs_database_path.exists():
-            return "Hata: Veri seti bulunamadı."
+            raise SSANotReadyError("UCS veri seti bulunamadı.")
 
-        try:
-            df_raw = pd.read_csv(
-                get_settings().ucs_database_path, sep=';', on_bad_lines='skip',
-                low_memory=False, encoding='latin-1'
-            )
-            df_raw.columns = [c.strip() for c in df_raw.columns]
+        df_raw = pd.read_csv(
+            get_settings().ucs_database_path, sep=';', on_bad_lines='skip',
+            low_memory=False, encoding='latin-1'
+        )
+        df_raw.columns = [c.strip() for c in df_raw.columns]
 
-            df, features = self._preprocess(df_raw)
+        df, features = self._preprocess(df_raw)
 
-            df = self._consolidate_rare_purposes(df, min_samples=10)
+        df = self._consolidate_rare_purposes(df, min_samples=10)
 
-            # Calibration needs at least two samples per class.
-            df = df[df.groupby('Purpose')['Purpose'].transform('count') > 1]
+        # Calibration needs at least two samples per class.
+        df = df[df.groupby('Purpose')['Purpose'].transform('count') > 1]
 
-            X = df[features]
-            y = self.label_encoder.fit_transform(df['Purpose'].astype(str))
+        X = df[features]
+        y = self.label_encoder.fit_transform(df['Purpose'].astype(str))
 
-            X_train, X_test, y_train, y_test = train_test_split(
-                X, y, test_size=0.2, random_state=42, stratify=y
-            )
+        X_train, X_test, y_train, y_test = train_test_split(
+            X, y, test_size=0.2, random_state=42, stratify=y
+        )
 
-            class_weights = self._compute_class_weights(y_train, self.label_encoder)
+        class_weights = self._compute_class_weights(y_train, self.label_encoder)
 
-            best_model = RandomForestClassifier(
-                n_estimators=300,
-                class_weight=class_weights,
-                max_features='sqrt',
-                min_samples_leaf=3,
-                random_state=42
-            )
-            best_model.fit(X_train, y_train)
+        best_model = RandomForestClassifier(
+            n_estimators=300,
+            class_weight=class_weights,
+            max_features='sqrt',
+            min_samples_leaf=3,
+            random_state=42
+        )
+        best_model.fit(X_train, y_train)
 
-            def _roc_auc(y_prob_):
-                try:
-                    return roc_auc_score(
-                        y_test, y_prob_, multi_class='ovr', average='weighted',
-                        labels=np.arange(len(self.label_encoder.classes_))
-                    )
-                except Exception:
-                    return 0.0
+        def _roc_auc(y_prob_):
+            try:
+                return roc_auc_score(
+                    y_test, y_prob_, multi_class='ovr', average='weighted',
+                    labels=np.arange(len(self.label_encoder.classes_))
+                )
+            except ValueError as e:
+                logger.warning("ROC AUC could not be computed: %s", e)
+                return 0.0
 
-            train_class_counts = np.bincount(y_train)
-            min_train_count = int(train_class_counts[train_class_counts > 0].min())
-            calibration_applied = False
-            self.model = best_model
+        train_class_counts = np.bincount(y_train)
+        min_train_count = int(train_class_counts[train_class_counts > 0].min())
+        calibration_applied = False
+        self.model = best_model
 
-            if min_train_count >= 2:
-                cv_folds = min(3, min_train_count)
-                try:
-                    calibrated = CalibratedClassifierCV(best_model, method='sigmoid', cv=cv_folds)
-                    calibrated.fit(X_train, y_train)
-                    self.model = calibrated
-                    calibration_applied = True
-                except Exception as e:
-                    print(f">>> Kalibrasyon uygulanamadı, ham model kullanılıyor: {e}")
+        if min_train_count >= 2:
+            cv_folds = min(3, min_train_count)
+            try:
+                calibrated = CalibratedClassifierCV(best_model, method='sigmoid', cv=cv_folds)
+                calibrated.fit(X_train, y_train)
+                self.model = calibrated
+                calibration_applied = True
+            except ValueError as e:
+                logger.warning("Calibration failed, using the uncalibrated model: %s", e)
 
-            y_pred = self.model.predict(X_test)
-            y_prob = self.model.predict_proba(X_test)
+        y_pred = self.model.predict(X_test)
+        y_prob = self.model.predict_proba(X_test)
 
-            metrics = {
-                "accuracy": accuracy_score(y_test, y_pred),
-                "f1_score": f1_score(y_test, y_pred, average='weighted'),
-                "roc_auc": _roc_auc(y_prob),
-                "confusion_matrix": confusion_matrix(y_test, y_pred).tolist(),
-                "classes": self.label_encoder.classes_.tolist(),
-                "feature_importance": dict(zip(features, best_model.feature_importances_.tolist())),
-                "classification_report": classification_report(y_test, y_pred, output_dict=True),
-                "sample_size": len(df),
-                "calibration_applied": calibration_applied,
-                "timestamp": datetime.now().isoformat()
-            }
+        metrics = {
+            "accuracy": accuracy_score(y_test, y_pred),
+            "f1_score": f1_score(y_test, y_pred, average='weighted'),
+            "roc_auc": _roc_auc(y_prob),
+            "confusion_matrix": confusion_matrix(y_test, y_pred).tolist(),
+            "classes": self.label_encoder.classes_.tolist(),
+            "feature_importance": dict(zip(features, best_model.feature_importances_.tolist())),
+            "classification_report": classification_report(y_test, y_pred, output_dict=True),
+            "sample_size": len(df),
+            "calibration_applied": calibration_applied,
+            "timestamp": datetime.now().isoformat()
+        }
 
-            with open(get_settings().ssa_metrics_path, "w") as f:
-                json.dump(metrics, f)
+        with open(get_settings().ssa_metrics_path, "w") as f:
+            json.dump(metrics, f)
 
-            X_scaled = self.scaler.fit_transform(X)
-            cluster_model = GaussianMixture(
-                n_components=5,
-                covariance_type='diag',
-                n_init=5,
-                random_state=42
-            ).fit(X_scaled)
+        X_scaled = self.scaler.fit_transform(X)
+        cluster_model = GaussianMixture(
+            n_components=5,
+            covariance_type='diag',
+            n_init=5,
+            random_state=42
+        ).fit(X_scaled)
 
-            iso_forest = IsolationForest(contamination=0.03, random_state=42).fit(X_scaled)
-            lof = LocalOutlierFactor(
-                n_neighbors=20, contamination=0.03, novelty=True
-            ).fit(X_scaled)
+        iso_forest = IsolationForest(contamination=0.03, random_state=42).fit(X_scaled)
+        lof = LocalOutlierFactor(
+            n_neighbors=20, contamination=0.03, novelty=True
+        ).fit(X_scaled)
 
-            self.regime_map = self._build_regime_map(cluster_model)
-            self.cluster_model = cluster_model
-            self.iso_forest = iso_forest
-            self.lof = lof
+        self.regime_map = self._build_regime_map(cluster_model)
+        self.cluster_model = cluster_model
+        self.iso_forest = iso_forest
+        self.lof = lof
 
-            joblib.dump(
-                (self.model, self.label_encoder, self.scaler,
-                 cluster_model, iso_forest, lof, self.regime_map),
-                get_settings().ssa_model_path
-            )
+        joblib.dump(
+            (self.model, self.label_encoder, self.scaler,
+             cluster_model, iso_forest, lof, self.regime_map),
+            get_settings().ssa_model_path
+        )
 
-            acc = metrics['accuracy'] * 100
-            classes_str = ", ".join(self.label_encoder.classes_.tolist())
-            return (f"Model Başarıyla Eğitildi. Doğruluk: %{acc:.1f} | "
-                    f"Sınıflar: {classes_str}")
-
-        except Exception as e:
-            return f"Eğitim Hatası: {str(e)}"
+        logger.info("SSA models trained on %d samples, accuracy %.3f", len(df), metrics["accuracy"])
+        acc = metrics['accuracy'] * 100
+        classes_str = ", ".join(self.label_encoder.classes_.tolist())
+        return (f"Model Başarıyla Eğitildi. Doğruluk: %{acc:.1f} | "
+                f"Sınıflar: {classes_str}")
 
     def ensure_models_loaded(self):
         """Load models from disk unless already in memory; returns whether they are available."""
@@ -244,7 +251,7 @@ class SSAService:
                 and self.iso_forest is not None and self.lof is not None):
             return True
         if not get_settings().ssa_model_path.exists():
-            print(">>> HATA: Model dosyası bulunamadı! Lütfen önce /ssa/train yapın.")
+            logger.warning("SSA model file not found; train the model first")
             return False
         try:
             loaded_data = joblib.load(get_settings().ssa_model_path)
@@ -255,16 +262,22 @@ class SSAService:
                 (self.model, self.label_encoder, self.scaler,
                  self.cluster_model, self.iso_forest, self.lof) = loaded_data
                 self.regime_map = self._build_regime_map(self.cluster_model)
-            print(">>> Modeller diskten başarıyla yüklendi.")
+            logger.info("SSA models loaded from disk")
             return True
-        except Exception as e:
-            print(f">>> Modeller yüklenirken hata: {e}")
+        except Exception:  # A damaged or incompatible pickle can raise almost any type.
+            logger.exception("SSA model file could not be loaded")
             return False
 
     def analyze_all_satellites(self):
-        """Classify every catalogued TLE and upsert the results; returns the number processed."""
+        """Classify every catalogued TLE and upsert the results; returns the number processed.
+
+        Raises:
+            SSANotReadyError: If the trained model or the UCS dataset is missing.
+        """
         if not self.ensure_models_loaded():
-            return 0
+            raise SSANotReadyError("SSA modeli hazır değil. Önce modeli eğitin.")
+        if not get_settings().ucs_database_path.exists():
+            raise SSANotReadyError("UCS veri seti bulunamadı.")
 
         ucs_df = pd.read_csv(
             get_settings().ucs_database_path, sep=';', on_bad_lines='skip',
@@ -277,75 +290,82 @@ class SSAService:
                           .to_dict())
 
         conn = get_conn()
-        cur = conn.cursor()
-        cur.execute("SELECT id, sat_name, line1, line2 FROM raw_tles")
-        rows = cur.fetchall()
-
-        count = 0
-        for sid, name, line1, line2 in rows:
-            try:
-                if not line2 or len(line2) < 69:
+        try:
+            rows = conn.execute("SELECT id, line1, line2 FROM raw_tles").fetchall()
+            count = 0
+            for sid, line1, line2 in rows:
+                try:
+                    features, bstar, norad_id = self._orbit_features(line1, line2)
+                except (ValueError, ZeroDivisionError) as e:
+                    logger.warning("Skipped catalogue entry %s: %s", sid, e)
                     continue
-                if not line2.startswith("2 "):
-                    continue
-
-                incl = float(line2[8:16])
-                ecc = float("0." + line2[26:33].strip())
-                mm = float(line2[52:63])  # Revolutions per day.
-
-                period_min = 1440.0 / mm
-                semi_major = (398600.44 / ((mm * 2 * np.pi / 86400) ** 2)) ** (1 / 3)
-                perigee = semi_major * (1 - ecc) - 6378.137
-                apogee = semi_major * (1 + ecc) - 6378.137
-                alt = (perigee + apogee) / 2
-                bstar = tle_to_satrec(line1, line2).bstar
-
-                input_raw = np.array([[incl, ecc, period_min, perigee, apogee]])
-                scaled = self.scaler.transform(input_raw)
-
-                cat = self.label_encoder.inverse_transform(self.model.predict(input_raw))[0]
-                conf = float(np.max(self.model.predict_proba(input_raw)))
-                cluster_id = int(self.cluster_model.predict(scaled)[0])
-
-                is_anomaly_if = self.iso_forest.predict(scaled)[0] == -1
-                is_anomaly_lof = self.lof.predict(scaled)[0] == -1
-                is_anomaly = 1 if (is_anomaly_if or is_anomaly_lof) else 0
-
-                if alt < 350 and bstar > 0.0005:
-                    decay_risk = "YÜKSEK"
-                elif alt < 400:
-                    decay_risk = "ORTA"
-                else:
-                    decay_risk = "DÜŞÜK"
-
-                norad_id = int(line2[2:7].strip())
-                country = country_lookup.get(norad_id, "Bilinmiyor")
-
-                cur.execute("""
-                    UPDATE satellite_intelligence
-                    SET predicted_category=?, confidence=?, cluster_id=?, is_anomaly=?,
-                        predicted_country=?, decay_risk=?, predicted_at=?
-                    WHERE sat_id=?
-                """, (cat, conf, cluster_id, is_anomaly, country, decay_risk,
-                      datetime.now(timezone.utc).isoformat(), sid))
-
-                if cur.rowcount == 0:
-                    cur.execute("""
-                        INSERT INTO satellite_intelligence
-                        (sat_id, predicted_category, confidence, cluster_id, is_anomaly,
-                         predicted_country, decay_risk, predicted_at)
-                        VALUES (?,?,?,?,?,?,?,?)
-                    """, (sid, cat, conf, cluster_id, is_anomaly, country, decay_risk,
-                          datetime.now(timezone.utc).isoformat()))
-
+                self._classify_and_store(conn, sid, features, bstar, country_lookup.get(norad_id, "Bilinmiyor"))
                 count += 1
-            except Exception as e:
-                print(f"[SSA ERROR] {sid} {name}: {e}")
-                continue
+            conn.commit()
+        finally:
+            conn.close()
 
-        conn.commit()
-        conn.close()
+        logger.info("SSA analysis finished: %d of %d objects classified", count, len(rows))
         return count
+
+    @staticmethod
+    def _orbit_features(line1: str, line2: str) -> Tuple[List[float], float, int]:
+        """Read the model features, B* and NORAD ID from a TLE.
+
+        Features follow the ``train_model`` order: inclination, eccentricity,
+        period, perigee, apogee.
+
+        Raises:
+            ValueError: If the TLE is malformed.
+        """
+        if not line2 or len(line2) < 69 or not line2.startswith("2 "):
+            raise InvalidTleError("TLE satırları geçersiz.")
+
+        incl = float(line2[8:16])
+        ecc = float("0." + line2[26:33].strip())
+        mm = float(line2[52:63])  # Revolutions per day.
+
+        period_min = 1440.0 / mm
+        semi_major = (398600.44 / ((mm * 2 * np.pi / 86400) ** 2)) ** (1 / 3)
+        perigee = semi_major * (1 - ecc) - 6378.137
+        apogee = semi_major * (1 + ecc) - 6378.137
+        bstar = tle_to_satrec(line1, line2).bstar
+        return [incl, ecc, period_min, perigee, apogee], bstar, int(line2[2:7])
+
+    def _classify_and_store(
+            self, conn: sqlite3.Connection, sat_id: int, features: List[float], bstar: float, country: str,
+    ) -> None:
+        input_raw = np.array([features])
+        scaled = self.scaler.transform(input_raw)
+
+        category = self.label_encoder.inverse_transform(self.model.predict(input_raw))[0]
+        confidence = float(np.max(self.model.predict_proba(input_raw)))
+        cluster_id = int(self.cluster_model.predict(scaled)[0])
+        is_anomaly = int(self.iso_forest.predict(scaled)[0] == -1 or self.lof.predict(scaled)[0] == -1)
+
+        altitude = (features[3] + features[4]) / 2
+        if altitude < 350 and bstar > 0.0005:
+            decay_risk = "YÜKSEK"
+        elif altitude < 400:
+            decay_risk = "ORTA"
+        else:
+            decay_risk = "DÜŞÜK"
+
+        values = (category, confidence, cluster_id, is_anomaly, country, decay_risk,
+                  datetime.now(timezone.utc).isoformat(), sat_id)
+        updated = conn.execute("""
+            UPDATE satellite_intelligence
+            SET predicted_category=?, confidence=?, cluster_id=?, is_anomaly=?,
+                predicted_country=?, decay_risk=?, predicted_at=?
+            WHERE sat_id=?
+        """, values).rowcount
+        if not updated:
+            conn.execute("""
+                INSERT INTO satellite_intelligence
+                (predicted_category, confidence, cluster_id, is_anomaly,
+                 predicted_country, decay_risk, predicted_at, sat_id)
+                VALUES (?,?,?,?,?,?,?,?)
+            """, values)
 
     def get_metrics(self):
         """Return the metrics of the last training run, or ``None``."""
@@ -426,7 +446,7 @@ class SSAService:
                         "y": round(alt, -1),
                         "cluster_id": cluster_id
                     })
-            except Exception:
+            except (ValueError, ZeroDivisionError):
                 continue
         conn.close()
         return data

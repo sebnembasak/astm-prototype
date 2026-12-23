@@ -38,12 +38,4 @@ def propagate_satellite_path(
     now = datetime.now(timezone.utc)
     end = now + timedelta(minutes=duration_minutes)
 
-    try:
-        path = propagation_service.propagate_satellite(
-            sat_id, now, end, step_seconds
-        )
-        return path
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    return propagation_service.propagate_satellite(sat_id, now, end, step_seconds)

@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Literal, Optional
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     allowed_origins: str = ",".join(DEFAULT_ALLOWED_ORIGINS)
     data_dir: Path = PROJECT_ROOT / "data"
     dashboard_dir: Path = PROJECT_ROOT / "dashboard"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     @field_validator("api_key")
     @classmethod
@@ -37,6 +38,11 @@ class Settings(BaseSettings):
     @classmethod
     def _resolve_against_project_root(cls, value: Path) -> Path:
         return (PROJECT_ROOT / value.expanduser()).resolve()
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _uppercase_level(cls, value: Any) -> Any:
+        return value.strip().upper() if isinstance(value, str) else value
 
     @property
     def cors_origins(self) -> List[str]:

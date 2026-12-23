@@ -1,3 +1,6 @@
+import pytest
+from pydantic import ValidationError
+
 from backend.config import DEFAULT_ALLOWED_ORIGINS, PROJECT_ROOT, Settings, get_settings
 
 
@@ -42,3 +45,12 @@ def test_api_key_is_not_exposed_in_repr(set_env):
     set_env("ASTM_API_KEY", "top-secret")
 
     assert "top-secret" not in repr(get_settings())
+
+
+def test_log_level_is_case_insensitive_and_validated(set_env):
+    set_env("ASTM_LOG_LEVEL", "debug")
+    assert get_settings().log_level == "DEBUG"
+
+    set_env("ASTM_LOG_LEVEL", "loud")
+    with pytest.raises(ValidationError):
+        get_settings()

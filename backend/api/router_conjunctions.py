@@ -50,10 +50,7 @@ def event_types_param(
 @router.post("/run-screening", response_model=ScreeningResponse, dependencies=PROTECTED)
 def run_screening():
     """Run catalogue-wide conjunction screening for the next two hours."""
-    try:
-        return conjunction_service.run_conjunction_screening()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    return conjunction_service.run_conjunction_screening()
 
 
 @router.get("/alerts", response_model=Page[ConjunctionAlertSchema])

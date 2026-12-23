@@ -1,5 +1,6 @@
+import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone, timedelta
+from datetime import datetime
 from typing import Tuple, Callable
 import numpy as np
 from scipy.optimize import minimize
@@ -7,6 +8,8 @@ from astropy.time import Time
 import astropy.units as u
 from poliastro.bodies import Earth
 from poliastro.twobody import Orbit
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -112,11 +115,12 @@ def find_minimal_dv(
             method="L-BFGS-B",
             options={"ftol": 1e-9, "maxiter": 1000}
         )
-    except Exception as e:
+    except RuntimeError as e:
+        logger.warning("Maneuver optimisation aborted for TCA %s: %s", tca_time.isoformat(), e)
         return ManeuverProposal(
             dv_km_s=x0, dv_mag_km_s=0.0, dv_mag_m_s=0.0,
             burn_time=burn_time, predicted_tca=tca_time, predicted_miss_km=0.0,
-            predicted_rel_vel_km_s=0.0, success=False, message=f"Optimizer Error: {str(e)}"
+            predicted_rel_vel_km_s=0.0, success=False, message=f"Optimizer Error: {e}"
         )
 
     dv_opt = np.array(res.x, dtype=float)

@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from typing import Dict, Any
+from service.errors import NotFoundError
 from service.tle_service import tle_service
 from planner.optimizer import find_minimal_dv
 from processing.propagate_wrapper import propagate_satrec_single
@@ -22,13 +23,13 @@ class ManeuverService:
             target_miss_km: Required miss distance at TCA.
 
         Raises:
-            ValueError: If either satellite does not exist.
+            NotFoundError: If either satellite does not exist.
         """
         sat1 = tle_service.get_satrec_by_id(sat_id_primary)
         sat2 = tle_service.get_satrec_by_id(sat_id_secondary)
 
         if not sat1 or not sat2:
-            raise ValueError("Uydular bulunamadı")
+            raise NotFoundError("Uydular bulunamadı")
 
         # Burning earlier gives more along-track drift per unit delta-v.
         burn_time = tca - timedelta(seconds=3600)

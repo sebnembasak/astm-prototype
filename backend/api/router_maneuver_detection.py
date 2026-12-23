@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from backend.api.pagination import Page, PageParams, page_params
@@ -45,8 +45,5 @@ def get_events(
         sat_id: Optional[int] = Query(None, ge=1),
 ):
     """Return a page of detected maneuvers, newest first."""
-    try:
-        items, total = maneuver_detection_service.get_maneuver_events(params.limit, params.offset, sat_id)
-    except LookupError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    items, total = maneuver_detection_service.get_maneuver_events(params.limit, params.offset, sat_id)
     return Page.build(items, total, params)

@@ -1,0 +1,37 @@
+"""Mapping of domain errors to HTTP responses."""
+
+from typing import Dict, Type
+
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
+
+from processing.errors import InvalidTleError, PropagationError
+from service.errors import EmptyCatalogueError, NotFoundError, SSANotReadyError, UnknownStationError
+
+ERROR_STATUS: Dict[Type[Exception], int] = {
+    NotFoundError: status.HTTP_404_NOT_FOUND,
+    SSANotReadyError: status.HTTP_409_CONFLICT,
+    UnknownStationError: status.HTTP_422_UNPROCESSABLE_ENTITY,
+    InvalidTleError: status.HTTP_422_UNPROCESSABLE_ENTITY,
+    PropagationError: status.HTTP_422_UNPROCESSABLE_ENTITY,
+    EmptyCatalogueError: status.HTTP_503_SERVICE_UNAVAILABLE,
+}
+
+
+def _domain_error(_: Request, exc: Exception) -> JSONResponse:
+    status_code = next(code for error, code in ERROR_STATUS.items() if isinstance(exc, error))
+    return JSONResponse({"detail": str(exc)}, status_code=status_code)
+
+
+def _unexpected_error(_: Request, __: Exception) -> JSONResponse:
+    # The traceback is logged by the server; the client must not see internals.
+    return JSONResponse(
+        {"detail": "Beklenmeyen bir sunucu hatası oluştu."},
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+    )
+
+
+def register_error_handlers(app: FastAPI) -> None:
+    for error in ERROR_STATUS:
+        app.add_exception_handler(error, _domain_error)
+    app.add_exception_handler(Exception, _unexpected_error)

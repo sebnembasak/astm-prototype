@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from backend.api.security import PROTECTED
@@ -80,17 +80,12 @@ def analyze_maintenance_impact(req: AnalyzeRequest):
     satellite's estimated orbital lifetime: 3.0 below 180 days, 2.0 below 365
     days and 1.0 otherwise or when drag is not measurable.
     """
-    try:
-        result = maintenance_service.analyze(
-            station_name=req.station_name,
-            duration_hours=req.duration_hours,
-            priority_norad_ids=req.priority_satellite_norad_ids,
-            satellite_limit=req.satellite_limit,
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
-    except RuntimeError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    result = maintenance_service.analyze(
+        station_name=req.station_name,
+        duration_hours=req.duration_hours,
+        priority_norad_ids=req.priority_satellite_norad_ids,
+        satellite_limit=req.satellite_limit,
+    )
 
     def _window(w) -> WindowRecommendationOut:
         return WindowRecommendationOut(

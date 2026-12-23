@@ -773,7 +773,7 @@ async function calculateManeuver() {
             document.getElementById('maneuver-result').classList.remove('alert-dark');
             document.getElementById('maneuver-result').classList.add('alert-danger');
 
-            document.getElementById('res-msg').innerText = "HATA: " + (result.error_detail || result.message);
+            document.getElementById('res-msg').innerText = "HATA: " + (result.message || result.detail || 'Manevra hesaplanamadı.');
             document.getElementById('res-burn').innerText = "-";
             document.getElementById('res-dv').innerText = "-";
             document.getElementById('res-dist').innerText = "-";

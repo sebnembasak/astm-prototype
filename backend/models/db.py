@@ -28,10 +28,9 @@ def init_db():
             fetched_at TEXT
         )
     """)
-    try:
+    columns = {row["name"] for row in curr.execute("PRAGMA table_info(raw_tles)")}
+    if "norad_id" not in columns:
         curr.execute("ALTER TABLE raw_tles ADD COLUMN norad_id INTEGER")
-    except sqlite3.OperationalError:
-        pass  # Column already exists.
     # Upserts need a full UNIQUE index; a partial one is not accepted by ON CONFLICT.
     curr.execute("DROP INDEX IF EXISTS idx_raw_tles_norad_id")
     curr.execute("""
@@ -191,4 +190,3 @@ def init_db():
 
 if __name__ == "__main__":
     init_db()
-    print("Veritabanı tabloları başarıyla oluşturuldu/güncellendi.")

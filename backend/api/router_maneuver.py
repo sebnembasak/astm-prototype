@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from datetime import datetime
 from service.maneuver_service import maneuver_service
@@ -26,15 +26,9 @@ class ManeuverResponse(BaseModel):
 @router.post("/calculate", response_model=ManeuverResponse)
 def calculate_maneuver(req: ManeuverRequest):
     """Compute the minimum-ΔV avoidance burn for a conjunction."""
-    try:
-        result = maneuver_service.calculate_avoidance_maneuver(
-            sat_id_primary=req.sat_id_primary,
-            sat_id_secondary=req.sat_id_secondary,
-            tca=req.tca,
-            target_miss_km=req.target_miss_km
-        )
-        return result
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Optimization failed: {str(e)}")
+    return maneuver_service.calculate_avoidance_maneuver(
+        sat_id_primary=req.sat_id_primary,
+        sat_id_secondary=req.sat_id_secondary,
+        tca=req.tca,
+        target_miss_km=req.target_miss_km,
+    )

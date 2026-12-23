@@ -1,3 +1,4 @@
+import logging
 import math
 import time
 from dataclasses import dataclass
@@ -8,11 +9,14 @@ import numpy as np
 
 from backend.models.db import get_conn
 from ground_scheduling_config import CANDIDATE_GROUND_STATIONS, DEFAULT_MIN_ELEVATION_DEG, DEFAULT_STATION_ALT_KM
+from processing.errors import InvalidTleError
 from processing.ground_station import GroundStation, PassWindow, compute_all_pass_windows
 from processing.propagate_wrapper import propagate_satrec_single
 from processing.propagator import tle_to_satrec
+from service.errors import EmptyCatalogueError, UnknownStationError
 from service.tle_service import tle_service
 
+logger = logging.getLogger(__name__)
 
 ANALYSIS_DAYS = 7
 CANDIDATE_STEP_MINUTES = 30
@@ -128,8 +132,8 @@ def _bstar_regression(norad_id: int, now_utc: datetime) -> Tuple[Optional[float]
                 epoch_t = datetime.strptime(row["epoch"][:19], "%Y-%m-%dT%H:%M:%S")
             xs.append((epoch_t - ref_epoch).total_seconds() / 86400.0)
             ys.append(bstar)
-        except Exception:
-            continue
+        except ValueError as exc:
+            logger.warning("Skipped a history entry of NORAD %s: %s", norad_id, exc)
 
     if len(xs) < 3:
         return None, len(xs), "snapshot"
@@ -266,8 +270,8 @@ class MaintenanceService:
                 satrec = tle_to_satrec(row["line1"], row["line2"])
                 norad_id = row.get("norad_id") or int(row["line1"][2:7])
                 satellites.append((norad_id, row["sat_name"], satrec))
-            except Exception:
-                continue
+            except InvalidTleError:
+                logger.warning("Skipped catalogue entry %s with an invalid TLE", row["id"])
         return satellites
 
     def _build_weights(
@@ -278,17 +282,18 @@ class MaintenanceService:
         details: List[SatelliteWeightDetail] = []
 
         for norad_id, name, satrec in satellites:
+            snapshot_bstar = float(satrec.bstar)
+            alt_km = _orbital_altitude_km(satrec)
             try:
-                snapshot_bstar = float(satrec.bstar)
-                alt_km = _orbital_altitude_km(satrec)
                 reg_bstar, hist_pts, bstar_source = _bstar_regression(norad_id, now_utc)
-                effective_bstar = reg_bstar if reg_bstar is not None else snapshot_bstar
-                lifetime = _estimate_lifetime_days(effective_bstar, alt_km)
-                weight = _weight_from_lifetime(lifetime)
-                lifetime_out = None if math.isinf(lifetime) else round(lifetime, 0)
-            except Exception:
-                effective_bstar, alt_km, lifetime_out, weight = 0.0, 0.0, None, _WEIGHT_LOW
-                hist_pts, bstar_source = 0, "snapshot"
+            except ValueError as exc:
+                logger.warning("B* regression failed for NORAD %s, using the latest value: %s", norad_id, exc)
+                reg_bstar, hist_pts, bstar_source = None, 0, "snapshot"
+
+            effective_bstar = reg_bstar if reg_bstar is not None else snapshot_bstar
+            lifetime = _estimate_lifetime_days(effective_bstar, alt_km)
+            weight = _weight_from_lifetime(lifetime)
+            lifetime_out = None if math.isinf(lifetime) else round(lifetime, 0)
 
             weights[norad_id] = weight
             details.append(SatelliteWeightDetail(
@@ -336,11 +341,11 @@ class MaintenanceService:
 
         station = self._resolve_station(station_name)
         if station is None:
-            raise ValueError(f"Station '{station_name}' not found in DB or candidate config.")
+            raise UnknownStationError(f"Yer istasyonu bulunamadı: {station_name}")
 
         satellites = self._load_satellites(priority_norad_ids or [], limit=satellite_limit)
         if not satellites:
-            raise RuntimeError("No satellites in database. Run TLE fetch first.")
+            raise EmptyCatalogueError("Katalogda uydu yok. Önce TLE verilerini güncelleyin.")
 
         now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
         analysis_end = now_utc + timedelta(days=ANALYSIS_DAYS)

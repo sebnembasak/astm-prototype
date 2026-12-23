@@ -16,8 +16,10 @@ from backend.api import (
     router_ssa,
     router_tle,
 )
+from backend.api.errors import register_error_handlers
 from backend.api.security import API_KEY_HEADER
 from backend.config import get_settings
+from backend.logging_config import configure_logging
 from backend.models.db import init_db
 
 ALLOWED_METHODS = ("GET", "POST")
@@ -37,6 +39,7 @@ ROUTERS = (
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    configure_logging()
     init_db()
     yield
 
@@ -56,6 +59,7 @@ def create_app() -> FastAPI:
         allow_headers=list(ALLOWED_HEADERS),
     )
 
+    register_error_handlers(app)
     for module in ROUTERS:
         app.include_router(module.router)
 

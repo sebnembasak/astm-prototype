@@ -1,6 +1,8 @@
+import logging
 from typing import List, Optional, Dict, Any, Tuple
 from backend.models.db import get_conn
 from ingest.tle_fetcher import IngestReport, fetch_and_store
+from processing.errors import InvalidTleError
 from processing.propagator import tle_to_satrec, orbit_params_from_tle
 from ground_scheduling_config import (
     REFERENCE_ORBIT_ALTITUDE_KM,
@@ -8,6 +10,8 @@ from ground_scheduling_config import (
     ORBIT_FILTER_INCLINATION_RANGE_DEG,
     ORBIT_FILTER_ALTITUDE_RANGE_KM,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class TleService:
@@ -69,10 +73,12 @@ class TleService:
         alt_min, alt_max = altitude_range_km
 
         candidates = []
+        skipped = 0
         for row in rows:
             try:
                 inc_deg, alt_km = orbit_params_from_tle(row["line1"], row["line2"])
-            except Exception:
+            except InvalidTleError:
+                skipped += 1
                 continue
             if not (inc_min <= inc_deg <= inc_max and alt_min <= alt_km <= alt_max):
                 continue
@@ -84,6 +90,8 @@ class TleService:
             row["altitude_km"] = alt_km
             candidates.append((distance, row))
 
+        if skipped:
+            logger.warning("Skipped %d catalogue entries with an invalid TLE", skipped)
         candidates.sort(key=lambda pair: pair[0])
         return [row for _, row in candidates[:limit]]
 
@@ -93,10 +101,7 @@ class TleService:
         cur = conn.cursor()
         try:
             cur.execute("SELECT COUNT(*) FROM raw_tles")
-            res = cur.fetchone()
-            return res[0] if res else 0
-        except Exception:
-            return 0
+            return cur.fetchone()[0]
         finally:
             conn.close()
 

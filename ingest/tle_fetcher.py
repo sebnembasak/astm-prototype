@@ -15,6 +15,7 @@ from typing import Dict, List, Mapping, Optional, Tuple
 import httpx
 
 from backend import __version__
+from backend.logging_config import configure_logging
 from backend.models.db import get_conn, init_db
 
 logger = logging.getLogger(__name__)
@@ -301,7 +302,7 @@ def fetch_and_store(
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    configure_logging()
     init_db()
     report = fetch_and_store()
     for g in report.groups:

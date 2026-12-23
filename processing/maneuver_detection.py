@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Optional, Dict
 import numpy as np
 
+from processing.errors import InvalidTleError
 from processing.propagator import tle_to_satrec
 
 MU_EARTH = 398600.4418  # km^3/s^2
@@ -87,7 +88,7 @@ def detect_maneuver(tle_before: dict, tle_after: dict) -> Optional[ManeuverDetec
         satrec_after = tle_to_satrec(tle_after["line1"], tle_after["line2"])
         elements_before = extract_orbital_elements(satrec_before)
         elements_after = extract_orbital_elements(satrec_after)
-    except Exception:
+    except InvalidTleError:
         return None
 
     a_before = elements_before["semi_major_km"]

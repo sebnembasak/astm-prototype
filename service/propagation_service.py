@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from typing import List, Dict, Any
+from service.errors import NotFoundError
 from service.tle_service import tle_service
 from processing.propagator import propagate_satrec
 from processing.coord_utils import teme_pos_to_latlon
@@ -16,14 +17,16 @@ class PropagationService:
             One point per step with TEME position/velocity and geodetic lat/lon/alt.
 
         Raises:
-            ValueError: If ``step_seconds`` is not positive or the satellite does not exist.
+            ValueError: If ``step_seconds`` is not positive.
+            NotFoundError: If the satellite does not exist.
+            PropagationError: If the satellite cannot be propagated over the interval.
         """
         if step_seconds <= 0:
             raise ValueError("step_seconds must be positive")
 
         satrec = tle_service.get_satrec_by_id(sat_id)
         if not satrec:
-            raise ValueError(f"Bu id ile uydu bulunamadı. ID: {sat_id}")
+            raise NotFoundError(f"Bu id ile uydu bulunamadı. ID: {sat_id}")
 
         times = []
         current = start_time

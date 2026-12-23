@@ -160,6 +160,7 @@ python -c 'import secrets; print(secrets.token_urlsafe(32))'  # çıktıyı ASTM
 | `ASTM_ALLOWED_ORIGINS` | `http://localhost:8000,http://127.0.0.1:8000` | CORS'ta izin verilen, virgülle ayrılmış origin'ler |
 | `ASTM_DATA_DIR` | `data` | Veritabanı, SSA modeli ve UCS verisinin dizini; göreli yollar proje kökünden çözülür |
 | `ASTM_DASHBOARD_DIR` | `dashboard` | Web arayüzü dosyalarının dizini |
+| `ASTM_LOG_LEVEL` | `INFO` | Uygulama loglarının seviyesi: `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 
 ### Erişilebilirlik
 

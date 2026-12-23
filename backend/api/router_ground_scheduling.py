@@ -101,11 +101,8 @@ def run_single_scenario(
         duration_hours: int = Query(DEFAULT_SCENARIO_DURATION_HOURS, ge=1, le=MAX_SCENARIO_DURATION_HOURS),
 ):
     """Run a capacity-loss scenario for one satellite and station count."""
-    try:
-        result = capacity_planning_service.run_scenario(num_satellites, num_stations, duration_hours)
-        return result.__dict__
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    result = capacity_planning_service.run_scenario(num_satellites, num_stations, duration_hours)
+    return result.__dict__
 
 
 @router.get("/scenarios", response_model=List[ScenarioResultOut], dependencies=PROTECTED)
@@ -123,8 +120,5 @@ def run_scenario_grid(
             detail=f"Scenario grid is limited to {MAX_SCENARIO_GRID_SIZE} combinations.",
         )
 
-    try:
-        results = capacity_planning_service.run_all_scenarios(sat_counts, stat_counts, duration_hours)
-        return [r.__dict__ for r in results]
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    results = capacity_planning_service.run_all_scenarios(sat_counts, stat_counts, duration_hours)
+    return [r.__dict__ for r in results]

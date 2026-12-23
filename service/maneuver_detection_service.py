@@ -1,9 +1,13 @@
+import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from backend.models.db import get_conn
-from service.tle_service import tle_service
 from processing.maneuver_detection import detect_maneuver
+from service.errors import NotFoundError
+from service.tle_service import tle_service
+
+logger = logging.getLogger(__name__)
 
 
 class ManeuverDetectionService:
@@ -70,6 +74,7 @@ class ManeuverDetectionService:
 
         conn.commit()
         conn.close()
+        logger.info("Maneuver scan finished: %d objects, %d new events", len(norad_ids), new_count)
         return new_count
 
     def get_maneuver_events(
@@ -78,13 +83,13 @@ class ManeuverDetectionService:
         """Return one page of detected maneuvers, newest first, optionally for one satellite.
 
         Raises:
-            LookupError: If ``sat_id`` does not exist in the catalogue.
+            NotFoundError: If ``sat_id`` does not exist in the catalogue.
         """
         where, args = "", ()
         if sat_id is not None:
             sat = tle_service.get_satellite_by_id(sat_id)
             if sat is None:
-                raise LookupError(f"Satellite {sat_id} not found")
+                raise NotFoundError(f"Bu id ile uydu bulunamadı. ID: {sat_id}")
             where, args = "WHERE norad_id = ?", (sat["norad_id"],)
 
         conn = get_conn()
