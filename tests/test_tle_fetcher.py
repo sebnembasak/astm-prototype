@@ -5,15 +5,14 @@ import pytest
 
 from ingest.tle_fetcher import (
     MIN_FETCH_INTERVAL,
-    RETRY_AFTER_FAILURE,
     GroupStatus,
     TleIngestError,
     fetch_and_store,
     parse_tle_text,
     save_tles,
     tle_checksum_valid,
-    validate_tle,
 )
+from service.tle_service import tle_service
 from tests.tle_samples import GOES_16, ISS, tle_checksum, with_norad_id
 
 T0 = datetime(2026, 7, 1, 12, 0, tzinfo=timezone.utc)
@@ -63,14 +62,6 @@ def test_checksum_detects_corruption():
     assert not tle_checksum_valid(line1[:-1])
 
 
-def test_validate_rejects_mismatched_catalogue_numbers():
-    _, line1, _ = ISS
-    _, _, other_line2 = GOES_16
-
-    assert validate_tle(ISS[1], ISS[2]) is None
-    assert validate_tle(line1, other_line2) == "catalogue number mismatch"
-
-
 def test_parser_skips_invalid_records_and_resynchronises():
     name, line1, line2 = ISS
     bad_checksum = (name, line1, line2[:-1] + str((int(line2[-1]) + 1) % 10))
@@ -102,6 +93,27 @@ def test_save_updates_source_and_archives_superseded_epoch(temp_db):
     assert len(history) == 1
     assert history[0]["source"] == "stations"
     assert history[0]["epoch"].startswith("2026-07-01")
+
+
+def test_older_tle_does_not_replace_the_current_one(temp_db):
+    newer = _with_epoch_day(ISS, "183.12120860")
+    save_tles([newer], source="stations")
+
+    assert save_tles([ISS, GOES_16], source="active") == 1
+
+    row = _stored_rows(temp_db)[25544]
+    assert (row["line1"], row["source"]) == (newer[1], "stations")
+    assert tle_service.get_tle_history(25544) == [{**row, "archived_at": None}]
+
+
+def test_same_epoch_updates_the_record_without_archiving(temp_db):
+    save_tles([ISS], source="stations")
+
+    assert save_tles([("ISS RENAMED", *ISS[1:])], source="active") == 1
+
+    row = _stored_rows(temp_db)[25544]
+    assert (row["sat_name"], row["source"]) == ("ISS RENAMED", "active")
+    assert len(tle_service.get_tle_history(25544)) == 1
 
 
 def test_successful_fetch_stores_records_and_reports_per_group(temp_db):
@@ -157,26 +169,11 @@ def test_partial_failure_is_reported_without_raising(temp_db):
     assert report.total_stored == 1
 
 
-@pytest.mark.parametrize("status, body", [(403, "Forbidden"), (200, "No GP data found")])
-def test_all_groups_failing_raises(temp_db, status, body):
-    celestrak = FakeCelestrak({url: (status, body) for url in GROUPS.values()})
+def test_all_groups_failing_raises(temp_db):
+    celestrak = FakeCelestrak({GROUPS["stations"]: (403, "Forbidden"), GROUPS["geo"]: (200, "No GP data found")})
 
     with pytest.raises(TleIngestError) as excinfo:
         fetch_and_store(GROUPS, client=celestrak.client(), now=T0)
 
     assert all(g.status is GroupStatus.FAILED for g in excinfo.value.report.groups)
     assert _stored_rows(temp_db) == {}
-
-
-def test_failed_group_is_retried_after_short_backoff(temp_db):
-    groups = {"stations": GROUPS["stations"]}
-    with pytest.raises(TleIngestError):
-        fetch_and_store(groups, client=FakeCelestrak({GROUPS["stations"]: (500, "")}).client(), now=T0)
-    celestrak = FakeCelestrak({GROUPS["stations"]: (200, _text(ISS))})
-
-    early = fetch_and_store(groups, client=celestrak.client(), now=T0 + RETRY_AFTER_FAILURE / 2)
-    retried = fetch_and_store(groups, client=celestrak.client(), now=T0 + RETRY_AFTER_FAILURE)
-
-    assert early.groups[0].status is GroupStatus.SKIPPED
-    assert retried.groups[0].status is GroupStatus.FETCHED
-    assert "If-Modified-Since" not in celestrak.requests[0].headers

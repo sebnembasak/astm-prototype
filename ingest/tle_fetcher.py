@@ -157,21 +157,30 @@ def parse_tle_text(text: str) -> Tuple[List[TleRecord], int]:
 
 
 def save_tles(records: List[TleRecord], source: str = "celestrak") -> int:
-    """Upsert TLEs by NORAD id, archiving the previous TLE when its epoch changes.
+    """Upsert TLEs by NORAD id, archiving each TLE that is superseded by a newer epoch.
+
+    Records older than the catalogued TLE are ignored, because Celestrak groups
+    are refreshed independently and may lag behind each other.
 
     Returns:
         Number of records written.
     """
+    written = 0
     now = utc_now().isoformat()
     with connection() as conn:
         for name, line1, line2 in records:
             norad_id = int(line1[2:7])
             epoch = parse_epoch(line1)
             existing = satellites.get(conn, norad_id)
-            if existing and existing["epoch"] != epoch:
-                satellites.archive(conn, existing, archived_at=now)
+            if existing and existing["epoch"]:
+                current_epoch, new_epoch = parse_utc(existing["epoch"]), parse_utc(epoch)
+                if new_epoch < current_epoch:
+                    continue
+                if new_epoch > current_epoch:
+                    satellites.archive(conn, existing, archived_at=now)
             satellites.upsert(conn, norad_id, name, line1, line2, epoch, source, fetched_at=now)
-    return len(records)
+            written += 1
+    return written
 
 
 def _record_fetch(result: GroupResult, attempted_at: datetime) -> None:
