@@ -19,10 +19,9 @@ from ground_scheduling_config import (
 )
 from planner.ground_scheduler import contact_capacity
 from processing.ground_station import GroundStation, compute_all_pass_windows
-from processing.propagator import tle_to_satrec
 from processing.timeutil import utc_now
 from service.errors import EmptyCatalogueError
-from service.tle_service import TleService
+from service.tle_service import CatalogueSatellite, TleService
 
 
 @dataclass
@@ -51,13 +50,6 @@ class CapacityPlanningService:
     def __init__(self, tle: TleService):
         self._tle = tle
 
-    def _load_satellites(self, count: int) -> List[Tuple[int, str, object]]:
-        """Load up to ``count`` real objects closest to the reference SSO profile."""
-        return [
-            (row["norad_id"], row["sat_name"], tle_to_satrec(row["line1"], row["line2"]))
-            for row in self._tle.get_satellites_by_orbit_profile(limit=count)
-        ]
-
     def _build_stations(self, count: int) -> List[GroundStation]:
         """Return the first ``count`` candidate stations."""
         pool = CANDIDATE_GROUND_STATIONS[:count]
@@ -65,7 +57,7 @@ class CapacityPlanningService:
 
     def _stations_needed_for_target(
             self,
-            satellites: List[Tuple[int, str, object]],
+            satellites: List[CatalogueSatellite],
             base_station_count: int,
             base_windows: list,
             demand_s: int,
@@ -131,7 +123,7 @@ class CapacityPlanningService:
         start_utc = utc_now()
         end_utc = start_utc + timedelta(hours=duration_hours)
 
-        satellites = self._load_satellites(num_satellites)
+        satellites = self._tle.get_satellites_by_orbit_profile(limit=num_satellites)
         if not satellites:
             raise EmptyCatalogueError("Referans yörüngeye uygun uydu yok. Önce TLE verilerini güncelleyin.")
         stations = self._build_stations(num_stations)

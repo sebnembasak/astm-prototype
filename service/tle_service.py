@@ -1,5 +1,7 @@
 import logging
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
+
+from sgp4.api import Satrec
 
 from backend.models.db import connection
 from backend.repositories import satellites
@@ -15,6 +17,13 @@ from processing.orbital_elements import MeanElements
 from processing.propagator import tle_to_satrec
 
 logger = logging.getLogger(__name__)
+
+
+class CatalogueSatellite(NamedTuple):
+    """Catalogue entry ready for propagation."""
+    norad_id: int
+    name: str
+    satrec: Satrec
 
 
 class TleService:
@@ -49,26 +58,33 @@ class TleService:
             altitude_range_km: Tuple[float, float] = ORBIT_FILTER_ALTITUDE_RANGE_KM,
             target_altitude_km: float = REFERENCE_ORBIT_ALTITUDE_KM,
             target_inclination_deg: float = REFERENCE_ORBIT_INCLINATION_DEG,
-    ) -> List[Dict[str, Any]]:
-        """Return catalogue objects inside an inclination/altitude band, closest to the target profile first.
+            always_include: Sequence[int] = (),
+    ) -> List[CatalogueSatellite]:
+        """Return up to ``limit`` objects inside an inclination/altitude band, closest to the target profile first.
 
         Distance to the target is the Euclidean norm of altitude and inclination
-        offsets, each normalised by its band width, so the first ``limit`` rows
-        are the most representative of the reference orbit.
+        offsets, each normalised by its band width, so the first rows are the
+        most representative of the reference orbit. Objects whose NORAD id is in
+        ``always_include`` come first, whatever their orbit and the limit.
         """
-        rows = self.get_all_tles()
-
         inc_min, inc_max = inclination_range_deg
         alt_min, alt_max = altitude_range_km
+        required = set(always_include)
 
-        candidates = []
+        included: List[CatalogueSatellite] = []
+        candidates: List[Tuple[float, CatalogueSatellite]] = []
         skipped = 0
-        for row in rows:
+        for row in self.get_all_tles():
             try:
-                elements = MeanElements.from_satrec(tle_to_satrec(row["line1"], row["line2"]))
+                satrec = tle_to_satrec(row["line1"], row["line2"])
             except InvalidTleError:
                 skipped += 1
                 continue
+            satellite = CatalogueSatellite(row["norad_id"], row["sat_name"], satrec)
+            if satellite.norad_id in required:
+                included.append(satellite)
+                continue
+            elements = MeanElements.from_satrec(satrec)
             inc_deg, alt_km = elements.inclination_deg, elements.mean_altitude_km
             if not (inc_min <= inc_deg <= inc_max and alt_min <= alt_km <= alt_max):
                 continue
@@ -76,14 +92,13 @@ class TleService:
                 ((alt_km - target_altitude_km) / (alt_max - alt_min)) ** 2
                 + ((inc_deg - target_inclination_deg) / (inc_max - inc_min)) ** 2
             )
-            row["inclination_deg"] = inc_deg
-            row["altitude_km"] = alt_km
-            candidates.append((distance, row))
+            candidates.append((distance, satellite))
 
         if skipped:
             logger.warning("Skipped %d catalogue entries with an invalid TLE", skipped)
         candidates.sort(key=lambda pair: pair[0])
-        return [row for _, row in candidates[:limit]]
+        remaining = max(0, limit - len(included))
+        return included + [satellite for _, satellite in candidates[:remaining]]
 
     def get_total_count(self) -> int:
         """Return the number of catalogued objects."""

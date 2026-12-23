@@ -20,10 +20,9 @@ class ManeuverDetectionService:
             Number of events that were not known before.
         """
         with connection() as conn:
-            histories = [
-                [*satellites.list_history(conn, sat["norad_id"]), sat]
-                for sat in satellites.list_with_history(conn)
-            ]
+            current = satellites.list_with_history(conn)
+            archived = satellites.list_histories(conn, [sat["norad_id"] for sat in current])
+        histories = [[*archived[sat["norad_id"]], sat] for sat in current]
 
         events = [
             {**vars(detection), "norad_id": history[-1]["norad_id"], "sat_name": history[-1]["sat_name"]}

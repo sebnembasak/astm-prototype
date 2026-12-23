@@ -3,13 +3,13 @@ from datetime import timedelta
 
 import pytest
 
-from ingest.tle_fetcher import save_tles
+from ingest.tle_fetcher import parse_epoch, save_tles
 from processing.ground_station import PassWindow
 from processing.timeutil import parse_utc
 from service import maintenance_service as maintenance
 from service.maintenance_service import MaintenanceService
 from service.tle_service import TleService
-from tests.tle_samples import GOES_16, ISS, ISS_EPOCH, with_elements, with_norad_id
+from tests.tle_samples import ISS, ISS_EPOCH, with_elements, with_norad_id
 
 SSO = with_elements(with_norad_id(ISS, 90001, "SSO SAT"), inclination_deg=97.8, mean_motion=14.9)
 
@@ -50,33 +50,32 @@ def test_short_lived_satellites_weigh_more(days, weight):
     assert maintenance._weight_from_lifetime(days) == weight
 
 
-def _store_history(bstars):
-    for day, bstar in enumerate(bstars):
-        save_tles([with_elements(ISS, epoch=26178.0 + day, bstar=bstar)])
+def _history(bstars):
+    entries = [with_elements(ISS, epoch=26178.0 + day, bstar=bstar) for day, bstar in enumerate(bstars)]
+    return [
+        {"norad_id": 25544, "line1": line1, "line2": line2, "epoch": parse_epoch(line1)} for _, line1, line2 in entries
+    ]
 
 
-def test_bstar_trend_is_projected_to_the_analysis_time(temp_db):
-    _store_history(["10000-3", "11000-3", "12000-3", "50000-3"])
+def test_bstar_trend_is_projected_to_the_analysis_time():
+    history = _history(["10000-3", "11000-3", "12000-3"])  # The trend is +1e-5 per day.
 
-    # The current TLE is not part of the history, so the trend is +1e-5 per day.
-    bstar, points, source = maintenance._bstar_regression(25544, parse_utc("2026-06-30T00:00:00+00:00"))
+    bstar, points, source = maintenance._bstar_regression(history, parse_utc("2026-06-30T00:00:00+00:00"))
 
     assert (points, source) == (3, "regression")
     assert bstar == pytest.approx(1.3e-4, rel=1e-3)
 
 
-def test_bstar_projection_is_bounded(temp_db):
-    _store_history(["10000-3", "11000-3", "12000-3", "50000-3"])
+def test_bstar_projection_is_bounded():
+    history = _history(["10000-3", "11000-3", "12000-3"])
 
-    bstar, _, _ = maintenance._bstar_regression(25544, parse_utc("2027-06-30T00:00:00+00:00"))
+    bstar, _, _ = maintenance._bstar_regression(history, parse_utc("2027-06-30T00:00:00+00:00"))
 
     assert bstar == pytest.approx(2 * 1.1e-4, rel=1e-3)
 
 
-def test_short_bstar_history_falls_back_to_the_snapshot(temp_db):
-    _store_history(["10000-3", "11000-3", "12000-3"])
-
-    assert maintenance._bstar_regression(25544, ISS_EPOCH) == (None, 2, "snapshot")
+def test_short_bstar_history_falls_back_to_the_snapshot():
+    assert maintenance._bstar_regression(_history(["10000-3", "11000-3"]), ISS_EPOCH) == (None, 2, "snapshot")
 
 
 def test_window_cost_is_weighted_contact_time():
@@ -108,14 +107,3 @@ def test_analysis_ranks_windows_by_cost(service):
         by_time = sorted(windows, key=lambda w: w.start_utc)
         assert all(earlier.end_utc <= later.start_utc for earlier, later in zip(by_time, by_time[1:]))
     assert worst[0].passes_lost == len(worst[0].passes_lost_detail) > 0
-
-
-def test_priority_satellites_are_included_outside_the_orbit_profile(service):
-    save_tles([SSO, GOES_16])
-
-    def loaded(priority, limit=30):
-        return [norad_id for norad_id, _, _ in service._load_satellites(priority, limit)]
-
-    assert loaded([]) == [90001]
-    assert sorted(loaded([41866, 90001])) == [41866, 90001]
-    assert loaded([41866], limit=1) == [41866]

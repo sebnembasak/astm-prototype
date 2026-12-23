@@ -1,5 +1,6 @@
 """Current TLE catalogue and its history."""
 
+import json
 import sqlite3
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -37,12 +38,6 @@ def list_all(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
 def get(conn: sqlite3.Connection, norad_id: int) -> Optional[Dict[str, Any]]:
     row = conn.execute("SELECT * FROM raw_tles WHERE norad_id = ?", (norad_id,)).fetchone()
     return dict(row) if row else None
-
-
-def list_by_norad_ids(conn: sqlite3.Connection, norad_ids: Sequence[int]) -> List[Dict[str, Any]]:
-    placeholders = ",".join("?" * len(norad_ids))
-    rows = conn.execute(f"SELECT * FROM raw_tles WHERE norad_id IN ({placeholders})", tuple(norad_ids))
-    return [dict(row) for row in rows]
 
 
 def list_with_history(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
@@ -86,13 +81,22 @@ def archive(conn: sqlite3.Connection, satellite: Dict[str, Any], archived_at: st
 
 def list_history(conn: sqlite3.Connection, norad_id: int) -> List[Dict[str, Any]]:
     """Archived TLEs of one object in ascending epoch order."""
+    return list_histories(conn, [norad_id])[norad_id]
+
+
+def list_histories(conn: sqlite3.Connection, norad_ids: Sequence[int]) -> Dict[int, List[Dict[str, Any]]]:
+    """Archived TLEs of several objects by NORAD id, each in ascending epoch order."""
+    histories: Dict[int, List[Dict[str, Any]]] = {norad_id: [] for norad_id in norad_ids}
+    # A JSON list is one parameter; separate placeholders are limited in number.
     rows = conn.execute(
         """
         SELECT norad_id, sat_name, line1, line2, epoch, source, fetched_at, archived_at
         FROM tle_history
-        WHERE norad_id = ?
+        WHERE norad_id IN (SELECT value FROM json_each(?))
         ORDER BY epoch
         """,
-        (norad_id,),
+        (json.dumps(list(norad_ids)),),
     )
-    return [dict(row) for row in rows]
+    for row in rows:
+        histories[row["norad_id"]].append(dict(row))
+    return histories

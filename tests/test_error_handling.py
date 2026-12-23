@@ -32,7 +32,7 @@ def test_invalid_catalogue_entries_are_skipped_and_logged(services, caplog):
         inclination_range_deg=(0, 180), altitude_range_km=(0, 50000),
     )
 
-    assert [row["norad_id"] for row in rows] == [1]
+    assert [satellite.norad_id for satellite in rows] == [1]
     assert "Skipped 1 catalogue entries" in caplog.text
 
 

@@ -3,7 +3,7 @@ import math
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 
@@ -11,13 +11,12 @@ from backend.models.db import connection
 from backend.repositories import ground_stations
 from backend.repositories import satellites as satellite_repository
 from ground_scheduling_config import CANDIDATE_GROUND_STATIONS, DEFAULT_MIN_ELEVATION_DEG, DEFAULT_STATION_ALT_KM
-from processing.errors import InvalidTleError
 from processing.ground_station import GroundStation, PassWindow, compute_all_pass_windows
 from processing.orbital_elements import MeanElements
 from processing.propagator import tle_to_satrec
 from processing.timeutil import parse_utc, utc_now
 from service.errors import EmptyCatalogueError, UnknownStationError
-from service.tle_service import TleService
+from service.tle_service import CatalogueSatellite, TleService
 
 logger = logging.getLogger(__name__)
 
@@ -83,8 +82,8 @@ def _estimate_lifetime_days(bstar_1_per_re: float, altitude_km: float) -> float:
     return _T_CAL_DAYS * (_RHO_CAL_KG_M3 / rho_h) * (_BSTAR_CAL / bstar_1_per_re)
 
 
-def _bstar_regression(norad_id: int, now_utc: datetime) -> Tuple[Optional[float], int, str]:
-    """Project B* to ``now_utc`` from a linear fit over the satellite's TLE history.
+def _bstar_regression(history: List[Dict[str, Any]], now_utc: datetime) -> Tuple[Optional[float], int, str]:
+    """Project B* to ``now_utc`` from a linear fit over the archived TLEs of one satellite.
 
     A rising trend yields a shorter, more conservative lifetime than the latest
     snapshot. The projection is clipped to ``[1e-7, 2 * mean]`` to bound
@@ -94,17 +93,14 @@ def _bstar_regression(norad_id: int, now_utc: datetime) -> Tuple[Optional[float]
         ``(projected_bstar, valid_points, source)``; ``source`` is ``"regression"``
         with at least three valid points, otherwise ``"snapshot"`` and B* is ``None``.
     """
-    with connection() as conn:
-        rows = satellite_repository.list_history(conn, norad_id)
-
-    if not rows:
+    if not history:
         return None, 0, "snapshot"
 
-    ref_epoch = parse_utc(rows[0]["epoch"])
+    ref_epoch = parse_utc(history[0]["epoch"])
 
     xs: List[float] = []
     ys: List[float] = []
-    for row in rows:
+    for row in history:
         try:
             st = tle_to_satrec(row["line1"], row["line2"])
             bstar = float(st.bstar)
@@ -113,7 +109,7 @@ def _bstar_regression(norad_id: int, now_utc: datetime) -> Tuple[Optional[float]
             xs.append((parse_utc(row["epoch"]) - ref_epoch).total_seconds() / 86400.0)
             ys.append(bstar)
         except ValueError as exc:
-            logger.warning("Skipped a history entry of NORAD %s: %s", norad_id, exc)
+            logger.warning("Skipped a history entry of NORAD %s: %s", row["norad_id"], exc)
 
     if len(xs) < 3:
         return None, len(xs), "snapshot"
@@ -228,44 +224,21 @@ class MaintenanceService:
                 )
         return None
 
-    def _load_satellites(
-        self, priority_norad_ids: List[int], limit: int = DEFAULT_SATELLITE_LIMIT
-    ) -> List[Tuple[int, str, object]]:
-        """Priority NORAD IDs are force-included; remainder from orbit-profile pool."""
-        with connection() as conn:
-            priority_rows = satellite_repository.list_by_norad_ids(conn, priority_norad_ids)
-
-        loaded_ids = {r["norad_id"] for r in priority_rows}
-        remaining = limit - len(priority_rows)
-        general_rows: List[dict] = []
-        if remaining > 0:
-            for row in self._tle.get_satellites_by_orbit_profile(limit=limit):
-                if row["norad_id"] not in loaded_ids:
-                    general_rows.append(row)
-                    if len(general_rows) >= remaining:
-                        break
-
-        satellites: List[Tuple[int, str, object]] = []
-        for row in priority_rows + general_rows:
-            try:
-                satrec = tle_to_satrec(row["line1"], row["line2"])
-                satellites.append((row["norad_id"], row["sat_name"], satrec))
-            except InvalidTleError:
-                logger.warning("Skipped catalogue entry %s with an invalid TLE", row["norad_id"])
-        return satellites
-
     def _build_weights(
-        self, satellites: List[Tuple[int, str, object]], now_utc: datetime
+        self, satellites: List[CatalogueSatellite], now_utc: datetime
     ) -> Tuple[Dict[int, float], List[SatelliteWeightDetail]]:
         """Weight each satellite by estimated lifetime; short-lived ones lose more per missed pass."""
         weights: Dict[int, float] = {}
         details: List[SatelliteWeightDetail] = []
 
+        with connection() as conn:
+            histories = satellite_repository.list_histories(conn, [satellite.norad_id for satellite in satellites])
+
         for norad_id, name, satrec in satellites:
             snapshot_bstar = float(satrec.bstar)
             alt_km = MeanElements.from_satrec(satrec).mean_altitude_km
             try:
-                reg_bstar, hist_pts, bstar_source = _bstar_regression(norad_id, now_utc)
+                reg_bstar, hist_pts, bstar_source = _bstar_regression(histories[norad_id], now_utc)
             except ValueError as exc:
                 logger.warning("B* regression failed for NORAD %s, using the latest value: %s", norad_id, exc)
                 reg_bstar, hist_pts, bstar_source = None, 0, "snapshot"
@@ -323,7 +296,9 @@ class MaintenanceService:
         if station is None:
             raise UnknownStationError(f"Yer istasyonu bulunamadı: {station_name}")
 
-        satellites = self._load_satellites(priority_norad_ids or [], limit=satellite_limit)
+        satellites = self._tle.get_satellites_by_orbit_profile(
+            limit=satellite_limit, always_include=priority_norad_ids or [],
+        )
         if not satellites:
             raise EmptyCatalogueError("Katalogda uydu yok. Önce TLE verilerini güncelleyin.")
 
