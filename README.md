@@ -37,21 +37,22 @@ Sistem, ham TLE verilerini kullanarak uyduların davranışlarını ve gizli gö
 Büyüyen pocketqube/IoT uydu constellation operatörleri için, sınırlı yer istasyonu sayısıyla artan uydu sayısı arasındaki operasyonel darboğazı modeller:
 
 * **AOS/LOS Hesabı:** Mevcut SGP4 propagasyon altyapısını (`processing/propagator.py`) yer istasyonuna göre topocentric elevasyon açısına (AltAz dönüşümü) genişletir; bir uydunun istasyon üzerinden geçiş penceresini (Acquisition/Loss of Signal) ve maksimum elevasyonunu hesaplar.
-* **Çakışma Tespiti:** Aynı istasyonda zaman içinde örtüşen geçiş pencerelerini ve çakışma oranını tespit eder.
-* **İstasyon-Bağımlı EFT Greedy Çizelgeleme:** Her geçiş penceresi kendi istasyonunun geometrisine bağlı olduğundan, çizelgeleme istasyon başına bağımsız bir tek-kaynak (single-resource) problemi olarak Earliest-Finish-Time greedy algoritmasıyla çözülür (tek kaynak için ispatlanmış optimal).
-* **Kapasite Planlama Senaryoları:** 525km/97.5° SSO referans yörünge profiline yakın **gerçek** Celestrak nesneleri (`tle_service.get_satellites_by_orbit_profile`, debris/ISS gibi alakasız yörünge aileleri elenerek) kullanılarak, 3/10/30/80 uydu × 1/2/3 istasyon ızgarasında kapasite kaybını (kaçırılan geçiş oranı) karşılaştırır ve "kaybı %50 azaltmak için kaç ek istasyon gerekir" sorusuna geriye-doğru arama ile cevap üretir.
+* **Temas Kapasitesi:** Her uydunun günlük sabit bir temas ihtiyacı vardır. İstasyonların en fazla ne kadarını karşılayabileceği, geçişler AOS/LOS anlarında bölünerek bir en büyük akış (maximum flow) problemi olarak kesin çözülür (`planner/ground_scheduler.py`).
+* **Kapasite Planlama Senaryoları:** 525km/97.5° SSO referans yörünge profiline yakın **gerçek** Celestrak nesneleri (`tle_service.get_satellites_by_orbit_profile`, debris/ISS gibi alakasız yörünge aileleri elenerek) kullanılarak, 3/10/30/80 uydu × 1/2/3 istasyon ızgarasında karşılanamayan temas ihtiyacını karşılaştırır ve "açığı yarılamak için kaç ek istasyon gerekir" sorusuna, her adımda en çok kazandıran adayı ekleyerek cevap üretir.
 
-#### Bulgu: Kutup İstasyonu Darboğazı
-Bu senaryolardan çıkan en önemli sonuç: **istasyon eklemek kapasiteyi otomatik artırmıyor.** SSO/polar yörüngeli (97.5° inklinasyon) uydular, kutup-bölgesi istasyonlarından (örn. Svalbard, 78°N) her turda görülür (günde ~10-15 kez), orta enlemden (örn. Ankara, 40°N) ise sadece birkaç kez. Yeni eklenen istasyon da yüksek-görünürlük (kutup) bölgesindeyse, kapasiteden çok talebi büyütüp mevcut darboğazı genişletebiliyor:
+#### Bulgu: İlk Kutup İstasyonu En Çok Kazandırır
+SSO uyduları kutup istasyonlarından (örn. Svalbard, 78°N) her turda, orta enlemden (örn. Ankara, 40°N) günde yalnızca birkaç kez görülür. Uydu başına günde 30 dakika temas ihtiyacıyla (2 Temmuz 2026 verisi) karşılanamayan pay:
 
-| Uydu | 1 İstasyon | 2 İstasyon (+Svalbard) | 3 İstasyon (+Punta Arenas) |
+| Uydu | Ankara | + Konya | + Svalbard |
 |:---:|:---:|:---:|:---:|
-| 25 | %37.8 kayıp | **%52.8 kayıp** | %50.0 kayıp |
-| 80 | %54.6 kayıp | **%73.3 kayıp** | %70.0 kayıp |
+| 3 | %27,5 | %21,6 | %0,0 |
+| 10 | %56,1 | %42,1 | %0,4 |
+| 30 | %47,0 | %34,0 | %0,1 |
+| 80 | %64,5 | %46,0 | %0,1 |
 
-**Daha güçlü bulgu:** Bu sıralı sonucun "yanlış istasyon seçimi" değil yapısal bir kısıt olduğunu doğrulamak için, sabit liste sırası yerine her adımda kalan tüm adayları deneyip kaybı en çok azaltanı seçen bir **greedy en-iyi-istasyon araması** çalıştırıldı. Greedy doğru çalışıyor, kutup-bölgesi istasyonlarını (Punta Arenas, Reykjavik, Fairbanks) bilerek en sona bırakıyor (örn. 10 uydu/1 istasyon için seçilen sıra: Singapore→Perth→Toronto→Quito→Cape Town→Wellington→Tokyo→Punta Arenas→Reykjavik→Fairbanks). Buna rağmen **12 adaylık havuzun tamamı en iyi sırayla eklense bile** hiçbir senaryoda %50 kayıp-azaltma hedefine ulaşılamadı. Bu, basit coğrafi istasyon eklemenin (en iyi seçimle bile) yeterli olmayabileceğine işaret eden bir gözlem — yüksek-verim/çoklu-anten istasyon veya inter-satellite link gibi farklı bir yer-segmenti stratejisi gerekebilir, ama bu kesin bir çözüm değil, bir hipotezdir.
+Bir istasyonlu ve iki istasyonlu senaryoların hepsinde aramanın seçtiği ilk istasyon Svalbard'dır. Sonuç bir üst sınırdır: uydular arası geçiş süresi ve hava koşulları sayılmaz.
 
-Gerçek dünyada SSO ağırlıklı yer gözlem operatörleri bu nedenle kutup/yarı-kutup bölgesinde çoklu istasyon veya yüksek-verim yer segmentine yatırım yapar. Modelin varsayımları (10° elevasyon eşiği, istasyon başına tek-kanal, 12 aday lokasyon, 24 saatlik pencere) altında geçerli bir gözlemdir, kesin bir imkansızlık iddiası değildir. Detaylı analiz ve tam senaryo tablosu: [RELEASE.md](RELEASE.md#bulgu-kutup-istasyonu-darboğazı).
+> **Düzeltme:** v2.0.0'da "Kutup İstasyonu Darboğazı" adıyla yayımlanan, kutup istasyonunun kaybı artırdığı yönündeki bulgu geçersizdir. Eski ölçü, kaçırılan her geçişi kayıp sayıyordu; istasyon eklemek görünen geçiş sayısını, dolayısıyla ölçülen kaybı artırıyordu.
 
 #### Veri ve Varsayımlar Şeffaflığı
 | Parametre | Etiket |
@@ -59,6 +60,7 @@ Gerçek dünyada SSO ağırlıklı yer gözlem operatörleri bu nedenle kutup/ya
 | TLE verisi | **Gerçek** (Celestrak `stations`/`active`/`resource` ve dört parçalanma enkazı grubu, canlı fetch; grup başına en fazla iki saatte bir) |
 | Senaryo uydu seçimi | **Gerçek veri**, referans SSO profiline en yakın nesneler — operatörün kendi constellation'ı değil, benzer yörünge fiziğine sahip gerçek nesneler |
 | İstasyon koordinatları | **Gerçek koordinat**, varsayımsal aday havuzu (fiilen kurulu istasyon iddiası yok) |
+| Uydu başına 30 dk/gün temas | **Mühendislik varsayımı**, dashboard'dan ve API'den değiştirilebilir |
 | `min_elevation_deg=10°` | **Mühendislik varsayımı**, SATCOM endüstri pratiğine uygun (ITU-R P.618), operatöre özgü kalibre edilmemiş |
 | Tarama adımı / senaryo süresi / uydu sayıları | **Mühendislik varsayımları** (performans-hassasiyet dengesi, günlük döngü, büyüme tahmini) |
 
@@ -208,8 +210,7 @@ başlatılmaz, süren işin `id`'si döner.
 | **Manevra Optimizasyonu** | `planner/optimizer.py` | Mesafe ve çarpışma olasılığı hedefini sağlayan en küçük DeltaV'yi ve ateşleme zamanını bulur |
 | **Manevra Tespiti** | `processing/maneuver_detection.py` | Ardışık TLE'ler arasında doğal kuvvetlerin açıklamadığı yörünge değişimlerinden geçmiş manevraları tespit eder |
 | **Yer İstasyonu Görüş Geometrisi** | `processing/ground_station.py` | TEME konumundan topocentric elevasyon açısı hesaplar, AOS/LOS geçiş pencerelerini bulur |
-| **Çakışma Tespiti (İstasyon)** | `processing/schedule_conflict.py` | Aynı istasyonda zaman içinde örtüşen geçiş pencerelerini ve çakışma oranını tespit eder |
-| **Yer İstasyonu Çizelgeleme** | `planner/ground_scheduler.py` | İstasyon-bağımlı Earliest-Finish-Time greedy algoritmasıyla çakışan geçişler arasından atama yapar |
+| **Yer İstasyonu Çizelgeleme** | `planner/ground_scheduler.py` | İstasyonların karşılayabileceği en yüksek temas süresini en büyük akış problemi olarak hesaplar |
 | **Bakım Etki Analizi** | `service/maintenance_service.py` | B*'tan atmosfer modeliyle yörünge ömrü/ağırlık türetir, 7 günlük ufukta bakım penceresi maliyetini puanlar |
 
 ## Test ve Doğrulama
@@ -320,7 +321,7 @@ Eğitilmiş modelin confusion matrix'i, sınıf bazlı precision/recall/F1 metri
 
 ### Yer İstasyonu Kapasite Planlama — Sayfa Açıklaması
 ![Yer İstasyonu Açıklama](docs/Screenshots_v2/15_yer_istasyonu_planlama_aciklama.png "Yer İstasyonu Planlama açıklama kutusu")
-AOS/LOS, kapasite kaybı ve "Kutup İstasyonu Darboğazı" ana bulgusunun bu sayfadaki açıklaması.
+Sayfadaki terimlerin açıklaması. Görüntü önceki sürümden ve artık geçersiz olan "Kutup İstasyonu Darboğazı" bulgusunu içerir.
 
 ### Yer İstasyonu Kapasite Planlama — Genel Görünüm
 ![Yer İstasyonu Genel](docs/Screenshots_v2/16_yer_istasyonu_planlama_genel.png "Yer İstasyonu Planlama")
@@ -328,11 +329,11 @@ Aday istasyon haritası ve senaryo parametreleri (uydu sayısı, istasyon sayıs
 
 ### Yer İstasyonu Kapasite Planlama — Tekil Senaryo Sonucu
 ![Yer İstasyonu Senaryo Sonuç](docs/Screenshots_v2/17_yer_istasyonu_senaryo_sonuc.png "Tekil senaryo sonucu")
-10 uydu / 2 istasyon senaryosu için gerçek SGP4 tabanlı geçiş hesaplamasıyla bulunan kapasite kaybı ve %50 azaltım için gereken ek istasyon sayısı (greedy en-iyi-istasyon araması).
+10 uydu / 2 istasyon senaryosu sonucu. Görüntü önceki sürümden; ekranda artık temas ihtiyacı, karşılanan süre ve açığın nedeni gösterilir.
 
 ### Yer İstasyonu Kapasite Planlama — Tüm Senaryolar (Izgara)
 ![Yer İstasyonu Grid Sonuç](docs/Screenshots_v2/19_yer_istasyonu_grid_sonuc.png "Senaryo ızgarası sonucu")
-3/10/30/80 uydu × 1/2/3 istasyon ızgarasının tam koşusu — her satırda, hedefe ulaşmak için greedy aramayla seçilen istasyonların sırası (kutup istasyonları ayrı renkle işaretli) doğrudan görünür sütun olarak gösterilir.
+3/10/30/80 uydu × 1/2/3 istasyon ızgarasının tam koşusu ve her satırda eklenmesi önerilen istasyonlar. Görüntü önceki sürümden ve eski kayıp ölçüsünü gösterir.
 
 ### Bakım Etki Analizi
 ![Bakım Etki Analizi](docs/Screenshots_v2/21_bakim_etki_analizi.png "Bakım Etki Analizi")

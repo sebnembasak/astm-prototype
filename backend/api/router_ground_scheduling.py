@@ -10,6 +10,7 @@ from backend.models.db import connection
 from backend.repositories import ground_stations
 from ground_scheduling_config import (
     CANDIDATE_GROUND_STATIONS,
+    DEFAULT_CONTACT_MINUTES_PER_DAY,
     DEFAULT_MIN_ELEVATION_DEG,
     DEFAULT_SCENARIO_DURATION_HOURS,
     DEFAULT_STATION_ALT_KM,
@@ -25,6 +26,7 @@ MAX_SCENARIO_SATELLITES = 200
 MAX_SCENARIO_STATIONS = len(CANDIDATE_GROUND_STATIONS)
 MAX_SCENARIO_DURATION_HOURS = 72
 MAX_SCENARIO_GRID_SIZE = 20
+MAX_CONTACT_MINUTES_PER_DAY = 240
 
 
 class GroundStationIn(BaseModel):
@@ -43,18 +45,21 @@ class GroundStationOut(GroundStationIn):
 SatelliteCount = Annotated[int, Field(ge=1, le=MAX_SCENARIO_SATELLITES)]
 StationCount = Annotated[int, Field(ge=1, le=MAX_SCENARIO_STATIONS)]
 DurationHours = Annotated[int, Field(ge=1, le=MAX_SCENARIO_DURATION_HOURS)]
+ContactMinutes = Annotated[int, Field(ge=1, le=MAX_CONTACT_MINUTES_PER_DAY)]
 
 
 class ScenarioRequest(BaseModel):
     num_satellites: SatelliteCount
     num_stations: StationCount
     duration_hours: DurationHours = DEFAULT_SCENARIO_DURATION_HOURS
+    contact_minutes_per_day: ContactMinutes = DEFAULT_CONTACT_MINUTES_PER_DAY
 
 
 class ScenarioGridRequest(BaseModel):
     satellite_counts: List[SatelliteCount] = Field(SCENARIO_SATELLITE_COUNTS, min_length=1)
     station_counts: List[StationCount] = Field(SCENARIO_STATION_COUNTS, min_length=1)
     duration_hours: DurationHours = DEFAULT_SCENARIO_DURATION_HOURS
+    contact_minutes_per_day: ContactMinutes = DEFAULT_CONTACT_MINUTES_PER_DAY
 
     @model_validator(mode="after")
     def _limit_combinations(self) -> "ScenarioGridRequest":
@@ -87,11 +92,11 @@ def get_candidate_stations():
 
 @router.post("/scenario", **STARTS_JOB)
 def run_single_scenario(req: ScenarioRequest, jobs: JobRunner = Depends(job_runner)):
-    """Start a capacity-loss scenario for one satellite and station count."""
+    """Start a contact capacity scenario for one satellite and station count."""
     return jobs.submit("ground-scenario", capacity_planning_service.run_scenario, **req.model_dump())
 
 
 @router.post("/scenarios", **STARTS_JOB)
 def run_scenario_grid(req: ScenarioGridRequest, jobs: JobRunner = Depends(job_runner)):
-    """Start capacity-loss scenarios for every satellite and station count combination."""
+    """Start contact capacity scenarios for every satellite and station count combination."""
     return jobs.submit("ground-scenario-grid", capacity_planning_service.run_all_scenarios, **req.model_dump())

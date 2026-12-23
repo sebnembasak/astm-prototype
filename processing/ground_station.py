@@ -64,13 +64,13 @@ def windows_from_elevations(
     """Turn an elevation series into passes.
 
     AOS and LOS are the upward and downward crossings of the station's minimum
-    elevation, linearly interpolated between samples. A pass still in
-    progress at the end of the series is discarded.
+    elevation, linearly interpolated between samples. A pass in progress at
+    either end of the series is cut there.
     """
     windows: List[PassWindow] = []
-    in_pass = False
-    aos_time: Optional[datetime] = None
-    max_elev = -90.0
+    in_pass = elevations[0] >= station.min_elevation_deg
+    aos_time: Optional[datetime] = times[0] if in_pass else None
+    max_elev = elevations[0]
 
     for i in range(1, len(times)):
         t_prev = times[i - 1]
@@ -91,9 +91,12 @@ def windows_from_elevations(
                     aos=aos_time, los=los_time, max_elevation_deg=max_elev,
                 ))
                 in_pass = False
-                aos_time = None
-                max_elev = -90.0
 
+    if in_pass:
+        windows.append(PassWindow(
+            sat_id=sat_id, sat_name=sat_name, station_name=station.name,
+            aos=aos_time, los=times[-1], max_elevation_deg=max_elev,
+        ))
     return windows
 
 

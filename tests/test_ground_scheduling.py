@@ -6,10 +6,9 @@ from astropy import units as u
 from astropy.coordinates import TEME, EarthLocation
 from astropy.time import Time
 
-from planner.ground_scheduler import schedule_passes
+from planner.ground_scheduler import contact_capacity
 from processing.coord_utils import teme_to_geodetic, teme_to_itrs
 from processing.ground_station import GroundStation, PassWindow, elevation_deg, windows_from_elevations
-from processing.schedule_conflict import detect_conflicts
 
 EPOCH = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -63,52 +62,35 @@ def test_passes_are_interpolated_between_elevation_samples():
     assert window.max_elevation_deg == pytest.approx(25.0)
 
 
-class TestDetectConflicts:
-    def test_overlapping_windows_at_same_station_are_conflicts(self):
-        w1 = make_window(sat_id=1, station_name="A", aos_offset_s=0, los_offset_s=100)
-        w2 = make_window(sat_id=2, station_name="A", aos_offset_s=50, los_offset_s=150)
-        w3 = make_window(sat_id=3, station_name="A", aos_offset_s=200, los_offset_s=300)
-        w4 = make_window(sat_id=4, station_name="B", aos_offset_s=0, los_offset_s=50)
+def test_pass_in_progress_at_either_end_is_cut():
+    times = [EPOCH + timedelta(seconds=60 * i) for i in range(5)]
+    station = GroundStation(name="TestStation", lat_deg=0.0, lon_deg=0.0, min_elevation_deg=10.0)
 
-        conflicts = detect_conflicts([w1, w2, w3, w4])
+    first, last = windows_from_elevations(1, "SAT-1", station, times, [30, 0, -10, 0, 20], step_seconds=60)
 
-        assert len(conflicts) == 1
-        assert conflicts[0].station_name == "A"
+    assert first.aos == times[0]
+    assert last.los == times[-1]
 
 
-class TestSchedulePasses:
-    def test_non_overlapping_passes_all_assigned(self):
-        windows = [
-            make_window(sat_id=1, station_name="A", aos_offset_s=0, los_offset_s=100),
-            make_window(sat_id=2, station_name="A", aos_offset_s=200, los_offset_s=300),
-        ]
-        result = schedule_passes(windows)
+class TestContactCapacity:
+    def test_overlapping_satellites_share_one_station(self):
+        windows = [make_window(1, "A", 0, 100), make_window(2, "A", 50, 150)]
 
-        assert result.total_passes == 2
-        assert result.missed_passes == 0
-        assert result.capacity_loss_ratio == 0.0
-        assert result.station_utilization["A"] == 2
+        capacity = contact_capacity(windows, num_satellites=2, demand_s=100)
 
-    def test_overlapping_passes_at_same_station_one_is_missed(self):
-        w1 = make_window(sat_id=1, station_name="A", aos_offset_s=0, los_offset_s=100)
-        w2 = make_window(sat_id=2, station_name="A", aos_offset_s=50, los_offset_s=150)
-        result = schedule_passes([w1, w2])
+        assert (capacity.demand_s, capacity.visible_s, capacity.delivered_s) == (200, 200, 150)
+        assert capacity.stations_busy_s == 50
+        assert capacity.out_of_view_s == 0
 
-        assert result.total_passes == 2
-        assert result.missed_passes == 1
-        assert result.capacity_loss_ratio == pytest.approx(0.5)
+    def test_satellite_seen_by_two_stations_is_served_once(self):
+        windows = [make_window(1, "A", 0, 100), make_window(1, "B", 0, 100)]
 
-        assigned = [a for a in result.assignments if a.assigned]
-        missed = [a for a in result.assignments if not a.assigned]
-        assert len(assigned) == 1 and assigned[0].sat_id == 1
-        assert len(missed) == 1 and missed[0].sat_id == 2
+        capacity = contact_capacity(windows, num_satellites=1, demand_s=300)
 
-    def test_a_window_is_never_assigned_to_a_different_station(self):
-        w1 = make_window(sat_id=1, station_name="A", aos_offset_s=0, los_offset_s=100)
-        w2 = make_window(sat_id=2, station_name="A", aos_offset_s=50, los_offset_s=150)
-        result = schedule_passes([w1, w2])
+        assert capacity.delivered_s == 100
+        assert capacity.out_of_view_s == 200
 
-        missed = [a for a in result.assignments if not a.assigned]
-        assert len(missed) == 1
-        assert missed[0].sat_id == 2
-        assert "B" not in result.station_utilization
+    def test_second_station_resolves_the_conflict(self):
+        windows = [make_window(1, "A", 0, 100), make_window(2, "A", 0, 100), make_window(2, "B", 0, 100)]
+
+        assert contact_capacity(windows, num_satellites=2, demand_s=100).unmet_ratio == 0.0

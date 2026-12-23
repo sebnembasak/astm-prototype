@@ -1,7 +1,7 @@
 """Capacity-planning scenarios for a growing constellation with limited ground stations.
 
-Measures the share of passes lost to station conflicts for satellite/station
-count combinations and searches for the extra stations needed to halve that loss.
+Every satellite needs a fixed contact time per day. The scenarios measure the
+share the stations cannot deliver and search for the extra stations that halve it.
 """
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -9,38 +9,44 @@ from typing import List, Optional, Tuple
 
 from ground_scheduling_config import (
     CANDIDATE_GROUND_STATIONS,
+    DEFAULT_CONTACT_MINUTES_PER_DAY,
     DEFAULT_SCENARIO_DURATION_HOURS,
     MAX_ADDITIONAL_STATIONS_SEARCH,
+    NEGLIGIBLE_UNMET_RATIO,
     SCENARIO_SATELLITE_COUNTS,
     SCENARIO_STATION_COUNTS,
-    TARGET_CAPACITY_LOSS_REDUCTION_PCT,
+    TARGET_UNMET_REDUCTION_PCT,
 )
-from planner.ground_scheduler import schedule_passes
+from planner.ground_scheduler import contact_capacity
 from processing.ground_station import GroundStation, compute_all_pass_windows
 from processing.propagator import tle_to_satrec
 from processing.timeutil import utc_now
+from service.errors import EmptyCatalogueError
 from service.tle_service import tle_service
 
 
 @dataclass
 class ScenarioResult:
-    """Capacity loss for one satellite/station combination.
+    """Contact time for one satellite/station combination.
 
     ``additional_stations_for_target`` is ``None`` when the candidate pool is
-    exhausted before the loss reduction target is reached.
+    exhausted before the target is reached.
     """
     num_satellites: int
     actual_satellites_used: int
     num_stations: int
     total_passes: int
-    missed_passes: int
-    capacity_loss_pct: float
+    demand_minutes: float
+    delivered_minutes: float
+    out_of_view_minutes: float
+    stations_busy_minutes: float
+    unmet_pct: float
     additional_stations_for_target: Optional[int]
     additional_stations_path: Optional[List[str]]  # In the order chosen by the greedy search.
 
 
 class CapacityPlanningService:
-    """Runs capacity-loss scenarios over the reference orbit population."""
+    """Runs contact capacity scenarios over the reference orbit population."""
 
     def _load_satellites(self, count: int) -> List[Tuple[int, str, object]]:
         """Load up to ``count`` real objects closest to the reference SSO profile."""
@@ -59,25 +65,27 @@ class CapacityPlanningService:
             satellites: List[Tuple[int, str, object]],
             base_station_count: int,
             base_windows: list,
-            base_loss_ratio: float,
+            demand_s: int,
             start_utc: datetime,
             end_utc: datetime,
-            reduction_pct: float = TARGET_CAPACITY_LOSS_REDUCTION_PCT,
+            reduction_pct: float = TARGET_UNMET_REDUCTION_PCT,
     ) -> Tuple[Optional[int], List[str]]:
-        """Greedily add the candidate station that reduces capacity loss the most.
+        """Greedily add the candidate station that delivers the most additional contact time.
 
-        Each step evaluates every unused candidate, because polar stations can
-        increase loss for SSO populations and a fixed order would pick them.
         Pass windows per candidate are computed once and reused across steps.
 
         Returns:
-            ``(0, [])`` when there is no loss, ``(n, path)`` when the target is
+            ``(0, [])`` when the demand is practically met, ``(n, path)`` when the target is
             reached after ``n`` stations, otherwise ``(None, path)``.
         """
-        if base_loss_ratio <= 0.0:
+        def unmet_ratio(windows: list) -> float:
+            return contact_capacity(windows, len(satellites), demand_s).unmet_ratio
+
+        base_ratio = unmet_ratio(base_windows)
+        if base_ratio <= NEGLIGIBLE_UNMET_RATIO:
             return 0, []
 
-        target_ratio = base_loss_ratio * (1.0 - reduction_pct / 100.0)
+        target_ratio = base_ratio * (1.0 - reduction_pct / 100.0)
         remaining_pool = CANDIDATE_GROUND_STATIONS[base_station_count:]
         max_extra = min(MAX_ADDITIONAL_STATIONS_SEARCH, len(remaining_pool))
         if max_extra == 0:
@@ -95,17 +103,12 @@ class CapacityPlanningService:
         chosen_names: List[str] = []
 
         for extra in range(1, max_extra + 1):
-            best_name, best_windows, best_loss = None, None, None
-            for name, windows in available.items():
-                trial_loss = schedule_passes(accumulated_windows + windows).capacity_loss_ratio
-                if best_loss is None or trial_loss < best_loss:
-                    best_name, best_windows, best_loss = name, windows, trial_loss
-
-            accumulated_windows.extend(best_windows)
-            available.pop(best_name)
+            ratios = {name: unmet_ratio(accumulated_windows + windows) for name, windows in available.items()}
+            best_name = min(ratios, key=ratios.get)
+            accumulated_windows.extend(available.pop(best_name))
             chosen_names.append(best_name)
 
-            if best_loss <= target_ratio:
+            if ratios[best_name] <= target_ratio:
                 return extra, chosen_names
 
         return None, chosen_names
@@ -115,28 +118,39 @@ class CapacityPlanningService:
             num_satellites: int,
             num_stations: int,
             duration_hours: int = DEFAULT_SCENARIO_DURATION_HOURS,
+            contact_minutes_per_day: int = DEFAULT_CONTACT_MINUTES_PER_DAY,
     ) -> ScenarioResult:
-        """Compute capacity loss and the extra stations needed for one combination."""
+        """Compute the unmet demand and the extra stations needed for one combination.
+
+        Raises:
+            EmptyCatalogueError: If no satellite matches the reference orbit.
+        """
         start_utc = utc_now()
         end_utc = start_utc + timedelta(hours=duration_hours)
 
         satellites = self._load_satellites(num_satellites)
+        if not satellites:
+            raise EmptyCatalogueError("Referans yörüngeye uygun uydu yok. Önce TLE verilerini güncelleyin.")
         stations = self._build_stations(num_stations)
 
         windows = compute_all_pass_windows(satellites, stations, start_utc, end_utc)
-        base_result = schedule_passes(windows)
+        demand_s = round(contact_minutes_per_day * 60 * duration_hours / 24)
+        capacity = contact_capacity(windows, len(satellites), demand_s)
 
         additional_needed, stations_path = self._stations_needed_for_target(
-            satellites, num_stations, windows, base_result.capacity_loss_ratio, start_utc, end_utc
+            satellites, num_stations, windows, demand_s, start_utc, end_utc
         )
 
         return ScenarioResult(
             num_satellites=num_satellites,
             actual_satellites_used=len(satellites),
             num_stations=num_stations,
-            total_passes=base_result.total_passes,
-            missed_passes=base_result.missed_passes,
-            capacity_loss_pct=base_result.capacity_loss_ratio * 100.0,
+            total_passes=len(windows),
+            demand_minutes=capacity.demand_s / 60,
+            delivered_minutes=capacity.delivered_s / 60,
+            out_of_view_minutes=capacity.out_of_view_s / 60,
+            stations_busy_minutes=capacity.stations_busy_s / 60,
+            unmet_pct=capacity.unmet_ratio * 100,
             additional_stations_for_target=additional_needed,
             additional_stations_path=stations_path or None,
         )
@@ -146,13 +160,14 @@ class CapacityPlanningService:
             satellite_counts: List[int] = None,
             station_counts: List[int] = None,
             duration_hours: int = DEFAULT_SCENARIO_DURATION_HOURS,
+            contact_minutes_per_day: int = DEFAULT_CONTACT_MINUTES_PER_DAY,
     ) -> List[ScenarioResult]:
         """Run a scenario for every satellite-count x station-count combination."""
         satellite_counts = satellite_counts or SCENARIO_SATELLITE_COUNTS
         station_counts = station_counts or SCENARIO_STATION_COUNTS
 
         return [
-            self.run_scenario(num_satellites=n_sat, num_stations=n_stat, duration_hours=duration_hours)
+            self.run_scenario(n_sat, n_stat, duration_hours, contact_minutes_per_day)
             for n_sat in satellite_counts
             for n_stat in station_counts
         ]

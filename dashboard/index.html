@@ -492,22 +492,20 @@
             <div class="collapse explainer-body mb-4" id="gs-explainer">
                 <p class="small opacity-90">
                     Büyüyen bir uydu filosunun (constellation), sınırlı sayıda yer istasyonuyla veri indirme kapasitesi yeterli mi?
-                    Bu panel, uydu sayısı arttıkça istasyonlarda çakışan geçişlerin ne kadarının kaybedildiğini ölçer ve
-                    kaybı azaltmak için kaç ek istasyon gerektiğini hesaplar.
+                    Bu panel, her uydunun günlük temas ihtiyacının ne kadarının karşılanabildiğini ve açığı yarıya
+                    indirmek için kaç ek istasyon gerektiğini hesaplar.
                 </p>
                 <ul class="small opacity-90 mb-3" style="line-height: 1.7;">
                     <li><strong>AOS / LOS:</strong> Bir uydunun, bir yer istasyonunun görüş açısına girdiği an (Acquisition of Signal) ile çıktığı an (Loss of Signal). Bu ikisi arasındaki süre "geçiş" (pass) olarak sayılır — istasyon sadece bu pencerede uyduyla veri alışverişi yapabilir.</li>
-                    <li><strong>Çakışma / Kaçırılan Geçiş:</strong> Bir istasyon aynı anda yalnızca tek bir uydudan veri indirebilir. İki uydunun geçişi aynı istasyonda üst üste binerse, geç gelen geçiş "kaçırılmış" sayılır.</li>
-                    <li><strong>Kapasite Kaybı:</strong> Kaçırılan geçişlerin toplam geçişe oranı — yüzde olarak, sistemin ne kadarının kullanılamadığını gösterir.</li>
-                    <li><strong>Greedy Arama:</strong> Her adımda, o ana kadarki en çok kaybı azaltan adayı seçen ve bu seçimi geri almayan bir optimizasyon stratejisi. Burada, %50 hedefine ulaşana kadar 12 adaylık istasyon havuzundan en iyi sırayla istasyon eklenmesini sağlar.</li>
-                    <li><strong>"%50 Kayıp Azaltmak İçin":</strong> Mevcut kaybı yarıya indirmek için greedy aramayla bulunan, eklenmesi gereken istasyon sayısı. <span class="text-warning">"Havuz Yetersiz"</span> demek, havuzdaki 12 adayın TAMAMI en iyi sırayla eklense bile hedefe ulaşılamadığı anlamına gelir.</li>
+                    <li><strong>Temas ihtiyacı:</strong> Her uydunun günde kaç dakika bağlantıya ihtiyaç duyduğu. İstasyon sayısından bağımsızdır; bu yüzden istasyon eklemek sonucu hiçbir zaman kötüleştirmez.</li>
+                    <li><strong>Karşılanamayan ihtiyaç:</strong> İki nedeni olabilir: uyduyu yeterince uzun gören istasyon yoktur (<strong>görüş yok</strong>) ya da istasyonlar o sırada başka uydularla meşguldür (<strong>istasyon dolu</strong>).</li>
+                    <li><strong>Çizelgeleme:</strong> Bir istasyon aynı anda tek uyduyla, bir uydu da tek istasyonla konuşur. Bu kurallarla ulaşılabilecek en yüksek toplam temas süresi hesaplanır. Bir geçiş uydular arasında bölünebilir ve uydu değiştirme süresi sayılmaz; gerçek bir çizelge biraz daha az sağlar.</li>
+                    <li><strong>"Açığı yarılamak için":</strong> Her adımda en çok temas süresi kazandıran aday eklenir. <span class="text-warning">"Havuz Yetersiz"</span>, denenen adayların tamamı eklense bile hedefe ulaşılamadığı anlamına gelir.</li>
                 </ul>
-                <div class="alert alert-warning bg-opacity-10 border-warning small mb-0">
-                    <i class="fas fa-triangle-exclamation me-2"></i><strong>Ana Bulgu — Kutup İstasyonu Darboğazı:</strong>
-                    Güneş-senkron (SSO — Sun-Synchronous Orbit) yörüngeli uydular, kutup bölgesindeki istasyonlardan (örn. Svalbard) her turda görülür ve
-                    o istasyonun kuyruğunu hızla doldurur. Bu yüzden istasyon eklemek kapasiteyi otomatik artırmaz — yeni istasyon
-                    kutup bölgesindeyse kaybı azaltmak yerine <strong>artırabilir</strong>. Detaylı analiz repo'daki
-                    <code class="text-warning">KNOWN_LIMITATIONS.md</code> ve <code class="text-warning">RELEASE.md</code> dosyalarında.
+                <div class="alert alert-info bg-opacity-10 border-info small mb-0">
+                    <i class="fas fa-lightbulb me-2"></i><strong>Ana Bulgu:</strong>
+                    Güneş-senkron yörüngeli uydular kutup istasyonlarından (örn. Svalbard) her turda görülür. Bu yüzden
+                    ilk eklenen kutup istasyonu, orta enlemdeki bir istasyondan çok daha fazla temas süresi kazandırır.
                 </div>
             </div>
 
@@ -557,6 +555,14 @@
                                 </label>
                                 <input type="number" id="gs-duration-hours" class="form-control bg-dark text-white border-secondary" value="24" min="1" max="72">
                             </div>
+                            <div class="mb-3">
+                                <label class="form-label small" for="gs-contact-minutes">
+                                    Uydu Başına Günlük Temas (dakika)
+                                    <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
+                                       title="Her uydunun günde ihtiyaç duyduğu bağlantı süresi. Aşağıdaki karşılaştırmada da kullanılır."></i>
+                                </label>
+                                <input type="number" id="gs-contact-minutes" class="form-control bg-dark text-white border-secondary" value="30" min="1" max="240">
+                            </div>
                             <button class="btn btn-outline-info w-100 py-2" onclick="runGroundScenario()">
                                 <i class="fas fa-play me-2"></i>Senaryoyu Çalıştır
                             </button>
@@ -570,39 +576,41 @@
                 <div class="col-md-3">
                     <div class="card-glass p-3 text-center h-100">
                         <div class="small text-uppercase ls-1">
-                            Toplam Geçiş
+                            Temas İhtiyacı
                             <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                               title="Seçilen sürede, tüm uydu-istasyon çiftleri için oluşan AOS-LOS pencerelerinin (görüş hattı geçişlerinin) toplam sayısı."></i>
+                               title="Uydu sayısı × uydu başına günlük temas, seçilen süreye göre."></i>
                         </div>
-                        <div class="h3 fw-bold text-white my-1" id="gs-total-passes">--</div>
+                        <div class="h3 fw-bold text-white my-1" id="gs-demand">--</div>
+                        <div class="small opacity-75" id="gs-demand-note"></div>
                     </div>
                 </div>
                 <div class="col-md-3">
                     <div class="card-glass p-3 text-center h-100">
                         <div class="small text-uppercase ls-1">
-                            Kaçırılan Geçiş
+                            Karşılanan
                             <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                               title="İstasyon o anda başka bir uyduyla meşgul olduğu için indirilemeyen geçiş sayısı."></i>
+                               title="İstasyonların sağlayabileceği en yüksek toplam temas süresi."></i>
                         </div>
-                        <div class="h3 fw-bold text-danger my-1" id="gs-missed-passes">--</div>
+                        <div class="h3 fw-bold text-info my-1" id="gs-delivered">--</div>
                     </div>
                 </div>
                 <div class="col-md-3">
                     <div class="card-glass p-3 text-center h-100">
                         <div class="small text-uppercase ls-1">
-                            Kapasite Kaybı
+                            Karşılanamayan
                             <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                               title="Kaçırılan Geçiş / Toplam Geçiş. Sistemin yüzde kaçının kullanılamadığını gösterir."></i>
+                               title="İhtiyacın sağlanamayan yüzdesi ve nedeni."></i>
                         </div>
-                        <div class="h3 fw-bold text-warning my-1" id="gs-loss-pct">--</div>
+                        <div class="h3 fw-bold text-warning my-1" id="gs-unmet-pct">--</div>
+                        <div class="small opacity-75" id="gs-unmet-note"></div>
                     </div>
                 </div>
                 <div class="col-md-3">
                     <div class="card-glass p-3 text-center h-100">
                         <div class="small text-uppercase ls-1">
-                            %50 Kayıp Azaltmak İçin
+                            Açığı Yarılamak İçin
                             <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                               title="Mevcut kapasite kaybını yarıya indirmek için, 12 adaylık havuzdan en iyi sırayla eklenmesi gereken istasyon sayısı. 'Havuz Yetersiz' = havuzun tamamı denendi, hedefe ulaşılamadı."></i>
+                               title="Karşılanamayan ihtiyacı yarıya indirmek için eklenmesi gereken istasyon sayısı."></i>
                         </div>
                         <div class="h3 fw-bold text-success my-1" id="gs-extra-stations">--</div>
                     </div>
@@ -629,11 +637,11 @@
                                 <tr>
                                     <th>Uydu Sayısı</th>
                                     <th>İstasyon Sayısı</th>
-                                    <th title="Toplam AOS-LOS penceresi sayısı" data-bs-toggle="tooltip">Toplam Geçiş</th>
-                                    <th title="İstasyon doluyken çakışıp kaybedilen geçiş sayısı" data-bs-toggle="tooltip">Kaçırılan</th>
-                                    <th title="Kaçırılan / Toplam" data-bs-toggle="tooltip">Kapasite Kaybı</th>
-                                    <th title="En iyi sırayla eklenmesi gereken ek istasyon sayısı" data-bs-toggle="tooltip">%50 Azaltmak İçin Ek İstasyon</th>
-                                    <th title="Greedy aramanın, kalan adaylar arasından kaybı en çok azaltana göre seçtiği istasyon sırası" data-bs-toggle="tooltip">Hangi İstasyonlar, Hangi Sırayla?</th>
+                                    <th>İhtiyaç (dk)</th>
+                                    <th>Karşılanan (dk)</th>
+                                    <th>Karşılanamayan</th>
+                                    <th title="En iyi sırayla eklenmesi gereken ek istasyon sayısı" data-bs-toggle="tooltip">Açığı Yarılamak İçin Ek İstasyon</th>
+                                    <th title="Her adımda en çok temas süresi kazandıran aday" data-bs-toggle="tooltip">Hangi İstasyonlar, Hangi Sırayla?</th>
                                 </tr>
                             </thead>
                             <tbody id="gs-scenario-table-body">

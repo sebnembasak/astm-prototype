@@ -59,11 +59,11 @@ JOB_REQUESTS = {
     "/maneuver-detection/run": ({}, {"new_events"}),
     "/ground-scheduling/scenario": (
         {"num_satellites": 1, "num_stations": 1, "duration_hours": 2},
-        {"total_passes", "missed_passes", "capacity_loss_pct"},
+        {"total_passes", "demand_minutes", "unmet_pct"},
     ),
     "/ground-scheduling/scenarios": (
         {"satellite_counts": [1], "station_counts": [1, 2], "duration_hours": 2},
-        {"num_satellites", "num_stations", "capacity_loss_pct"},
+        {"num_satellites", "num_stations", "unmet_pct"},
     ),
     "/maintenance/analyze": (
         {"station_name": "Ankara", "duration_hours": 4},

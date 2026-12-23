@@ -1375,9 +1375,13 @@
     }
 
     function renderGroundScenarioStats(result) {
-        document.getElementById('gs-total-passes').innerText = result.total_passes;
-        document.getElementById('gs-missed-passes').innerText = result.missed_passes;
-        document.getElementById('gs-loss-pct').innerText = `%${result.capacity_loss_pct.toFixed(1)}`;
+        const setText = (id, text) => { document.getElementById(id).innerText = text; };
+        const minutes = value => `${Math.round(value).toLocaleString()} dk`;
+        setText('gs-demand', minutes(result.demand_minutes));
+        setText('gs-demand-note', `${result.actual_satellites_used} uydu, ${result.total_passes} geçiş`);
+        setText('gs-delivered', minutes(result.delivered_minutes));
+        setText('gs-unmet-pct', `%${result.unmet_pct.toFixed(1)}`);
+        setText('gs-unmet-note', `Görüş yok: ${minutes(result.out_of_view_minutes)} · İstasyon dolu: ${minutes(result.stations_busy_minutes)}`);
 
         const unreachable = (result.additional_stations_for_target === null || result.additional_stations_for_target === undefined);
         const extraEl = document.getElementById('gs-extra-stations');
@@ -1402,11 +1406,14 @@
             num_satellites: intValue('gs-num-satellites'),
             num_stations: intValue('gs-num-stations'),
             duration_hours: intValue('gs-duration-hours'),
+            contact_minutes_per_day: intValue('gs-contact-minutes'),
         });
     }
 
     function runGroundScenarioGrid() {
-        return startJob('/ground-scheduling/scenarios');
+        return startJob('/ground-scheduling/scenarios', {
+            contact_minutes_per_day: parseInt(document.getElementById('gs-contact-minutes').value, 10),
+        });
     }
 
     function renderGroundScenarioTable(results) {
@@ -1421,14 +1428,7 @@
             if (!path || path.length === 0) {
                 pathCell = html`<span class="opacity-50">—</span>`;
             } else {
-                // List greedy picks in order and flag polar stations.
-                const POLAR_STATIONS = ['Svalbard', 'Punta Arenas', 'Reykjavik', 'Fairbanks'];
-                const steps = path.map((name, idx) => {
-                    const isPolar = POLAR_STATIONS.includes(name);
-                    return html`<span class="badge ${isPolar ? 'bg-warning text-dark' : 'bg-secondary'} bg-opacity-75 me-1 mb-1"
-                        title="${isPolar ? 'Kutup-bölgesi istasyonu — SSO uydularını her turda görür' : 'Orta/düşük enlem istasyonu'}"
-                        data-bs-toggle="tooltip">${idx + 1}. ${name}</span>`;
-                });
+                const steps = path.map((name, idx) => html`<span class="badge bg-secondary me-1 mb-1">${idx + 1}. ${name}</span>`);
                 pathCell = html`<div style="max-width: 360px; line-height: 1.9;">${steps}</div>`;
             }
 
@@ -1436,15 +1436,13 @@
                 <tr>
                     <td>${r.num_satellites}</td>
                     <td>${r.num_stations}</td>
-                    <td>${r.total_passes}</td>
-                    <td class="text-danger">${r.missed_passes}</td>
-                    <td class="text-warning">%${r.capacity_loss_pct.toFixed(1)}</td>
+                    <td>${Math.round(r.demand_minutes).toLocaleString()}</td>
+                    <td class="text-info">${Math.round(r.delivered_minutes).toLocaleString()}</td>
+                    <td class="text-warning">%${r.unmet_pct.toFixed(1)}</td>
                     <td>${extra}</td>
                     <td>${pathCell}</td>
                 </tr>`;
         });
-        // Rows are re-rendered, so their tooltips must be initialised again.
-        body.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
     }
 
     function renderGroundScenarioChart(results) {
@@ -1458,7 +1456,7 @@
             label: `${stationCount} İstasyon`,
             data: satCounts.map(satCount => {
                 const match = results.find(r => r.num_satellites === satCount && r.num_stations === stationCount);
-                return match ? match.capacity_loss_pct : null;
+                return match ? match.unmet_pct : null;
             }),
             backgroundColor: NEON_COLORS[idx % NEON_COLORS.length],
             borderColor: NEON_COLORS[idx % NEON_COLORS.length],
@@ -1476,7 +1474,7 @@
                 scales: {
                     x: { ticks: { color: 'rgba(255,255,255,0.6)' }, grid: { color: 'rgba(255,255,255,0.05)' } },
                     y: {
-                        title: { display: true, text: 'Kapasite Kaybı (%)', color: 'rgba(255,255,255,0.6)' },
+                        title: { display: true, text: 'Karşılanamayan İhtiyaç (%)', color: 'rgba(255,255,255,0.6)' },
                         ticks: { color: 'rgba(255,255,255,0.5)' },
                         grid: { color: 'rgba(255,255,255,0.05)' }
                     }

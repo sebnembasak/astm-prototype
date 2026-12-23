@@ -102,6 +102,8 @@ Bu sürüm büyüyen pocketqube/IoT uydu constellation'ları için gerçek bir o
 
 ## Bulgu: Kutup İstasyonu Darboğazı
 
+> **Sonradan düzeltildi:** Bu bulgu geçersizdir; kayıp ölçüsü, istasyon eklendikçe artan geçiş sayısını kayıp sayıyordu. Güncel sonuç: [README.md](README.md#bulgu-ilk-kutup-istasyonu-en-çok-kazandırır).
+
 Senaryo motoru, referans (planlanan) yörünge profiline — 525km irtifa, 97.5° inklinasyon, güneş-senkron (SSO) — yakın **gerçek** Celestrak nesneleriyle (bkz. [Veri ve Varsayımlar Şeffaflığı](#veri-ve-varsayımlar-şeffaflığı)) çalıştırıldığında, beklenmedik ama fiziksel olarak tutarlı bir sonuç ortaya çıktı:
 
 | Uydu Sayısı | İstasyon Sayısı | Toplam Geçiş | Kaçırılan Geçiş | Kapasite Kaybı |

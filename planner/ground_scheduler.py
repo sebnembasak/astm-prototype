@@ -1,78 +1,85 @@
+"""Contact time that a set of ground stations can deliver to a constellation."""
+
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Dict, List
+from typing import Dict, List, Sequence, Tuple
+
+import numpy as np
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import maximum_flow
 
 from processing.ground_station import PassWindow
 
 
-@dataclass
-class ScheduleAssignment:
-    sat_id: int
-    sat_name: str
-    station_name: str
-    aos: datetime
-    los: datetime
-    assigned: bool
+@dataclass(frozen=True)
+class ContactCapacity:
+    """Contact time in seconds, summed over all satellites."""
+    demand_s: int
+    visible_s: int  # Part of the demand during which any station sees the satellite.
+    delivered_s: int
+
+    @property
+    def unmet_ratio(self) -> float:
+        return 1.0 - self.delivered_s / self.demand_s
+
+    @property
+    def out_of_view_s(self) -> int:
+        """Demand lost because no station sees the satellite long enough."""
+        return self.demand_s - self.visible_s
+
+    @property
+    def stations_busy_s(self) -> int:
+        """Demand lost because the stations in view serve other satellites."""
+        return self.visible_s - self.delivered_s
 
 
-@dataclass
-class ScheduleResult:
-    assignments: List[ScheduleAssignment]
-    total_passes: int
-    missed_passes: int
-    missed_duration_s: float
-    capacity_loss_ratio: float
-    station_utilization: Dict[str, int]
+def contact_capacity(windows: Sequence[PassWindow], num_satellites: int, demand_s: int) -> ContactCapacity:
+    """Most contact time the stations can deliver when every satellite needs ``demand_s``.
 
-
-def schedule_passes(windows: List[PassWindow]) -> ScheduleResult:
-    """Assign passes per station with earliest-finish-time greedy scheduling.
-
-    Each station is an independent single resource, and EFT maximises the
-    number of non-overlapping passes it can serve. Passes that cannot be
-    assigned count as missed.
+    A station serves one satellite at a time and a satellite uses one station
+    at a time. The passes are cut at every AOS and LOS, and the best schedule
+    is a maximum flow: satellite -> satellite in interval -> station in
+    interval. A pass may be shared between satellites and switching takes no
+    time, so the result is an upper bound for a real schedule.
     """
-    by_station: Dict[str, List[PassWindow]] = defaultdict(list)
-    for w in windows:
-        by_station[w.station_name].append(w)
+    total_demand = num_satellites * demand_s
+    if not windows:
+        return ContactCapacity(total_demand, 0, 0)
 
-    assignments: List[ScheduleAssignment] = []
-    missed_passes = 0
-    missed_duration_s = 0.0
-    station_utilization: Dict[str, int] = {}
+    origin = min(window.aos for window in windows)
+    spans = [
+        (round((window.aos - origin).total_seconds()), round((window.los - origin).total_seconds()))
+        for window in windows
+    ]
+    bounds = np.unique(spans)
+    lengths = np.diff(bounds).tolist()
 
-    for station_name, station_windows in by_station.items():
-        ordered = sorted(station_windows, key=lambda w: w.los)
-        busy_until: datetime = None
-        assigned_count = 0
+    source, sink = 0, 1
+    nodes: Dict[Tuple, int] = {}
+    edges: List[Tuple[int, int, int]] = []
+    seen_s: Dict[int, int] = defaultdict(int)
 
-        for w in ordered:
-            if busy_until is None or busy_until <= w.aos:
-                busy_until = w.los
-                assigned_count += 1
-                assignments.append(ScheduleAssignment(
-                    sat_id=w.sat_id, sat_name=w.sat_name, station_name=station_name,
-                    aos=w.aos, los=w.los, assigned=True,
-                ))
-            else:
-                missed_passes += 1
-                missed_duration_s += w.duration_s
-                assignments.append(ScheduleAssignment(
-                    sat_id=w.sat_id, sat_name=w.sat_name, station_name=station_name,
-                    aos=w.aos, los=w.los, assigned=False,
-                ))
+    def node(key: Tuple) -> Tuple[int, bool]:
+        is_new = key not in nodes
+        return nodes.setdefault(key, len(nodes) + 2), is_new
 
-        station_utilization[station_name] = assigned_count
+    for window, (aos, los) in zip(windows, spans):
+        satellite, is_new = node(("satellite", window.sat_id))
+        if is_new:
+            edges.append((source, satellite, demand_s))
+        for interval in range(*np.searchsorted(bounds, (aos, los))):
+            length = lengths[interval]
+            satellite_slot, is_new = node(("satellite", window.sat_id, interval))
+            if is_new:
+                edges.append((satellite, satellite_slot, length))
+                seen_s[window.sat_id] += length
+            station_slot, is_new = node(("station", window.station_name, interval))
+            if is_new:
+                edges.append((station_slot, sink, length))
+            edges.append((satellite_slot, station_slot, length))
 
-    total_passes = len(windows)
-    capacity_loss_ratio = (missed_passes / total_passes) if total_passes else 0.0
-
-    return ScheduleResult(
-        assignments=assignments,
-        total_passes=total_passes,
-        missed_passes=missed_passes,
-        missed_duration_s=missed_duration_s,
-        capacity_loss_ratio=capacity_loss_ratio,
-        station_utilization=station_utilization,
-    )
+    tail, head, capacity = np.array(edges, dtype=np.int32).T
+    size = len(nodes) + 2
+    flow = maximum_flow(csr_matrix((capacity, (tail, head)), shape=(size, size)), source, sink)
+    visible_s = sum(min(demand_s, seconds) for seconds in seen_s.values())
+    return ContactCapacity(total_demand, visible_s, int(flow.flow_value))
