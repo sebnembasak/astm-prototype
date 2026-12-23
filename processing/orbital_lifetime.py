@@ -12,28 +12,29 @@ from processing.timeutil import parse_utc
 
 logger = logging.getLogger(__name__)
 
-# (base altitude km, density at base kg/m^3, scale height km); Vallado, Table 8-4.
+# (base altitude km, density at base kg/m^3, scale height km); Vallado, 4th ed., Table 8-4.
 ATMOSPHERE_LAYERS: List[Tuple[float, float, float]] = [
-    (150,  2.07e-9,  22.5),
-    (200,  2.79e-10, 29.7),
-    (250,  5.46e-11, 36.7),
-    (300,  1.92e-11, 42.7),
-    (350,  8.65e-12, 47.7),
-    (400,  4.17e-12, 52.1),
-    (450,  2.05e-12, 54.1),
-    (500,  1.00e-12, 55.8),
-    (600,  2.54e-13, 60.7),
-    (700,  7.21e-14, 65.2),
-    (800,  2.25e-14, 72.1),
-    (900,  8.22e-15, 80.0),
-    (1000, 3.56e-15, 90.0),
+    (150, 2.070e-9, 22.523),
+    (180, 5.464e-10, 29.740),
+    (200, 2.789e-10, 37.105),
+    (250, 7.248e-11, 45.546),
+    (300, 2.418e-11, 53.628),
+    (350, 9.518e-12, 53.298),
+    (400, 3.725e-12, 58.515),
+    (450, 1.585e-12, 60.828),
+    (500, 6.967e-13, 63.822),
+    (600, 1.454e-13, 71.835),
+    (700, 3.614e-14, 88.667),
+    (800, 1.170e-14, 124.64),
+    (900, 5.245e-15, 181.05),
+    (1000, 3.019e-15, 268.00),
 ]
 
 # Calibration anchor: B* = 1e-4 1/Re at 400 km gives roughly one year of lifetime
 # under mid solar activity; lifetime is scaled as 1 / (B* * rho(h)) from this point.
 _T_CAL_DAYS = 365.0
 _BSTAR_CAL = 1.0e-4
-_RHO_CAL_KG_M3 = 4.17e-12  # Density at 400 km.
+_RHO_CAL_KG_M3 = 3.725e-12  # Density at 400 km.
 
 
 def atmospheric_density_kg_m3(h_km: float) -> float:
