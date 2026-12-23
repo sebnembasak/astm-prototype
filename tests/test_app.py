@@ -7,8 +7,6 @@ from fastapi.testclient import TestClient
 from backend.config import DEFAULT_ALLOWED_ORIGINS, get_settings
 from main import create_app
 
-NON_BLOCKING_ENDPOINTS = {"/health"}
-
 
 def _preflight(client: TestClient, origin: str, method: str = "POST"):
     return client.options(
@@ -21,7 +19,6 @@ def test_route_handlers_run_in_threadpool():
     coroutine_routes = [
         route.path for route in create_app().routes
         if isinstance(route, APIRoute)
-        and route.path not in NON_BLOCKING_ENDPOINTS
         and inspect.iscoroutinefunction(route.endpoint)
     ]
     assert coroutine_routes == []
@@ -51,3 +48,12 @@ def test_database_is_initialised_on_startup(tmp_path, set_env):
     with TestClient(create_app()) as client:
         assert db_path.exists()
         assert client.get("/tle/count").json() == {"count": 0}
+
+
+def test_health_reports_an_unusable_database(client):
+    assert client.get("/health").json()["status"] == "OK"
+    get_settings().db_path.write_bytes(b"not a database")
+
+    response = client.get("/health")
+
+    assert (response.status_code, response.json()["database"]) == (503, "UNAVAILABLE")

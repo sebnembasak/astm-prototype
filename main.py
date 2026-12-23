@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,7 +20,7 @@ from backend.api.errors import register_error_handlers
 from backend.api.security import API_KEY_HEADER
 from backend.config import get_settings
 from backend.logging_config import configure_logging
-from backend.models.db import init_db
+from backend.models.db import init_db, is_database_ready
 
 ALLOWED_METHODS = ("GET", "POST")
 ALLOWED_HEADERS = ("Content-Type", API_KEY_HEADER)
@@ -70,8 +70,16 @@ def create_app() -> FastAPI:
         return FileResponse(settings.dashboard_dir / "index.html")
 
     @app.get("/health", tags=["Root"])
-    async def health_check():
-        return {"status": "OK", "version": __version__, "services": ["api", "database"]}
+    def health_check(response: Response):
+        """Report whether the API can read its database; 503 if it cannot."""
+        database_ok = is_database_ready()
+        if not database_ok:
+            response.status_code = 503
+        return {
+            "status": "OK" if database_ok else "UNAVAILABLE",
+            "version": __version__,
+            "database": "OK" if database_ok else "UNAVAILABLE",
+        }
 
     return app
 

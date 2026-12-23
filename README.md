@@ -145,6 +145,21 @@ Demo videosuna ve rapora ```docs``` dizininden ulaşabilirsiniz. Demo videosunu 
     başlığıyla korunur. Anahtar tanımlanmadan bu işlemler 503 döner; dashboard anahtarı ilk
     korumalı işlemde sorar ve tarayıcı oturumu boyunca saklar.
 
+### Docker ile Çalıştırma
+
+Python kurmadan çalıştırmak için:
+
+```bash
+docker build -t astm-prototype .
+docker run --rm -p 127.0.0.1:8000:8000 -e ASTM_API_KEY=<anahtar> -v "$(pwd)/data:/app/data" astm-prototype
+```
+
+Veritabanı ve SSA modeli imaja girmez, bağlanan `data/` klasöründe kalır. Klasör boşsa
+veritabanı ilk açılışta oluşturulur; TLE'ler dashboard'daki "Celestrak Güncelle" ile çekilir.
+Aynı `data/` klasörünü yerel sunucu ve konteyner aynı anda kullanmamalıdır.
+
+`GET /health` veritabanı okunabiliyorsa 200, okunamıyorsa 503 döner.
+
 ### Yapılandırma
 
 Ayarlar `backend/config.py` içindeki `Settings` nesnesinde toplanır; ortam değişkenlerinden veya

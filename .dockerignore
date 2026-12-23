@@ -1,0 +1,13 @@
+# Only the application itself enters the image; data and secrets stay outside.
+*
+!backend/
+!dashboard/
+!ingest/
+!planner/
+!processing/
+!service/
+!ground_scheduling_config.py
+!main.py
+!requirements.txt
+**/__pycache__/
+**/.DS_Store

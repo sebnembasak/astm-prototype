@@ -25,6 +25,17 @@ def connection() -> Iterator[sqlite3.Connection]:
         yield conn
 
 
+def is_database_ready() -> bool:
+    """Whether the catalogue can be queried."""
+    try:
+        with connection() as conn:
+            conn.execute("SELECT 1 FROM raw_tles LIMIT 1").fetchone()
+    except sqlite3.Error:
+        logger.exception("Database health check failed")
+        return False
+    return True
+
+
 def _back_up_before_migration(conn: sqlite3.Connection, db_path: Path) -> None:
     version = schema_version(conn)
     has_tables = conn.execute("SELECT EXISTS (SELECT 1 FROM sqlite_master)").fetchone()[0]
