@@ -1,6 +1,7 @@
 import sqlite3
 from contextlib import closing
 
+import pandas as pd
 import pytest
 
 from backend.config import get_settings
@@ -61,17 +62,17 @@ def test_connection_rolls_back_on_error(temp_db):
 
 def test_catalogue_can_be_refreshed_during_ssa_analysis(temp_db, monkeypatch):
     save_tles([ISS, GOES_16])
-    get_settings().ucs_database_path.write_text("NORAD Number;Country of Operator/Owner\n25544;USA\n")
-    service = SSAService()
-    monkeypatch.setattr(service, "ensure_models_loaded", lambda: True)
+    get_settings().ucs_database_path.touch()
+    registry = pd.DataFrame(columns=["norad_id", "family", "purpose", "country"])
+    monkeypatch.setattr("service.ssa_service.load_ucs_dataset", lambda path: registry)
 
-    def classify_while_refreshing(features, _):
-        save_tles([ISS])
-        return [{
-            "predicted_category": "Test", "confidence": 1.0, "cluster_id": 0,
-            "is_anomaly": 0, "decay_risk": "DÜŞÜK", "predicted_at": "2026-07-01T00:00:00+00:00",
-        }] * len(features)
-    monkeypatch.setattr(service, "_classify", classify_while_refreshing)
+    class RefreshingModel:
+        def predict(self, features):
+            save_tles([ISS])
+            return [("Test", 1.0)] * len(features)
+
+    service = SSAService()
+    monkeypatch.setattr(service, "_model", RefreshingModel())
 
     assert service.analyze_all_satellites() == 2
     assert service.analyze_all_satellites() == 2

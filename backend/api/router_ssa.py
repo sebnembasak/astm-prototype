@@ -1,42 +1,43 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.api.pagination import Page, PageParams, page_params
 from backend.api.router_jobs import STARTS_JOB, job_runner
 from backend.jobs import JobRunner
+from processing.orbital_elements import OrbitRegime
 from service.ssa_service import ssa_service
 
 router = APIRouter(prefix="/ssa", tags=["SSA Intelligence"])
 
 
-class SSAResultSchema(BaseModel):
-    sat_name: Optional[str]
-    predicted_category: Optional[str]
-    confidence: Optional[float]
-    cluster_id: Optional[int]
-    is_anomaly: Optional[int]
-    predicted_country: Optional[str]
-    decay_risk: Optional[str]
-    regime_label: str
-
-
-class SSAPredictionSchema(BaseModel):
+class SSAAssessmentSchema(BaseModel):
+    norad_id: int
     category: Optional[str]
+    category_source: str = Field(
+        description="REGISTRY, FAMILY or MODEL; for objects without a purpose the object type.",
+    )
     confidence: Optional[float]
-    cluster_id: Optional[int]
+    country: Optional[str]
+    regime: OrbitRegime
+    is_anomaly: bool
+    decay_risk: str
+
+
+class SSAResultSchema(SSAAssessmentSchema):
+    sat_name: Optional[str]
 
 
 @router.post("/train", **STARTS_JOB)
 def train_ssa(jobs: JobRunner = Depends(job_runner)):
-    """Start training the SSA models on the UCS dataset."""
+    """Start training the purpose model on the UCS dataset."""
     return jobs.submit("ssa-training", lambda: {"message": ssa_service.train_model()})
 
 
 @router.post("/run-analysis", **STARTS_JOB)
 def run_analysis(jobs: JobRunner = Depends(job_runner)):
-    """Start classifying the whole catalogue with the trained models."""
+    """Start assessing the whole catalogue."""
     return jobs.submit("ssa-analysis", lambda: {"processed_satellites": ssa_service.analyze_all_satellites()})
 
 
@@ -46,14 +47,7 @@ def get_ssa_results(params: PageParams = Depends(page_params)):
     return Page.build(items, total, params)
 
 
-@router.get("/regimes")
-def get_regimes():
-    """Return the cluster id to orbit regime mapping derived from the trained model."""
-    ssa_service.ensure_models_loaded()
-    return ssa_service.regime_map
-
-
-@router.get("/prediction/{norad_id}", response_model=SSAPredictionSchema)
+@router.get("/prediction/{norad_id}", response_model=SSAAssessmentSchema)
 def get_ssa_prediction(norad_id: int):
     prediction = ssa_service.get_prediction(norad_id)
     if prediction is None:
@@ -78,4 +72,3 @@ def get_performance_report():
     if not report:
         raise HTTPException(status_code=404, detail="Henüz bir eğitim yapılmadı.")
     return report
-

@@ -305,12 +305,13 @@
     </button>
     <div class="collapse explainer-body mb-4" id="ssa-explainer">
         <ul class="small opacity-90 mb-3" style="line-height: 1.7;">
-            <li><strong>AI Modelini Eğit:</strong> Random Forest sınıflandırıcıyı (çok sayıda karar ağacının oylamasına dayanan bir topluluk/ensemble öğrenme yöntemi) gerçek UCS uydu veri setiyle (7.500+ kayıt) yeniden eğitir.</li>
-            <li><strong>Kataloğu Sınıflandır:</strong> Eğitilmiş modeli, veritabanındaki canlı katalog üzerinde çalıştırır — her uydu için yörünge rejimi, görev tahmini, anomali ve sönümlenme riski hesaplar.</li>
-            <li><strong>Yörünge Rejimi:</strong> Uydunun fiziksel özelliklerine göre, Gaussian Mixture Model (GMM — K-Means'teki sert küme sınırları yerine olasılıksal/yumuşak üyelik ataması yapan bir kümeleme yöntemi) ile atandığı küme: LEO (Low Earth Orbit), MEO (Medium Earth Orbit), GEO (Geostationary Orbit), HEO (Highly Elliptical Orbit) veya VLEO (Very Low Earth Orbit). Küme numaraları her eğitimde değişebildiği için isim eşlemesi küme merkezlerinden (ortalama irtifa, dış merkezlik) dinamik olarak hesaplanır.</li>
-            <li><strong>Güven (Confidence):</strong> Modelin görev tahminine ne kadar güvendiği — ham olasılık değil, çapraz doğrulamayla (`CalibratedClassifierCV`) kalibre edilmiş bir değerdir.</li>
-            <li><strong><i class="fas fa-exclamation-triangle text-danger"></i> Anomali işareti:</strong> İki yöntemden biri bu nesneyi normal-dışı bulduğunda işaretlenir: Isolation Forest (veriyi rastgele bölerek aykırı noktaları izole eden algoritma) VEYA Local Outlier Factor / LOF (bir noktanın yerel komşuluk yoğunluğuna göre aykırılığını ölçen algoritma).</li>
-            <li><strong>Sönümlenme Riski:</strong> İrtifa &lt;350km VE BSTAR (TLE'den türetilen atmosferik sürüklenme/drag katsayısı) &gt;0.0005 ise "KRİTİK" olarak işaretlenir — bu basitleştirilmiş bir mühendislik kuralıdır, gerçek bir atmosferik yoğunluk modeli (örn. NRLMSISE-00) değildir.</li>
+            <li><strong>AI Modelini Eğit:</strong> Yörüngeden görev tahmin eden Random Forest modelini (çok sayıda karar ağacının oylamasına dayanan yöntem) UCS uydu veri setiyle (yaklaşık 7.500 uydu) eğitir.</li>
+            <li><strong>Kataloğu Sınıflandır:</strong> Katalogdaki her nesne için yörünge rejimi, görev, anomali ve sönümlenme riski hesaplar.</li>
+            <li><strong>Görev:</strong> Önce UCS kaydına, kayıt yoksa aynı adı taşıyan uydu ailesine (örn. Starlink) bakılır; model yalnızca kalan uydular için tahmin yapar. Roket gövdesi, enkaz ve kimliği belirsiz nesnelere görev atanmaz.</li>
+            <li><strong>Yörünge Rejimi:</strong> Sabit fiziksel kurallarla belirlenir: HEO (dış merkezlik ≥ 0,25), GEO (periyot yaklaşık 1 yıldız günü ± 60 dk, eğimli yörüngeler dahil), VLEO (ortalama irtifa &lt; 450 km), LEO (&lt; 2.000 km), MEO (LEO ile GEO arası).</li>
+            <li><strong>Güven:</strong> Modelin kendi tahminine verdiği olasılık; yalnızca model tahminlerinde gösterilir. Yörünge tek başına görevi kesin belirlemez, düşük güvenli tahminler ipucu olarak okunmalıdır.</li>
+            <li><strong><i class="fas fa-exclamation-triangle text-danger"></i> Anomali işareti:</strong> Yörüngesi kataloğun geri kalanından en çok ayrışan %3'lük bölüm (Isolation Forest). Arıza veya tehdit anlamına gelmez.</li>
+            <li><strong>Sönümlenme Riski:</strong> İrtifa &lt;350km VE BSTAR (TLE'den türetilen atmosferik sürüklenme/drag katsayısı) &gt;0.0005 ise "YÜKSEK" olarak işaretlenir — bu basitleştirilmiş bir mühendislik kuralıdır, gerçek bir atmosferik yoğunluk modeli (örn. NRLMSISE-00) değildir.</li>
         </ul>
     </div>
 
@@ -335,9 +336,9 @@
 
         <div class="col-12">
             <div class="card-glass p-4 mb-4">
-                <h6 class="text-white mb-3"><i class="fas fa-th-large me-2"></i>Yörünge Kümeleme Isı Haritası (Eğim × İrtifa)</h6>
+                <h6 class="text-white mb-3"><i class="fas fa-th-large me-2"></i>Yörünge Rejimleri (Eğim × İrtifa)</h6>
                 <canvas id="regimeHeatmapChart" style="max-height: 320px;"></canvas>
-                <p class="small opacity-50 mt-2 mb-0">GMM, uyduları 5 yörünge kümesine ayırır; küme isimleri eğitim verisiyle belirlenir ve LEO/MEO/GEO gibi sabit bir kategoriye karşılık gelmez.</p>
+                <p class="small opacity-50 mt-2 mb-0">Her nokta katalogdaki bir nesnedir; renkler yörünge rejimini gösterir.</p>
             </div>
         </div>
 
@@ -349,8 +350,8 @@
                         <thead>
                             <tr>
                                 <th>Uydu & Sahibi</th>
-                                <th>Küme</th>
-                                <th>Görev Tahmini</th>
+                                <th>Yörünge Rejimi</th>
+                                <th>Görev</th>
                                 <th>Sönümlenme Riski</th>
                                 <th>Güven</th>
                             </tr>
@@ -373,10 +374,15 @@
                 </button>
             </div>
     <div id="performance-report-content" class="card-body p-4 d-none">
+        <p class="small opacity-75">Doğruluk, modelin eğitimde hiç görmediği uydu ailelerinde ölçülür ve her aile eşit ağırlık taşır; aksi hâlde sonuç yalnızca Starlink'i tanımayı ölçerdi.</p>
         <div class="row text-center mb-4">
             <div class="col-md-3">
                 <div class="small opacity-50">DOĞRULUK (ACC)</div>
                 <div class="h3 text-info fw-bold" id="m-accuracy">--</div>
+            </div>
+            <div class="col-md-3 border-start border-secondary border-opacity-25">
+                <div class="small opacity-50" title="Her uyduya en yaygın görevi atamanın doğruluğu">TABAN DOĞRULUK</div>
+                <div class="h3 text-warning fw-bold" id="m-baseline">--</div>
             </div>
             <div class="col-md-3 border-start border-secondary border-opacity-25">
                 <div class="small opacity-50">F1-SKORU</div>
@@ -413,7 +419,7 @@
     <h6 class="small text-info mt-3 mb-2"><i class="fas fa-database me-2"></i>Veritabanı & Özellikler</h6>
     <div id="db-stats-content" class="p-3 rounded bg-dark bg-opacity-50 small border border-secondary border-opacity-10 animate__animated animate__fadeIn"></div>
 
-    <h6 class="small text-info mt-4 mb-3"><i class="fas fa-microchip me-2"></i>Sınıf Bazlı Detaylı Rapor (Metrik Sömürme)</h6>
+    <h6 class="small text-info mt-4 mb-3"><i class="fas fa-microchip me-2"></i>Sınıf Bazlı Detaylı Rapor</h6>
     <div class="table-responsive small" style="max-height: 200px; overflow-y: auto;">
         <table class="table table-sm table-space text-white">
             <thead class="sticky-top bg-dark">

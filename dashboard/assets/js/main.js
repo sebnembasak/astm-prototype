@@ -1092,19 +1092,32 @@
         return startJob('/maneuver-detection/run');
     }
 
-    // cluster_id -> {name, color, icon} comes from the backend because GMM
-    // cluster ids are reassigned on every training run.
-    let SSA_REGIMES = {};
+    const ORBIT_REGIMES = {
+        VLEO: { name: "VLEO - Çok Alçak Yörünge", color: "#ff0055", icon: "fa-meteor" },
+        LEO: { name: "LEO - Alçak Yörünge", color: "#00f3ff", icon: "fa-layer-group" },
+        MEO: { name: "MEO - Orta Yörünge", color: "#ffae00", icon: "fa-satellite-dish" },
+        GEO: { name: "GEO - Yer Eşzamanlı Yörünge", color: "#bc13fe", icon: "fa-broadcast-tower" },
+        HEO: { name: "HEO - Yüksek Eliptik Yörünge", color: "#0aff60", icon: "fa-shield-alt" },
+        OTHER: { name: "Diğer", color: "#888888", icon: "fa-question" }
+    };
 
-    async function fetchSSARegimes() {
-        try {
-            const res = await fetch(`${API_BASE}/ssa/regimes`);
-            const data = await res.json();
-            // JSON keys are strings while cluster_id values are numeric.
-            SSA_REGIMES = {};
-            Object.entries(data).forEach(([cid, regime]) => { SSA_REGIMES[Number(cid)] = regime; });
-        } catch (e) { console.error("Rejim Eşlemesi Hatası:", e); }
-    }
+    const CATEGORY_SOURCES = {
+        REGISTRY: "UCS kaydı",
+        FAMILY: "Uydu ailesi",
+        MODEL: "Model tahmini"
+    };
+
+    const OBJECT_TYPES = {
+        ROCKET_BODY: "Roket gövdesi",
+        DEBRIS: "Enkaz",
+        UNIDENTIFIED: "Kimliği belirsiz"
+    };
+
+    const DECAY_RISK_CLASSES = {
+        "YÜKSEK": "bg-danger",
+        "ORTA": "bg-warning text-dark",
+        "DÜŞÜK": "bg-success opacity-50"
+    };
 
     let ssaCurrentPage = 1;
 
@@ -1112,7 +1125,6 @@
         ssaCurrentPage = page;
         const tbody = document.getElementById('ssa-results-body');
         try {
-            if (Object.keys(SSA_REGIMES).length === 0) await fetchSSARegimes();
             const res = await fetch(`${API_BASE}/ssa/results?limit=${PAGE_LIMIT}&page=${page}`);
             const resp = await res.json();
             const data = resp.items;
@@ -1121,20 +1133,25 @@
             tbody.innerHTML = "";
 
             tbody.innerHTML = html`${data.map(item => {
+                const regime = ORBIT_REGIMES[item.regime];
                 const conf = (item.confidence * 100).toFixed(1);
-                const regime = SSA_REGIMES[item.cluster_id] || { name: "Tanımsız Bölge", color: "#666", icon: "fa-question" };
-                const riskClass = item.decay_risk === 'KRİTİK' ? 'bg-danger animate__animated animate__flash animate__infinite' :
-                                 (item.decay_risk === 'ORTA' ? 'bg-warning text-dark' : 'bg-success opacity-50');
+                const confidenceBar = html`
+                    <div class="d-flex align-items-center">
+                        <div class="progress flex-grow-1 me-2" style="height: 4px; min-width: 40px; background: rgba(255,255,255,0.1);">
+                            <div class="progress-bar bg-info" style="width: ${conf}%"></div>
+                        </div>
+                        <small class="font-mono">%${conf}</small>
+                    </div>`;
 
                 return html`
                     <tr class="animate__animated animate__fadeIn">
                         <td>
                             <div class="fw-bold text-white">
-                                <i class="fas ${item.is_anomaly ? 'fa-exclamation-triangle text-danger' : 'fa-check-shield text-success'} me-2"></i>
+                                <i class="fas ${item.is_anomaly ? 'fa-exclamation-triangle text-danger' : 'fa-check text-success'} me-2"></i>
                                 ${item.sat_name}
                             </div>
                             <div class="small text-info opacity-75">
-                              ${item.predicted_country === 'Bilinmiyor' ? '' : item.predicted_country}
+                              ${item.country || ''}
                             </div>
                         </td>
                         <td>
@@ -1142,16 +1159,12 @@
                                 <i class="fas ${regime.icon} me-1"></i> ${regime.name}
                             </div>
                         </td>
-                        <td><span class="badge border border-info text-info">${item.predicted_category}</span></td>
-                        <td><span class="badge ${riskClass}" style="font-size:0.65rem">${item.decay_risk}</span></td>
-                        <td>
-                            <div class="d-flex align-items-center">
-                                <div class="progress flex-grow-1 me-2" style="height: 4px; background: rgba(255,255,255,0.1);">
-                                    <div class="progress-bar bg-info" style="width: ${conf}%"></div>
-                                </div>
-                                <small class="font-mono">%${conf}</small>
-                            </div>
-                        </td>
+                        <td>${item.category
+                            ? html`<span class="badge border border-info text-info">${item.category}</span>
+                                <div class="small opacity-50">${CATEGORY_SOURCES[item.category_source]}</div>`
+                            : html`<span class="small opacity-50">${OBJECT_TYPES[item.category_source]}</span>`}</td>
+                        <td><span class="badge ${DECAY_RISK_CLASSES[item.decay_risk]}" style="font-size:0.65rem">${item.decay_risk}</span></td>
+                        <td>${item.category_source === 'MODEL' ? confidenceBar : '—'}</td>
                     </tr>`;
             })}`;
         } catch (e) { console.error("SSA Tablo Hatası:", e); }
@@ -1161,23 +1174,20 @@
         const canvas = document.getElementById('regimeHeatmapChart');
         if (!canvas) return;
         try {
-            if (Object.keys(SSA_REGIMES).length === 0) await fetchSSARegimes();
             const res = await fetch(`${API_BASE}/ssa/heatmap`);
             const points = await res.json();
 
             const datasets = {};
             points.forEach(p => {
-                const regime = SSA_REGIMES[p.cluster_id];
-                const key = (p.cluster_id === null || p.cluster_id === undefined) ? 'unknown' : p.cluster_id;
-                if (!datasets[key]) {
-                    datasets[key] = {
-                        label: regime ? regime.name : 'Sınıflandırılmamış',
+                if (!datasets[p.regime]) {
+                    datasets[p.regime] = {
+                        label: ORBIT_REGIMES[p.regime].name,
                         data: [],
-                        backgroundColor: regime ? regime.color : 'rgba(255,255,255,0.25)',
+                        backgroundColor: ORBIT_REGIMES[p.regime].color,
                         pointRadius: 3
                     };
                 }
-                datasets[key].data.push({ x: p.x, y: p.y });
+                datasets[p.regime].data.push({ x: p.x, y: p.y });
             });
 
             const ctx = canvas.getContext('2d');
@@ -1222,11 +1232,13 @@
             document.getElementById('m-accuracy').innerText = `%${(data.accuracy * 100).toFixed(1)}`;
             document.getElementById('m-f1').innerText = data.f1_score.toFixed(3);
             document.getElementById('m-samples').innerText = data.sample_size.toLocaleString();
+            document.getElementById('m-baseline').innerText = `%${(data.baseline_accuracy * 100).toFixed(1)}`;
 
             const dbStatsContainer = document.getElementById('db-stats-content');
             if (dbStatsContainer) {
                 dbStatsContainer.innerHTML = html`
-                    <div class="d-flex justify-content-between mb-1"><span>Veri Kaynağı:</span><span class="text-info font-mono">UCS Database</span></div>
+                    <div class="d-flex justify-content-between mb-1"><span>Veri Kaynağı:</span><span class="text-info font-mono" title="SHA-256: ${data.dataset_sha256}">UCS (${data.dataset_sha256.slice(0, 8)})</span></div>
+                    <div class="d-flex justify-content-between mb-1"><span>Uydu Ailesi:</span><span class="text-info font-mono">${data.family_count}</span></div>
                     <div class="d-flex justify-content-between mb-1"><span>Toplam Sınıf:</span><span class="text-info font-mono">${data.classes.length} Birim</span></div>
                     <div class="d-flex justify-content-between mb-1"><span>Özellik (Features):</span><span class="text-info font-mono">${Object.keys(data.feature_importance).length} Parametre</span></div>
                     <div class="d-flex justify-content-between"><span>Eğitim Tarihi:</span><span class="text-info font-mono" style="font-size:0.6rem;">${formatUtcDateTime(data.timestamp)} UTC</span></div>
@@ -1245,7 +1257,7 @@
                                 <td class="font-mono">${metrics.precision.toFixed(2)}</td>
                                 <td class="font-mono text-warning">${metrics.recall.toFixed(2)}</td>
                                 <td class="font-mono text-success">${metrics['f1-score'].toFixed(2)}</td>
-                                <td class="font-mono opacity-50">${metrics.support}</td>
+                                <td class="font-mono opacity-50">${metrics.support.toFixed(1)}</td>
                             </tr>`;
                     }
                 });
@@ -1256,13 +1268,12 @@
             window.radarChartObj = new Chart(ctxRadar, {
                 type: 'radar',
                 data: {
-                    labels: ['Accuracy', 'F1-Score', 'ROC AUC', 'Recall (Avg)', 'Precision (Avg)'],
+                    labels: ['Doğruluk', 'F1', 'Recall (Ort.)', 'Precision (Ort.)'],
                     datasets: [{
                         label: 'Performans Değerleri',
                         data: [
                             data.accuracy,
                             data.f1_score,
-                            data.roc_auc,
                             data.classification_report['macro avg'].recall,
                             data.classification_report['macro avg'].precision
                         ],

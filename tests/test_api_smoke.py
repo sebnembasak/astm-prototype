@@ -1,5 +1,4 @@
 """Every endpoint answers a realistic request over a populated catalogue."""
-import json
 
 import pytest
 from fastapi.routing import APIRoute
@@ -12,6 +11,7 @@ from main import create_app
 from processing.timeutil import utc_now
 from service.conjunction_service import conjunction_service
 from service.maneuver_detection_service import maneuver_detection_service
+from service.purpose_model import PurposeModel, save_model
 from service.ssa_service import SSAService
 from tests.tle_samples import GOES_16, ISS, ISS_EPOCH, with_elements, with_norad_id
 
@@ -40,12 +40,11 @@ REQUESTS = {
         "/maneuver-detection/events?norad_id=25544", None, {"items", "total"},
     ),
     ("GET", "/ssa/results"): ("/ssa/results", None, {"items", "total"}),
-    ("GET", "/ssa/regimes"): ("/ssa/regimes", None, set()),
     ("GET", "/ssa/prediction/{norad_id}"): (
-        "/ssa/prediction/25544", None, {"category", "confidence", "cluster_id"},
+        "/ssa/prediction/25544", None, {"category", "category_source", "regime"},
     ),
     ("GET", "/ssa/status"): ("/ssa/status", None, {"pending", "total"}),
-    ("GET", "/ssa/heatmap"): ("/ssa/heatmap", None, {"x", "y", "cluster_id"}),
+    ("GET", "/ssa/heatmap"): ("/ssa/heatmap", None, {"x", "y", "regime"}),
     ("GET", "/ssa/performance-report"): ("/ssa/performance-report", None, {"accuracy"}),
     ("GET", "/ground-scheduling/stations"): ("/ground-scheduling/stations", None, {"id", "name"}),
     ("POST", "/ground-scheduling/stations"): ("/ground-scheduling/stations", STATION, {"id", "created_at"}),
@@ -90,11 +89,11 @@ def populated_client(client, monkeypatch):
     maneuver_detection_service.detect_all_satellites()
     with connection() as conn:
         intelligence.upsert_many(conn, [{
-            "norad_id": 25544, "predicted_category": "Space Science", "confidence": 0.9, "cluster_id": 1,
-            "is_anomaly": 0, "predicted_country": "USA", "decay_risk": "DÜŞÜK",
+            "norad_id": 25544, "category": "Space Science", "category_source": "MODEL", "confidence": 0.9,
+            "country": "USA", "regime": "LEO", "is_anomaly": 0, "decay_risk": "DÜŞÜK",
             "predicted_at": utc_now().isoformat(),
         }])
-    get_settings().ssa_metrics_path.write_text(json.dumps({"accuracy": 0.9}))
+    save_model(PurposeModel(None, {"accuracy": 0.9}), get_settings().ssa_model_path)
     client.post("/ground-scheduling/stations", json=STATION)
     return client
 

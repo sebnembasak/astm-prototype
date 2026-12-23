@@ -51,8 +51,7 @@ def test_references_are_translated_to_norad_ids(legacy_db):
         assert total == 1
         assert (alert["sat1_norad_id"], alert["sat1_name"]) == (ISS_NORAD_ID, ISS[0])
         assert (alert["sat2_norad_id"], alert["sat2_name"]) == (GOES_NORAD_ID, GOES_16[0])
-        assert intelligence.get(conn, ISS_NORAD_ID)["category"] == "Communications"
-        assert intelligence.list_page(conn, 10, 0)[1] == 1
+        assert intelligence.count_unclassified(conn) == 2
         archived = conn.execute("SELECT sat1_norad_id, sat2_norad_id FROM conjunction_alerts_archive").fetchone()
         assert tuple(archived) == (ISS_NORAD_ID, None)
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []

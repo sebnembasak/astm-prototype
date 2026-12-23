@@ -1,369 +1,161 @@
-import json
 import logging
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-import joblib
 import numpy as np
 import pandas as pd
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.ensemble import IsolationForest, RandomForestClassifier
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score, roc_auc_score
-from sklearn.mixture import GaussianMixture
-from sklearn.model_selection import train_test_split
-from sklearn.neighbors import LocalOutlierFactor
-from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.ensemble import IsolationForest
 
 from backend.config import get_settings
 from backend.models.db import connection
 from backend.repositories import intelligence, satellites
+from ingest.ucs_dataset import load_ucs_dataset
 from processing.errors import InvalidTleError
-from processing.orbital_elements import EARTH_RADIUS_KM, MeanElements, semi_major_axis_km
+from processing.object_type import object_type, satellite_family
+from processing.orbital_elements import MeanElements
 from processing.propagator import tle_to_satrec
 from processing.timeutil import utc_now
 from service.errors import SSANotReadyError
+from service.purpose_model import PurposeModel, load_model, save_model, train_purpose_model
 
 logger = logging.getLogger(__name__)
 
+ANOMALY_SHARE = 0.03
+# A family lends its purpose to new members when enough known ones agree on it.
+MIN_FAMILY_SIZE = 5
+MIN_FAMILY_AGREEMENT = 0.9
+
+Purpose = Tuple[Optional[str], Optional[str], Optional[float]]  # Category, source and confidence.
+
 
 class SSAService:
-    """Space situational awareness: purpose classification, regime clustering and anomaly detection."""
+    """Space situational awareness: satellite purpose, orbit regime, unusual orbits and decay risk."""
 
     def __init__(self):
-        self.model = None
-        self.cluster_model = None
-        self.iso_forest = None
-        self.lof = None
-        self.label_encoder = LabelEncoder()
-        self.scaler = StandardScaler()
+        self._model: Optional[PurposeModel] = None
 
-        self.REGIME_STYLES = {
-            "VLEO": {"name": "VLEO - Çok Alçak Yörünge", "color": "#ff0055", "icon": "fa-meteor"},
-            "LEO": {"name": "LEO - Alçak Yörünge", "color": "#00f3ff", "icon": "fa-layer-group"},
-            "MEO": {"name": "MEO - Orta Yörünge (Navigasyon)", "color": "#ffae00", "icon": "fa-satellite-dish"},
-            "GEO": {"name": "GEO - Yer Sabit (Haberleşme Kuşağı)", "color": "#bc13fe", "icon": "fa-broadcast-tower"},
-            "HEO": {"name": "HEO - Yüksek Eliptik (Stratejik)", "color": "#0aff60", "icon": "fa-shield-alt"},
-        }
+    def _loaded_model(self) -> Optional[PurposeModel]:
+        if self._model is None:
+            self._model = load_model(get_settings().ssa_model_path)
+        return self._model
 
-        self.REGIME_ANCHORS = {
-            "VLEO": (350, 0.001),
-            "LEO": (700, 0.001),
-            "MEO": (20200, 0.01),
-            "GEO": (35786, 0.0005),
-            "HEO": (26000, 0.72),
-        }
-        self.regime_map = {}
+    @staticmethod
+    def _dataset_path() -> Path:
+        path = get_settings().ucs_database_path
+        if not path.exists():
+            raise SSANotReadyError("UCS veri seti bulunamadı.")
+        return path
 
-    def _build_regime_map(self, cluster_model):
-        """Assign each mixture component to exactly one orbit regime via the Hungarian algorithm.
-
-        Component means are expected in the ``train_model`` feature order:
-        inclination, eccentricity, period, perigee, apogee.
-        """
-        from scipy.optimize import linear_sum_assignment
-
-        centers = self.scaler.inverse_transform(cluster_model.means_)
-        regime_keys = list(self.REGIME_STYLES.keys())
-        n_clusters = len(centers)
-
-        cost = np.zeros((n_clusters, len(regime_keys)))
-        for i, center in enumerate(centers):
-            _, ecc_c, _, perigee_c, apogee_c = center
-            alt_c = max((perigee_c + apogee_c) / 2, 1.0)
-            for j, key in enumerate(regime_keys):
-                alt_a, ecc_a = self.REGIME_ANCHORS[key]
-                d_alt = np.log10(alt_c) - np.log10(max(alt_a, 1.0))
-                # HEO mean altitude overlaps MEO; eccentricity is the discriminator, hence the weight.
-                d_ecc = (ecc_c - ecc_a) * 5
-                cost[i, j] = d_alt ** 2 + d_ecc ** 2
-
-        row_idx, col_idx = linear_sum_assignment(cost)
-        regime_map = {}
-        for cid, ridx in zip(row_idx, col_idx):
-            style = self.REGIME_STYLES[regime_keys[ridx]]
-            regime_map[int(cid)] = dict(style)
-        return regime_map
-
-    def _preprocess(self, df):
-        """Build the feature matrix from the raw UCS CSV; perigee/apogee are derived from period and eccentricity."""
-        mapping = {
-            'Purpose': 'Purpose',
-            'Inclination (degrees)': 'Inclination',
-            'Eccentricity': 'Eccentricity',
-            'Period (minutes)': 'Period_minutes',
-            'Perigee (km)': 'Perigee',
-            'Apogee (km)': 'Apogee'
-        }
-        df = df.rename(columns=mapping)
-
-        for col in ['Inclination', 'Eccentricity', 'Period_minutes']:
-            df[col] = (df[col].astype(str)
-                       .str.replace(',', '.', regex=False)
-                       .str.replace('"', '', regex=False))
-            df[col] = pd.to_numeric(df[col], errors='coerce')
-
-        df = df[['Purpose', 'Inclination', 'Eccentricity', 'Period_minutes']].dropna()
-        df = df[df['Period_minutes'] > 84.4]
-        df = df[df['Eccentricity'] < 1]
-
-        semi_major = semi_major_axis_km(df['Period_minutes'])
-        df['Perigee'] = semi_major * (1 - df['Eccentricity']) - EARTH_RADIUS_KM
-        df['Apogee'] = semi_major * (1 + df['Eccentricity']) - EARTH_RADIUS_KM
-
-        features = ['Inclination', 'Eccentricity', 'Period_minutes', 'Perigee', 'Apogee']
-        df = df.dropna(subset=features)
-        return df, features
-
-    def _compute_class_weights(self, y):
-        """Inverse square-root class frequency weights, normalised to a mean of 1."""
-        counts = np.bincount(y)
-        weights = 1.0 / np.sqrt(np.maximum(counts, 1))
-        weights = weights / weights.sum() * len(weights)
-        return {i: w for i, w in enumerate(weights)}
-
-    def _consolidate_rare_purposes(self, df, min_samples=10):
-        """Merge purposes with fewer than ``min_samples`` rows into ``Other``."""
-        counts = df['Purpose'].value_counts()
-        rare = counts[counts < min_samples].index
-        df = df.copy()
-        df['Purpose'] = df['Purpose'].apply(lambda p: 'Other' if p in rare else p)
-        return df
-
-    def train_model(self):
-        """Train the purpose classifier, regime mixture model and anomaly detectors on the UCS dataset.
-
-        Dataset: https://www.kaggle.com/datasets/mexwell/ucs-satellite-database/data
-
-        Returns:
-            Human-readable status message.
+    def train_model(self) -> str:
+        """Train and store the purpose model; returns a status message.
 
         Raises:
-            SSANotReadyError: If the dataset is missing.
+            SSANotReadyError: If the UCS dataset is missing.
         """
-        if not get_settings().ucs_database_path.exists():
-            raise SSANotReadyError("UCS veri seti bulunamadı.")
+        model = train_purpose_model(self._dataset_path())
+        save_model(model, get_settings().ssa_model_path)
+        self._model = model
+        return f"Model eğitildi. Daha önce görmediği uydu ailelerinde doğruluk: %{model.metadata['accuracy'] * 100:.1f}"
 
-        df_raw = pd.read_csv(
-            get_settings().ucs_database_path, sep=';', on_bad_lines='skip',
-            low_memory=False, encoding='latin-1'
-        )
-        df_raw.columns = [c.strip() for c in df_raw.columns]
-
-        df, features = self._preprocess(df_raw)
-
-        df = self._consolidate_rare_purposes(df, min_samples=10)
-
-        # Calibration needs at least two samples per class.
-        df = df[df.groupby('Purpose')['Purpose'].transform('count') > 1]
-
-        X = df[features]
-        y = self.label_encoder.fit_transform(df['Purpose'].astype(str))
-
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=0.2, random_state=42, stratify=y
-        )
-
-        class_weights = self._compute_class_weights(y_train)
-
-        best_model = RandomForestClassifier(
-            n_estimators=300,
-            class_weight=class_weights,
-            max_features='sqrt',
-            min_samples_leaf=3,
-            random_state=42
-        )
-        best_model.fit(X_train, y_train)
-
-        def _roc_auc(y_prob_):
-            try:
-                return roc_auc_score(
-                    y_test, y_prob_, multi_class='ovr', average='weighted',
-                    labels=np.arange(len(self.label_encoder.classes_))
-                )
-            except ValueError as e:
-                logger.warning("ROC AUC could not be computed: %s", e)
-                return 0.0
-
-        train_class_counts = np.bincount(y_train)
-        min_train_count = int(train_class_counts[train_class_counts > 0].min())
-        calibration_applied = False
-        self.model = best_model
-
-        if min_train_count >= 2:
-            cv_folds = min(3, min_train_count)
-            try:
-                calibrated = CalibratedClassifierCV(best_model, method='sigmoid', cv=cv_folds)
-                calibrated.fit(X_train, y_train)
-                self.model = calibrated
-                calibration_applied = True
-            except ValueError as e:
-                logger.warning("Calibration failed, using the uncalibrated model: %s", e)
-
-        y_pred = self.model.predict(X_test)
-        y_prob = self.model.predict_proba(X_test)
-
-        metrics = {
-            "accuracy": accuracy_score(y_test, y_pred),
-            "f1_score": f1_score(y_test, y_pred, average='weighted'),
-            "roc_auc": _roc_auc(y_prob),
-            "confusion_matrix": confusion_matrix(y_test, y_pred).tolist(),
-            "classes": self.label_encoder.classes_.tolist(),
-            "feature_importance": dict(zip(features, best_model.feature_importances_.tolist())),
-            "classification_report": classification_report(y_test, y_pred, output_dict=True),
-            "sample_size": len(df),
-            "calibration_applied": calibration_applied,
-            "timestamp": utc_now().isoformat()
-        }
-
-        with open(get_settings().ssa_metrics_path, "w") as f:
-            json.dump(metrics, f)
-
-        X_scaled = self.scaler.fit_transform(X)
-        cluster_model = GaussianMixture(
-            n_components=5,
-            covariance_type='diag',
-            n_init=5,
-            random_state=42
-        ).fit(X_scaled)
-
-        iso_forest = IsolationForest(contamination=0.03, random_state=42).fit(X_scaled)
-        lof = LocalOutlierFactor(
-            n_neighbors=20, contamination=0.03, novelty=True
-        ).fit(X_scaled)
-
-        self.regime_map = self._build_regime_map(cluster_model)
-        self.cluster_model = cluster_model
-        self.iso_forest = iso_forest
-        self.lof = lof
-
-        joblib.dump(
-            (self.model, self.label_encoder, self.scaler,
-             cluster_model, iso_forest, lof, self.regime_map),
-            get_settings().ssa_model_path
-        )
-
-        logger.info("SSA models trained on %d samples, accuracy %.3f", len(df), metrics["accuracy"])
-        acc = metrics['accuracy'] * 100
-        classes_str = ", ".join(self.label_encoder.classes_.tolist())
-        return (f"Model Başarıyla Eğitildi. Doğruluk: %{acc:.1f} | "
-                f"Sınıflar: {classes_str}")
-
-    def ensure_models_loaded(self):
-        """Load models from disk unless already in memory; returns whether they are available."""
-        if (self.model is not None and self.cluster_model is not None
-                and self.iso_forest is not None and self.lof is not None):
-            return True
-        if not get_settings().ssa_model_path.exists():
-            logger.warning("SSA model file not found; train the model first")
-            return False
-        try:
-            loaded_data = joblib.load(get_settings().ssa_model_path)
-            if len(loaded_data) == 7:
-                (self.model, self.label_encoder, self.scaler, self.cluster_model,
-                 self.iso_forest, self.lof, self.regime_map) = loaded_data
-            else:
-                (self.model, self.label_encoder, self.scaler,
-                 self.cluster_model, self.iso_forest, self.lof) = loaded_data
-                self.regime_map = self._build_regime_map(self.cluster_model)
-            logger.info("SSA models loaded from disk")
-            return True
-        except Exception:  # A damaged or incompatible pickle can raise almost any type.
-            logger.exception("SSA model file could not be loaded")
-            return False
-
-    def analyze_all_satellites(self):
-        """Classify every catalogued TLE and upsert the results; returns the number processed.
+    def analyze_all_satellites(self) -> int:
+        """Assess every catalogued object and store the results; returns the number processed.
 
         Raises:
             SSANotReadyError: If the trained model or the UCS dataset is missing.
         """
-        if not self.ensure_models_loaded():
+        model = self._loaded_model()
+        if model is None:
             raise SSANotReadyError("SSA modeli hazır değil. Önce modeli eğitin.")
-        if not get_settings().ucs_database_path.exists():
-            raise SSANotReadyError("UCS veri seti bulunamadı.")
-
-        ucs_df = pd.read_csv(
-            get_settings().ucs_database_path, sep=';', on_bad_lines='skip',
-            low_memory=False, encoding='latin-1'
-        )
-        ucs_df.columns = [c.strip() for c in ucs_df.columns]
-        ucs_df['NORAD Number'] = pd.to_numeric(ucs_df['NORAD Number'], errors='coerce')
-        country_lookup = (ucs_df.dropna(subset=['NORAD Number'])
-                          .set_index('NORAD Number')['Country of Operator/Owner']
-                          .to_dict())
+        registry = load_ucs_dataset(self._dataset_path())
 
         with connection() as conn:
             catalogue = satellites.list_all(conn)
 
-        norad_ids, features, bstars = [], [], []
+        rows, elements, bstars = [], [], []
         for sat in catalogue:
             try:
-                sat_features, bstar = self._orbit_features(sat["line1"], sat["line2"])
+                satrec = tle_to_satrec(sat["line1"], sat["line2"])
             except InvalidTleError as e:
                 logger.warning("Skipped catalogue entry %s: %s", sat["norad_id"], e)
                 continue
-            norad_ids.append(sat["norad_id"])
-            features.append(sat_features)
-            bstars.append(bstar)
+            rows.append(sat)
+            elements.append(MeanElements.from_satrec(satrec))
+            bstars.append(satrec.bstar)
 
-        predictions = [
-            {
-                "norad_id": norad_id,
-                "predicted_country": country_lookup.get(norad_id, "Bilinmiyor"),
-                **classification,
-            }
-            for norad_id, classification in zip(norad_ids, self._classify(features, bstars))
-        ]
-
-        # The write lock is held only for this step, not during classification.
-        with connection() as conn:
-            intelligence.upsert_many(conn, predictions)
-
-        logger.info("SSA analysis finished: %d of %d objects classified", len(predictions), len(catalogue))
-        return len(predictions)
-
-    @staticmethod
-    def _orbit_features(line1: str, line2: str) -> Tuple[List[float], float]:
-        """Read the model features and B* from a TLE.
-
-        Features follow the ``train_model`` order: inclination, eccentricity,
-        period, perigee, apogee.
-
-        Raises:
-            InvalidTleError: If the TLE is malformed.
-        """
-        satrec = tle_to_satrec(line1, line2)
-        elements = MeanElements.from_satrec(satrec)
+        # Same order as ORBIT_FEATURES.
         features = [
-            elements.inclination_deg, elements.eccentricity, elements.period_min,
-            elements.perigee_km, elements.apogee_km,
+            [e.inclination_deg, e.eccentricity, e.period_min, e.perigee_km, e.apogee_km] for e in elements
         ]
-        return features, satrec.bstar
-
-    def _classify(self, features: List[List[float]], bstars: List[float]) -> List[Dict[str, Any]]:
-        """Classify objects in one batch; predicting row by row is hundreds of times slower."""
-        if not features:
-            return []
-        raw = np.array(features)
-        scaled = self.scaler.transform(raw)
-
-        categories = self.label_encoder.inverse_transform(self.model.predict(raw))
-        confidences = self.model.predict_proba(raw).max(axis=1)
-        clusters = self.cluster_model.predict(scaled)
-        anomalies = (self.iso_forest.predict(scaled) == -1) | (self.lof.predict(scaled) == -1)
+        countries = registry.dropna(subset=["norad_id", "country"]).set_index("norad_id")["country"].to_dict()
         predicted_at = utc_now().isoformat()
-
-        return [
+        assessments = [
             {
-                "predicted_category": category,
-                "confidence": float(confidence),
-                "cluster_id": int(cluster_id),
-                "is_anomaly": int(is_anomaly),
-                "decay_risk": self._decay_risk((perigee + apogee) / 2, bstar),
+                "norad_id": sat["norad_id"],
+                "category": category,
+                "category_source": source,
+                "confidence": confidence,
+                "country": countries.get(sat["norad_id"]),
+                "regime": element.regime,
+                "is_anomaly": is_anomaly,
+                "decay_risk": self._decay_risk(element.mean_altitude_km, bstar),
                 "predicted_at": predicted_at,
             }
-            for category, confidence, cluster_id, is_anomaly, (*_, perigee, apogee), bstar
-            in zip(categories, confidences, clusters, anomalies, features, bstars)
+            for sat, element, bstar, is_anomaly, (category, source, confidence) in zip(
+                rows, elements, bstars, self._unusual_orbits(features), self._purposes(rows, features, registry, model),
+            )
         ]
+
+        # The write lock is held only for this step, not during the analysis.
+        with connection() as conn:
+            intelligence.upsert_many(conn, assessments)
+
+        logger.info("SSA analysis finished: %d of %d objects", len(assessments), len(catalogue))
+        return len(assessments)
+
+    @staticmethod
+    def _purposes(
+            rows: List[Dict[str, Any]], features: List[List[float]], registry: pd.DataFrame, model: PurposeModel,
+    ) -> List[Purpose]:
+        """Purpose of each object from the best available source.
+
+        The registry comes first, then the purpose shared by the satellite's
+        family. The model only judges the remaining payloads.
+        """
+        known = registry.dropna(subset=["norad_id"]).set_index("norad_id")["purpose"].to_dict()
+        shares = registry.groupby("family")["purpose"].value_counts(normalize=True)
+        sizes = registry["family"].value_counts()
+        by_family = {
+            family: (purpose, share) for (family, purpose), share in shares.items()
+            if share >= MIN_FAMILY_AGREEMENT and sizes[family] >= MIN_FAMILY_SIZE
+        }
+
+        purposes: List[Optional[Purpose]] = []
+        for sat in rows:
+            kind = object_type(sat["sat_name"])
+            if sat["norad_id"] in known:
+                purposes.append((known[sat["norad_id"]], "REGISTRY", None))
+            elif kind != "PAYLOAD":
+                purposes.append((None, kind, None))
+            elif shared := by_family.get(satellite_family(sat["sat_name"])):
+                purposes.append((shared[0], "FAMILY", float(shared[1])))
+            else:
+                purposes.append(None)
+
+        # One batch: predicting row by row is hundreds of times slower.
+        open_indices = [i for i, purpose in enumerate(purposes) if purpose is None]
+        if open_indices:
+            predictions = model.predict([features[i] for i in open_indices])
+            for i, (category, confidence) in zip(open_indices, predictions):
+                purposes[i] = (category, "MODEL", confidence)
+        return purposes
+
+    @staticmethod
+    def _unusual_orbits(features: List[List[float]]) -> List[int]:
+        """Flag the orbits that stand out most from the current catalogue."""
+        if not features:
+            return []
+        forest = IsolationForest(contamination=ANOMALY_SHARE, random_state=42)
+        return (forest.fit_predict(np.array(features)) == -1).astype(int).tolist()
 
     @staticmethod
     def _decay_risk(altitude_km: float, bstar: float) -> str:
@@ -373,52 +165,43 @@ class SSAService:
             return "ORTA"
         return "DÜŞÜK"
 
-    def get_metrics(self):
-        """Return the metrics of the last training run, or ``None``."""
-        if get_settings().ssa_metrics_path.exists():
-            with open(get_settings().ssa_metrics_path, "r") as f:
-                return json.load(f)
-        return None
+    def get_metrics(self) -> Optional[Dict[str, Any]]:
+        """Return the metadata of the trained model, or ``None`` without a usable model."""
+        model = self._loaded_model()
+        return model.metadata if model else None
 
     def list_results(self, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
-        """Return one page of stored predictions, newest first, labelled with their orbit regime."""
+        """Return one page of stored assessments, newest first."""
         with connection() as conn:
-            items, total = intelligence.list_page(conn, limit, offset)
-
-        self.ensure_models_loaded()
-        for item in items:
-            regime = self.regime_map.get(item["cluster_id"])
-            item["regime_label"] = regime["name"] if regime else "Bilinmeyen Yörünge"
-        return items, total
+            return intelligence.list_page(conn, limit, offset)
 
     def get_prediction(self, norad_id: int) -> Optional[Dict[str, Any]]:
-        """Return the latest stored prediction for a satellite, if any."""
+        """Return the stored assessment of a satellite, if any."""
         with connection() as conn:
             return intelligence.get(conn, norad_id)
 
-    def get_pending_classification_count(self):
-        """Return how many catalogued objects have no stored prediction."""
+    def get_pending_classification_count(self) -> Dict[str, int]:
+        """Return how many catalogued objects have no stored assessment."""
         with connection() as conn:
             return {"pending": intelligence.count_unclassified(conn), "total": satellites.count(conn)}
 
-    def get_regime_heatmap_data(self):
-        """Return inclination/altitude points with their cluster id for the regime heatmap."""
+    def get_regime_heatmap_data(self) -> List[Dict[str, Any]]:
+        """Return the inclination, mean altitude and orbit regime of every catalogued object."""
         with connection() as conn:
-            clusters = intelligence.list_clusters(conn)
+            catalogue = satellites.list_all(conn)
 
-        data = []
-        for line1, line2, cluster_id in clusters:
+        points = []
+        for sat in catalogue:
             try:
-                elements = MeanElements.from_satrec(tle_to_satrec(line1, line2))
+                elements = MeanElements.from_satrec(tle_to_satrec(sat["line1"], sat["line2"]))
             except InvalidTleError:
                 continue
-            if 200 < elements.mean_altitude_km < 42000:
-                data.append({
-                    "x": round(elements.inclination_deg, 1),
-                    "y": round(elements.mean_altitude_km, -1),
-                    "cluster_id": cluster_id
-                })
-        return data
+            points.append({
+                "x": round(elements.inclination_deg, 1),
+                "y": round(elements.mean_altitude_km, -1),
+                "regime": elements.regime,
+            })
+        return points
 
 
 ssa_service = SSAService()

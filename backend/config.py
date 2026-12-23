@@ -59,10 +59,6 @@ class Settings(BaseSettings):
         return self.data_dir / "ssa_model.joblib"
 
     @property
-    def ssa_metrics_path(self) -> Path:
-        return self.data_dir / "ssa_metrics.json"
-
-    @property
     def ucs_database_path(self) -> Path:
         return self.data_dir / "ucs_database.csv"
 

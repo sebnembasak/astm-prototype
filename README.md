@@ -26,9 +26,9 @@ Frontend ise etkileşimli bir Dashboard, Uydu Kataloğu ve Canlı Harita Görsel
 ### Yapay Zeka ve SSA (Uzay Durum Farkındalığı) Modülü
 Sistem, ham TLE verilerini kullanarak uyduların davranışlarını ve gizli görev parametrelerini analiz eden bir Makine Öğrenmesi (ML) katmanı içerir:
 
-* **Görev Sınıflandırma (Calibrated Random Forest):** 7.500+ uyduluk UCS veri seti ile eğitilen model; eğim, basıklık, periyot, perije ve apoje verilerinden (Kepler'in 3. Kanunu ile türetilmiş) uydunun kullanım amacını ~%90 doğrulukla tahmin eder. Ham olasılık çıktıları `CalibratedClassifierCV` (sigmoid, çapraz doğrulamalı) ile kalibre edilerek güven (confidence) skorlarının gerçek isabet oranını yansıtması sağlanır.
-* **Anomali Tespiti (Isolation Forest + Local Outlier Factor Ensemble):** Isolation Forest global/eksen-hizalı aykırılıkları, Local Outlier Factor (LOF) ise yoğun bir kümenin içindeki lokal aykırılıkları yakalar; iki yöntemden biri anomali derse nesne işaretlenir (OR mantığı, kaçırılan gerçek bir anomalinin maliyetinin fazladan bir uyarıdan daha yüksek olduğu prensibiyle).
-* **Yörünge Rejimi Kümeleme (Gaussian Mixture Model):** Uyduları fiziksel özelliklerine göre LEO, MEO, GEO, HEO ve VLEO olarak 5 ana kümede gruplandırır; K-Means'in sert (hard) küme sınırları yerine olasılıksal (soft) üyelik ataması kullanır.
+* **Görev Belirleme (UCS Kaydı, Uydu Ailesi, Random Forest):** Görev önce UCS kaydından, kayıt yoksa aynı adı taşıyan uydu ailesinden (örn. Starlink) okunur; model yalnızca kalan uydular için yörüngeden tahmin yapar. Roket gövdesi, enkaz ve kimliği belirsiz nesnelere görev atanmaz. Modelin eğitimde görmediği uydu ailelerindeki doğruluğu ~%52'dir (her uyduya en yaygın görevi atamak ~%34 verir); sonucun yanında bilginin kaynağı ve model tahminlerinde güven oranı gösterilir.
+* **Anomali Tespiti (Isolation Forest):** Yörüngesi kataloğun geri kalanından en çok ayrışan %3'lük bölümü işaretler.
+* **Yörünge Rejimi:** Dış merkezlik, periyot ve ortalama irtifaya dayanan sabit fiziksel kurallarla VLEO, LEO, MEO, GEO veya HEO olarak belirlenir.
 * **Manevra Tespiti (Mean-Element Farkı):** Ardışık TLE'lerin ortalama yörünge elemanlarını karşılaştırır. SGP4'ün öngördüğü doğal değişim (sürtünme, Güneş ve Ay etkisi) eski TLE'den ileri ve yeni TLE'den geri hesaplanıp çıkarılır; kalan fark uydunun kendi gürültüsüne göre belirlenen eşiği aşarsa İrtifa Değişimi, Eğim Değişimi veya Kombine olarak sınıflandırılır.
 * **Sönümlenme (Decay) Analizi:** BSTAR sürüklenme katsayısı ve irtifa verilerini hibritleyerek uydunun atmosfere düşme riskini (Düşük/Orta/Yüksek) hesaplar.
 * **Teknik Performans Raporu:** Modelin başarı metriklerini (Accuracy, F1-Score, ROC-AUC, Confusion Matrix) radar grafikler ve ısı haritaları ile anlık olarak sunar.
@@ -251,7 +251,22 @@ Tüm diyagramların düzenlenebilir `.drawio` kaynakları ve açık/koyu tema PN
 ![Manevra Optimizasyonu](docs/Diagrams/manevra_optimizasyonu.png "Manevra Optimizasyonu Sequence Diyagramı")
 
 ### SSA / Yapay Zeka Pipeline:
-![SSA ML Pipeline](docs/Diagrams/ssa_ml_pipeline.png "SSA ML Pipeline")
+```mermaid
+flowchart LR
+    TLE[Katalog TLE'leri] --> EL[Yörünge elemanları]
+    EL --> REG[Yörünge rejimi<br/>fiziksel kurallar]
+    EL --> ANO[Anomali<br/>Isolation Forest]
+    EL --> DEC[Sönümlenme riski<br/>irtifa ve BSTAR]
+    TLE --> K1{UCS kaydı<br/>var mı?}
+    K1 -- evet --> PUR[Görev ve kaynağı]
+    K1 -- hayır --> K2{Uydu mu?}
+    K2 -- hayır --> TYP[Nesne tipi<br/>görev atanmaz]
+    K2 -- evet --> K3{Ailesi<br/>biliniyor mu?}
+    K3 -- evet --> PUR
+    K3 -- hayır --> RF[Random Forest<br/>tahmin ve güven]
+    RF --> PUR
+    REG & ANO & DEC & PUR & TYP --> DB[(satellite_intelligence)]
+```
 
 ### Yer İstasyonu Kapasite Planlama — Modül Mimarisi & Akış:
 ![Ground Station Scheduling](docs/Diagrams/ground_station_scheduling.png "Ground Station Scheduling")
@@ -313,11 +328,11 @@ Ardışık TLE'lerden tespit edilen manevralar ve tahmini ΔV değerleri. Görü
 
 ### SSA Zekası — Sınıflandırma ve Kümeleme
 ![SSA Zekası](docs/Screenshots_v2/13_ssa_zekasi.png "SSA Zekası")
-Yörünge rejimi haritası (GMM ile soft kümeleme) ve Random Forest ile yapılan görev/nesne sınıflandırması — kalibre edilmiş güven skorlarıyla.
+Yörünge rejimi haritası ve katalogdaki nesnelerin görevleri. Görüntü önceki sürümden; rejimler artık fiziksel kurallarla belirlenir ve görevin kaynağı ayrıca gösterilir.
 
 ### SSA Zekası — Model Performans Raporu
 ![SSA Performans Raporu](docs/Screenshots_v2/14_ssa_performans_raporu.png "SSA Model Performans Raporu")
-Eğitilmiş modelin confusion matrix'i, sınıf bazlı precision/recall/F1 metrikleri ve özellik önem düzeyleri (feature importance) — UCS Satellite Database üzerinde gerçek eğitim sonucu.
+Modelin confusion matrix'i, sınıf bazlı precision/recall/F1 metrikleri ve özellik önem düzeyleri. Görüntü önceki sürümden; metrikler artık modelin eğitimde görmediği uydu ailelerinde ölçülür.
 
 ### Yer İstasyonu Kapasite Planlama — Sayfa Açıklaması
 ![Yer İstasyonu Açıklama](docs/Screenshots_v2/15_yer_istasyonu_planlama_aciklama.png "Yer İstasyonu Planlama açıklama kutusu")

@@ -317,11 +317,30 @@ def _drop_velocity_residual(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE maneuver_events DROP COLUMN velocity_residual_m_s")
 
 
+def _rebuild_satellite_intelligence(conn: sqlite3.Connection) -> None:
+    """Replace learned orbit clusters with regimes; the next analysis fills the table again."""
+    conn.execute("DROP TABLE satellite_intelligence")
+    conn.execute("""
+        CREATE TABLE satellite_intelligence (
+            norad_id INTEGER PRIMARY KEY REFERENCES raw_tles(norad_id),
+            category TEXT,
+            category_source TEXT NOT NULL,
+            confidence REAL,
+            country TEXT,
+            regime TEXT NOT NULL,
+            is_anomaly INTEGER NOT NULL,
+            decay_risk TEXT NOT NULL,
+            predicted_at TEXT NOT NULL
+        )
+    """)
+
+
 MIGRATIONS: Tuple[Callable[[sqlite3.Connection], None], ...] = (
     _baseline,
     _key_satellites_by_norad_id,
     _add_collision_probability,
     _drop_velocity_residual,
+    _rebuild_satellite_intelligence,
 )
 
 

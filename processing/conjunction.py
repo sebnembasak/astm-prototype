@@ -6,6 +6,7 @@ import numpy as np
 from scipy.optimize import minimize_scalar
 
 from processing.collision_probability import collision_probability, tle_position_covariance
+from processing.object_type import object_type
 from processing.propagator import tle_age_days
 
 # TLE positions are accurate to about 1 km, so a larger threshold mostly adds noise.
@@ -16,7 +17,6 @@ FORMATION_REL_VELOCITY_KM_S = 0.10
 
 GEO_MEAN_MOTION_MAX_RAD_MIN = 1.5 * 2 * np.pi / 1436.0
 GEO_ECCENTRICITY_MAX = 0.01
-INACTIVE_NAME_KEYWORDS = ("DEB", "R/B", "ROCKET", "STAGE", "BODY")
 
 EVENT_TYPES = ("COLLISION", "DOCKING", "FORMATION", "GEO_NEIGHBOR")
 
@@ -81,9 +81,8 @@ def is_geostationary(satrec) -> bool:
 
 
 def is_inactive_object(name: str) -> bool:
-    """Debris or launch hardware, identified by catalogue naming conventions."""
-    upper = name.upper()
-    return any(keyword in upper for keyword in INACTIVE_NAME_KEYWORDS)
+    """Whether the name marks a rocket body or debris."""
+    return object_type(name) in ("ROCKET_BODY", "DEBRIS")
 
 
 def classify_event(

@@ -2,11 +2,20 @@
 
 import math
 from dataclasses import dataclass
+from typing import Literal
 
 from sgp4.api import Satrec
 
 EARTH_MU_KM3_S2 = 398600.4418
 EARTH_RADIUS_KM = 6378.137  # WGS84 equatorial radius
+
+OrbitRegime = Literal["VLEO", "LEO", "MEO", "GEO", "HEO", "OTHER"]
+
+HEO_MIN_ECCENTRICITY = 0.25
+VLEO_MAX_ALTITUDE_KM = 450.0
+LEO_MAX_ALTITUDE_KM = 2000.0
+SIDEREAL_DAY_MIN = 1436.07
+GEO_PERIOD_TOLERANCE_MIN = 60.0  # Includes graveyard orbits and drifting satellites.
 
 
 def semi_major_axis_km(period_min):
@@ -49,3 +58,16 @@ class MeanElements:
     @property
     def apogee_km(self) -> float:
         return self.semi_major_axis_km * (1 + self.eccentricity) - EARTH_RADIUS_KM
+
+    @property
+    def regime(self) -> OrbitRegime:
+        """Orbit regime by eccentricity, period and mean altitude; GEO includes inclined geosynchronous orbits."""
+        if self.eccentricity >= HEO_MIN_ECCENTRICITY:
+            return "HEO"
+        if abs(self.period_min - SIDEREAL_DAY_MIN) <= GEO_PERIOD_TOLERANCE_MIN:
+            return "GEO"
+        if self.mean_altitude_km < VLEO_MAX_ALTITUDE_KM:
+            return "VLEO"
+        if self.mean_altitude_km < LEO_MAX_ALTITUDE_KM:
+            return "LEO"
+        return "MEO" if self.period_min < SIDEREAL_DAY_MIN else "OTHER"
