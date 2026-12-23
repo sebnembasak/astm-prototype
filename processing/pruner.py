@@ -6,11 +6,6 @@ from scipy.spatial import cKDTree
 Vec3 = Tuple[float, float, float]
 
 
-def build_kdtree(states: Dict[int, Vec3]) -> cKDTree:
-    """KD-tree over the given positions, in dictionary order."""
-    return cKDTree(np.array(list(states.values())))
-
-
 def prune_pairs(states: Dict[int, Vec3], radius_km: float = 100.0) -> List[Tuple[int, int]]:
     """Unordered id pairs whose positions lie within ``radius_km`` of each other.
 

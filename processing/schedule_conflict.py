@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
 from processing.ground_station import PassWindow
 
@@ -10,12 +10,6 @@ class ConflictPair:
     station_name: str
     window_a: PassWindow
     window_b: PassWindow
-
-    @property
-    def overlap_s(self) -> float:
-        overlap_start = max(self.window_a.aos, self.window_b.aos)
-        overlap_end = min(self.window_a.los, self.window_b.los)
-        return max(0.0, (overlap_end - overlap_start).total_seconds())
 
 
 def _windows_overlap(a: PassWindow, b: PassWindow) -> bool:
@@ -43,16 +37,3 @@ def detect_conflicts(windows: List[PassWindow]) -> List[ConflictPair]:
                     conflicts.append(ConflictPair(station_name, ordered[i], ordered[j]))
 
     return conflicts
-
-
-def conflict_ratio(windows: List[PassWindow]) -> float:
-    """Fraction of passes that overlap at least one other pass at the same station."""
-    if not windows:
-        return 0.0
-
-    conflicting_ids: set[Tuple[int, str]] = set()
-    for pair in detect_conflicts(windows):
-        conflicting_ids.add((pair.window_a.sat_id, pair.window_a.aos.isoformat()))
-        conflicting_ids.add((pair.window_b.sat_id, pair.window_b.aos.isoformat()))
-
-    return len(conflicting_ids) / len(windows)

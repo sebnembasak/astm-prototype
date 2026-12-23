@@ -6,18 +6,12 @@ from backend.repositories import maneuvers, satellites
 from processing.maneuver_detection import detect_maneuver
 from processing.timeutil import utc_now
 from service.errors import NotFoundError
-from service.tle_service import tle_service
 
 logger = logging.getLogger(__name__)
 
 
 class ManeuverDetectionService:
     """Maneuver detection over archived TLE histories."""
-
-    def detect_for_satellite(self, norad_id: int) -> List[Dict[str, Any]]:
-        """Return maneuvers detected between consecutive TLE epochs of one satellite."""
-        history = tle_service.get_tle_history(norad_id)
-        return self._detect_events(history)
 
     @staticmethod
     def _detect_events(history: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

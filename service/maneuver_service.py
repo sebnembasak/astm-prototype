@@ -45,7 +45,6 @@ class ManeuverService:
             target_miss_km=target_miss_km,
             dv_bound_km_s=0.002,  # Per-axis budget of 2 m/s.
             penalty_lambda=100000.0,  # Reaching the miss distance outweighs fuel savings.
-            verbose=False
         )
 
         return {

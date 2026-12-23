@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from processing.ground_station import GroundStation, PassWindow, elevation_deg, find_pass_windows
-from processing.schedule_conflict import detect_conflicts, conflict_ratio
+from processing.schedule_conflict import detect_conflicts
 from planner.ground_scheduler import schedule_passes
 
 
@@ -143,24 +143,11 @@ class TestDetectConflicts:
 
         assert len(conflicts) == 1
         assert conflicts[0].station_name == "A"
-        assert conflicts[0].overlap_s == pytest.approx(50.0)
 
     def test_different_stations_never_conflict(self):
         w1 = make_window(sat_id=1, station_name="A", aos_offset_s=0, los_offset_s=100)
         w2 = make_window(sat_id=2, station_name="B", aos_offset_s=0, los_offset_s=100)
         assert detect_conflicts([w1, w2]) == []
-
-    def test_conflict_ratio_counts_distinct_conflicting_windows(self):
-        w1 = make_window(sat_id=1, station_name="A", aos_offset_s=0, los_offset_s=100)
-        w2 = make_window(sat_id=2, station_name="A", aos_offset_s=50, los_offset_s=150)
-        w3 = make_window(sat_id=3, station_name="A", aos_offset_s=200, los_offset_s=300)
-        w4 = make_window(sat_id=4, station_name="B", aos_offset_s=0, los_offset_s=50)
-
-        ratio = conflict_ratio([w1, w2, w3, w4])
-        assert ratio == pytest.approx(2 / 4)
-
-    def test_empty_input_returns_zero_ratio(self):
-        assert conflict_ratio([]) == 0.0
 
 
 class TestSchedulePasses:

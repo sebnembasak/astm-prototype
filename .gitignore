@@ -17,10 +17,6 @@ data/
 .idea/
 .vscode/
 
-# Notebook Çıktıları
-.ipynb_checkpoints
-/notebooks/*.html
-
 # Diğer
 node_modules/
 

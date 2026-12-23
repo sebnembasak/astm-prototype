@@ -85,7 +85,6 @@ def find_minimal_dv(
         target_miss_km: float = 2.0,
         dv_bound_km_s: float = 0.001,
         penalty_lambda: float = 1e6,
-        verbose: bool = False
 ) -> ManeuverProposal:
     """Smallest ΔV vector that achieves ``target_miss_km`` at TCA.
 

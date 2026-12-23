@@ -111,7 +111,7 @@ class SSAService:
         df = df.dropna(subset=features)
         return df, features
 
-    def _compute_class_weights(self, y, label_encoder):
+    def _compute_class_weights(self, y):
         """Inverse square-root class frequency weights, normalised to a mean of 1."""
         counts = np.bincount(y)
         weights = 1.0 / np.sqrt(np.maximum(counts, 1))
@@ -160,7 +160,7 @@ class SSAService:
             X, y, test_size=0.2, random_state=42, stratify=y
         )
 
-        class_weights = self._compute_class_weights(y_train, self.label_encoder)
+        class_weights = self._compute_class_weights(y_train)
 
         best_model = RandomForestClassifier(
             n_estimators=300,

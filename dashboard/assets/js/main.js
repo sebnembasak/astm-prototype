@@ -39,8 +39,7 @@
             return new Date(value).toLocaleTimeString('tr-TR', { timeZone: 'UTC' });
         }
 
-        let satCurrentPage    = 1;
-        let alertCurrentPage  = 1;
+        let alertCurrentPage = 1;
         let maneuverCurrentPage = 1;
 
         /** Renders a pagination control into the given container. */
@@ -330,13 +329,6 @@
             container.style.display = 'block';
         }
 
-const CLUSTER_COLORS = {
-    0: '#00f3ff',
-    1: '#ffae00',
-    2: '#bc13fe',
-    3: '#0aff60',
-    4: '#ff0055'
-};
         async function fetchOrbitPath(id) {
             const pathRes = await fetch(`${API_BASE}/orbit/propagate/${id}?duration_minutes=100&step_seconds=10`);
             return await pathRes.json();
@@ -583,7 +575,6 @@ const CLUSTER_COLORS = {
         let _satSearchQuery = '';
 
         async function loadSatellites(page = 1) {
-            satCurrentPage = page;
             try {
                 const url = _satSearchQuery.length >= 2
                     ? `${API_BASE}/tle/search?q=${encodeURIComponent(_satSearchQuery)}&page=${page}&limit=${PAGE_LIMIT}`
@@ -1120,15 +1111,6 @@ async function calculateManeuver() {
     }
 
 
-    function createPredictionBox() {
-        const panel = document.getElementById('sat-details-panel');
-        const div = document.createElement('div');
-        div.id = 'detail-ai-prediction';
-        panel.appendChild(div);
-        return div;
-    }
-
-
     async function loadPerformanceReport() {
         try {
             const res = await fetch(`${API_BASE}/ssa/performance-report`);
@@ -1139,11 +1121,6 @@ async function calculateManeuver() {
             document.getElementById('m-accuracy').innerText = `%${(data.accuracy * 100).toFixed(1)}`;
             document.getElementById('m-f1').innerText = data.f1_score.toFixed(3);
             document.getElementById('m-samples').innerText = data.sample_size.toLocaleString();
-
-            const errorRate = ((1 - data.accuracy) * 100).toFixed(1);
-            if(document.getElementById('m-error')) {
-                document.getElementById('m-error').innerText = `%${errorRate}`;
-            }
 
             const dbStatsContainer = document.getElementById('db-stats-content');
             if (dbStatsContainer) {
