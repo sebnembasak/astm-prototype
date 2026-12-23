@@ -14,11 +14,12 @@ from typing import Dict, List, Mapping, Optional, Tuple
 
 import httpx
 
+from backend import __version__
 from backend.models.db import get_conn, init_db
 
 logger = logging.getLogger(__name__)
 
-USER_AGENT = "ASTM-Prototype/2.0 (+https://github.com/sebnembasak/astm-prototype)"
+USER_AGENT = f"ASTM-Prototype/{__version__} (+https://github.com/sebnembasak/astm-prototype)"
 REQUEST_TIMEOUT_S = 20.0
 # Celestrak publishes new GP data every two hours and blocks clients that poll faster.
 MIN_FETCH_INTERVAL = timedelta(hours=2)

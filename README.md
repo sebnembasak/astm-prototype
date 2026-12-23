@@ -139,20 +139,27 @@ Demo videosuna ve rapora ```docs``` dizininden ulaşabilirsiniz. Demo videosunu 
     ```
     Sunucu varsayılan olarak `http://127.0.0.1:8000` adresinde başlayacaktır.
 
-    Dashboard'u farklı bir origin'den sunacaksanız izin verilen origin'leri
-    virgülle ayırarak belirtin (varsayılan: `http://localhost:8000`, `http://127.0.0.1:8000`):
-    ```bash
-    ALLOWED_ORIGINS="https://astm.example.com" uvicorn main:app
-    ```
-
     Veri değiştiren ve ağır hesap yapan işlemler (TLE güncelleme, çarpışma taraması, SSA eğitimi
     ve analizi, manevra tespiti, yer istasyonu kaydı ve senaryoları, bakım analizi) `X-API-Key`
     başlığıyla korunur. Anahtar tanımlanmadan bu işlemler 503 döner; dashboard anahtarı ilk
-    korumalı işlemde sorar ve tarayıcı oturumu boyunca saklar:
-    ```bash
-    export ASTM_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-    uvicorn main:app
-    ```
+    korumalı işlemde sorar ve tarayıcı oturumu boyunca saklar.
+
+### Yapılandırma
+
+Ayarlar `backend/config.py` içindeki `Settings` nesnesinde toplanır; ortam değişkenlerinden veya
+proje kökündeki `.env` dosyasından okunur (ortam değişkenleri önceliklidir). Başlamak için:
+
+```bash
+cp .env.example .env
+python -c 'import secrets; print(secrets.token_urlsafe(32))'  # çıktıyı ASTM_API_KEY'e yazın
+```
+
+| Değişken | Varsayılan | Açıklama |
+| :--- | :--- | :--- |
+| `ASTM_API_KEY` | yok | Korumalı işlemlerin anahtarı |
+| `ASTM_ALLOWED_ORIGINS` | `http://localhost:8000,http://127.0.0.1:8000` | CORS'ta izin verilen, virgülle ayrılmış origin'ler |
+| `ASTM_DATA_DIR` | `data` | Veritabanı, SSA modeli ve UCS verisinin dizini; göreli yollar proje kökünden çözülür |
+| `ASTM_DASHBOARD_DIR` | `dashboard` | Web arayüzü dosyalarının dizini |
 
 ### Erişilebilirlik
 

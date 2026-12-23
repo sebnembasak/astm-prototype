@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "astm-prototype"
-version = "2.0.0"
+dynamic = ["version"]
 description = "Space traffic management: conjunction screening, avoidance manoeuvres, SSA and ground-station planning."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -17,6 +17,7 @@ dependencies = [
     "pandas>=2.2",
     "poliastro>=0.7",
     "pydantic>=2.5",
+    "pydantic-settings>=2.1",
     "scikit-learn>=1.8",
     "scipy>=1.16",
     "sgp4>=2.20",
@@ -29,6 +30,9 @@ notebooks = ["jupyterlab>=4.4.8"]
 
 [tool.setuptools]
 py-modules = ["main", "ground_scheduling_config"]
+
+[tool.setuptools.dynamic]
+version = { attr = "backend.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["backend*", "ingest*", "planner*", "processing*", "service*"]

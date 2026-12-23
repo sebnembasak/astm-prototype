@@ -2,24 +2,45 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.api.security import API_KEY_ENV_VAR, API_KEY_HEADER
+from backend.config import Settings, get_settings
 from backend.models import db
 from main import create_app
 
 TEST_API_KEY = "test-api-key"
 
 
+@pytest.fixture(autouse=True)
+def isolated_settings(tmp_path, monkeypatch):
+    """Ignore the developer's environment and keep every test away from the real data directory."""
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    for name in Settings.model_fields:
+        monkeypatch.delenv(f"ASTM_{name.upper()}", raising=False)
+    monkeypatch.setenv("ASTM_DATA_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture
-def temp_db(tmp_path, monkeypatch):
-    """Point the application at an empty, fully initialised SQLite database."""
-    monkeypatch.setattr(db, "DB_PATH", tmp_path / "astm.db")
+def set_env(monkeypatch):
+    """Set an environment variable and make the settings pick it up."""
+    def _set(name, value):
+        monkeypatch.setenv(name, value)
+        get_settings.cache_clear()
+    return _set
+
+
+@pytest.fixture
+def temp_db():
+    """Create an empty, fully initialised SQLite database in the test's data directory."""
     db.init_db()
     return db
 
 
 @pytest.fixture
-def api_key(monkeypatch):
+def api_key(set_env):
     """Configure the server-side API key for the duration of a test."""
-    monkeypatch.setenv(API_KEY_ENV_VAR, TEST_API_KEY)
+    set_env(API_KEY_ENV_VAR, TEST_API_KEY)
     return TEST_API_KEY
 
 

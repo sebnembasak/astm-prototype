@@ -169,6 +169,7 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             initMap();
+            loadAppVersion();
             loadDashboardStats();
             loadSatellites();
 
@@ -803,6 +804,15 @@ async function calculateManeuver() {
                 loadDashboardStats();
             } catch(e) { alert(e.message); }
             finally { showLoading(false); }
+        }
+
+        async function loadAppVersion() {
+            try {
+                const res = await fetch(`${API_BASE}/health`);
+                if (!res.ok) return;
+                const { version } = await res.json();
+                document.getElementById('app-version').innerText = `v${version}`;
+            } catch(e) { console.error("Sürüm bilgisi alınamadı:", e); }
         }
 
         async function loadDashboardStats() {

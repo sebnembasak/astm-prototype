@@ -3,7 +3,8 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from backend.api.security import API_KEY_ENV_VAR, API_KEY_HEADER, require_api_key
-from main import DEFAULT_ALLOWED_ORIGINS, create_app
+from backend.config import DEFAULT_ALLOWED_ORIGINS
+from main import create_app
 
 PROTECTED_ROUTES = {
     ("POST", "/tle/refresh"),
@@ -61,11 +62,9 @@ def test_authentication_precedes_input_validation(anonymous_client):
 
 
 @pytest.mark.parametrize("value", [None, "", "   "])
-def test_protected_routes_are_disabled_without_configured_key(temp_db, monkeypatch, value):
-    if value is None:
-        monkeypatch.delenv(API_KEY_ENV_VAR, raising=False)
-    else:
-        monkeypatch.setenv(API_KEY_ENV_VAR, value)
+def test_protected_routes_are_disabled_without_configured_key(temp_db, set_env, value):
+    if value is not None:
+        set_env(API_KEY_ENV_VAR, value)
     client = TestClient(create_app(), headers={API_KEY_HEADER: "anything"})
 
     response = client.post("/ground-scheduling/stations", json=STATION)

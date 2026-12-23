@@ -1,19 +1,18 @@
-from pathlib import Path
 import sqlite3
 
-DB_PATH = Path(__file__).resolve().parents[2] / "data" / "astm.db"
-DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+from backend.config import get_settings
 
 
 def get_conn():
     """Open a connection to the application database with ``sqlite3.Row`` rows."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(get_settings().db_path)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_db():
     """Create missing tables and indexes; safe to run on every start."""
+    get_settings().db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = get_conn()
     curr = conn.cursor()
 

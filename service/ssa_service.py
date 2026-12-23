@@ -2,7 +2,6 @@ import pandas as pd
 import numpy as np
 import json
 import joblib
-from pathlib import Path
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from sklearn.ensemble import RandomForestClassifier, IsolationForest
@@ -12,6 +11,7 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, f1_score, roc_auc_score, confusion_matrix, classification_report
+from backend.config import get_settings
 from backend.models.db import get_conn
 from processing.propagator import tle_to_satrec
 
@@ -20,9 +20,6 @@ class SSAService:
     """Space situational awareness: purpose classification, regime clustering and anomaly detection."""
 
     def __init__(self):
-        self.model_path = Path("data/ssa_model.joblib")
-        self.data_path = Path("data/ucs_database.csv")
-        self.metrics_path = Path("data/ssa_metrics.json")
         self.model = None
         self.cluster_model = None
         self.iso_forest = None
@@ -131,12 +128,12 @@ class SSAService:
         Returns:
             Human-readable status message.
         """
-        if not self.data_path.exists():
+        if not get_settings().ucs_database_path.exists():
             return "Hata: Veri seti bulunamadı."
 
         try:
             df_raw = pd.read_csv(
-                self.data_path, sep=';', on_bad_lines='skip',
+                get_settings().ucs_database_path, sep=';', on_bad_lines='skip',
                 low_memory=False, encoding='latin-1'
             )
             df_raw.columns = [c.strip() for c in df_raw.columns]
@@ -206,7 +203,7 @@ class SSAService:
                 "timestamp": datetime.now().isoformat()
             }
 
-            with open(self.metrics_path, "w") as f:
+            with open(get_settings().ssa_metrics_path, "w") as f:
                 json.dump(metrics, f)
 
             X_scaled = self.scaler.fit_transform(X)
@@ -230,7 +227,7 @@ class SSAService:
             joblib.dump(
                 (self.model, self.label_encoder, self.scaler,
                  cluster_model, iso_forest, lof, self.regime_map),
-                self.model_path
+                get_settings().ssa_model_path
             )
 
             acc = metrics['accuracy'] * 100
@@ -246,11 +243,11 @@ class SSAService:
         if (self.model is not None and self.cluster_model is not None
                 and self.iso_forest is not None and self.lof is not None):
             return True
-        if not self.model_path.exists():
+        if not get_settings().ssa_model_path.exists():
             print(">>> HATA: Model dosyası bulunamadı! Lütfen önce /ssa/train yapın.")
             return False
         try:
-            loaded_data = joblib.load(self.model_path)
+            loaded_data = joblib.load(get_settings().ssa_model_path)
             if len(loaded_data) == 7:
                 (self.model, self.label_encoder, self.scaler, self.cluster_model,
                  self.iso_forest, self.lof, self.regime_map) = loaded_data
@@ -270,7 +267,7 @@ class SSAService:
             return 0
 
         ucs_df = pd.read_csv(
-            self.data_path, sep=';', on_bad_lines='skip',
+            get_settings().ucs_database_path, sep=';', on_bad_lines='skip',
             low_memory=False, encoding='latin-1'
         )
         ucs_df.columns = [c.strip() for c in ucs_df.columns]
@@ -352,8 +349,8 @@ class SSAService:
 
     def get_metrics(self):
         """Return the metrics of the last training run, or ``None``."""
-        if self.metrics_path.exists():
-            with open(self.metrics_path, "r") as f:
+        if get_settings().ssa_metrics_path.exists():
+            with open(get_settings().ssa_metrics_path, "r") as f:
                 return json.load(f)
         return None
 

@@ -6,8 +6,9 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from backend.models import db
-from main import DEFAULT_ALLOWED_ORIGINS, create_app
+from backend import __version__
+from backend.config import DEFAULT_ALLOWED_ORIGINS, get_settings
+from main import create_app
 from service.conjunction_service import conjunction_service
 
 NON_BLOCKING_ENDPOINTS = {"/health"}
@@ -71,17 +72,18 @@ def test_cors_rejects_unlisted_method(client):
     assert _preflight(client, DEFAULT_ALLOWED_ORIGINS[0], method="DELETE").status_code == 400
 
 
-def test_cors_origins_are_configurable(temp_db, monkeypatch):
-    monkeypatch.setenv("ALLOWED_ORIGINS", "https://ops.example.com, https://astm.example.com")
+def test_cors_origins_are_configurable(temp_db, set_env):
+    set_env("ASTM_ALLOWED_ORIGINS", "https://ops.example.com, https://astm.example.com")
     client = TestClient(create_app())
 
     assert _preflight(client, "https://astm.example.com").status_code == 200
     assert _preflight(client, DEFAULT_ALLOWED_ORIGINS[0]).status_code == 400
 
 
-def test_database_is_initialised_on_startup(tmp_path, monkeypatch):
-    db_path = tmp_path / "fresh.db"
-    monkeypatch.setattr(db, "DB_PATH", db_path)
+def test_database_is_initialised_on_startup(tmp_path, set_env):
+    set_env("ASTM_DATA_DIR", str(tmp_path / "fresh" / "data"))
+    db_path = get_settings().db_path
+    assert not db_path.exists()
 
     with TestClient(create_app()) as client:
         assert db_path.exists()
@@ -90,4 +92,5 @@ def test_database_is_initialised_on_startup(tmp_path, monkeypatch):
 
 def test_dashboard_and_health_are_served(client):
     assert client.get("/").headers["content-type"].startswith("text/html")
-    assert client.get("/health").json()["status"] == "OK"
+    health = client.get("/health").json()
+    assert (health["status"], health["version"]) == ("OK", __version__)
