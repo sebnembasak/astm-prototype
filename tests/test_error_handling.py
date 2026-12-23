@@ -2,7 +2,7 @@ import pytest
 
 from backend.models.db import get_conn
 from processing.errors import InvalidTleError, PropagationError
-from processing.propagator import orbit_params_from_tle, tle_to_satrec
+from processing.propagator import tle_to_satrec
 from service.propagation_service import propagation_service
 from service.tle_service import tle_service
 from tests.tle_samples import ISS
@@ -24,8 +24,6 @@ def _add_satellite(norad_id, line1=ISS_LINE1, line2=ISS_LINE2):
 def test_malformed_tle_is_rejected(lines):
     with pytest.raises(InvalidTleError):
         tle_to_satrec(*lines)
-    with pytest.raises(InvalidTleError):
-        orbit_params_from_tle(*lines)
 
 
 def test_invalid_catalogue_entries_are_skipped_and_logged(temp_db, caplog):

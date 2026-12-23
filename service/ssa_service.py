@@ -17,6 +17,7 @@ from backend.config import get_settings
 from backend.models.db import connection
 from backend.repositories import intelligence, satellites
 from processing.errors import InvalidTleError
+from processing.orbital_elements import EARTH_RADIUS_KM, MeanElements, semi_major_axis_km
 from processing.propagator import tle_to_satrec
 from processing.timeutil import utc_now
 from service.errors import SSANotReadyError
@@ -104,10 +105,9 @@ class SSAService:
         df = df[df['Period_minutes'] > 84.4]
         df = df[df['Eccentricity'] < 1]
 
-        mu, Re = 398600.4418, 6378.137
-        semi_major = (mu * (df['Period_minutes'] * 60 / (2 * np.pi)) ** 2) ** (1 / 3)
-        df['Perigee'] = semi_major * (1 - df['Eccentricity']) - Re
-        df['Apogee'] = semi_major * (1 + df['Eccentricity']) - Re
+        semi_major = semi_major_axis_km(df['Period_minutes'])
+        df['Perigee'] = semi_major * (1 - df['Eccentricity']) - EARTH_RADIUS_KM
+        df['Apogee'] = semi_major * (1 + df['Eccentricity']) - EARTH_RADIUS_KM
 
         features = ['Inclination', 'Eccentricity', 'Period_minutes', 'Perigee', 'Apogee']
         df = df.dropna(subset=features)
@@ -298,7 +298,7 @@ class SSAService:
         for sat in catalogue:
             try:
                 sat_features, bstar = self._orbit_features(sat["line1"], sat["line2"])
-            except (ValueError, ZeroDivisionError) as e:
+            except InvalidTleError as e:
                 logger.warning("Skipped catalogue entry %s: %s", sat["norad_id"], e)
                 continue
             norad_ids.append(sat["norad_id"])
@@ -329,21 +329,15 @@ class SSAService:
         period, perigee, apogee.
 
         Raises:
-            ValueError: If the TLE is malformed.
+            InvalidTleError: If the TLE is malformed.
         """
-        if not line2 or len(line2) < 69 or not line2.startswith("2 "):
-            raise InvalidTleError("TLE satırları geçersiz.")
-
-        incl = float(line2[8:16])
-        ecc = float("0." + line2[26:33].strip())
-        mm = float(line2[52:63])  # Revolutions per day.
-
-        period_min = 1440.0 / mm
-        semi_major = (398600.44 / ((mm * 2 * np.pi / 86400) ** 2)) ** (1 / 3)
-        perigee = semi_major * (1 - ecc) - 6378.137
-        apogee = semi_major * (1 + ecc) - 6378.137
-        bstar = tle_to_satrec(line1, line2).bstar
-        return [incl, ecc, period_min, perigee, apogee], bstar
+        satrec = tle_to_satrec(line1, line2)
+        elements = MeanElements.from_satrec(satrec)
+        features = [
+            elements.inclination_deg, elements.eccentricity, elements.period_min,
+            elements.perigee_km, elements.apogee_km,
+        ]
+        return features, satrec.bstar
 
     def _classify(self, features: List[List[float]], bstars: List[float]) -> List[Dict[str, Any]]:
         """Classify objects in one batch; predicting row by row is hundreds of times slower."""
@@ -413,19 +407,17 @@ class SSAService:
             clusters = intelligence.list_clusters(conn)
 
         data = []
-        for line2, cluster_id in clusters:
+        for line1, line2, cluster_id in clusters:
             try:
-                incl = float(line2[8:16])
-                mm = float(line2[52:63])
-                alt = ((398600.44 / ((mm * 2 * np.pi / 86400) ** 2)) ** (1 / 3)) - 6378.137
-                if 200 < alt < 42000:
-                    data.append({
-                        "x": round(incl, 1),
-                        "y": round(alt, -1),
-                        "cluster_id": cluster_id
-                    })
-            except (ValueError, ZeroDivisionError):
+                elements = MeanElements.from_satrec(tle_to_satrec(line1, line2))
+            except InvalidTleError:
                 continue
+            if 200 < elements.mean_altitude_km < 42000:
+                data.append({
+                    "x": round(elements.inclination_deg, 1),
+                    "y": round(elements.mean_altitude_km, -1),
+                    "cluster_id": cluster_id
+                })
         return data
 
 

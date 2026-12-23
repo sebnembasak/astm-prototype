@@ -8,8 +8,7 @@ from sgp4.api import Satrec
 from backend.models.db import connection
 from backend.repositories import conjunctions
 from processing.conjunction import Conjunction, compute_conjunction_for_pair
-from processing.propagate_wrapper import propagate_satrec_single
-from processing.propagator import tle_to_satrec
+from processing.propagator import propagate, tle_to_satrec
 from processing.pruner import prune_pairs
 from processing.timeutil import utc_now
 from service.tle_service import tle_service
@@ -61,7 +60,7 @@ class ConjunctionService:
             try:
                 conj = compute_conjunction_for_pair(
                     satrecs[id1], satrecs[id2], epoch, r1, v1, r2, v2,
-                    propagate_satrec_single,
+                    propagate,
                     analytic_window_sec=window_sec,
                     sat1_name=names[id1],
                     sat2_name=names[id2],
@@ -97,7 +96,7 @@ class ConjunctionService:
         for row in tle_service.get_all_tles():
             try:
                 satrec = tle_to_satrec(row["line1"], row["line2"])
-                states[row["norad_id"]] = propagate_satrec_single(satrec, epoch)
+                states[row["norad_id"]] = propagate(satrec, epoch)
             except (RuntimeError, ValueError):
                 skipped += 1
                 continue

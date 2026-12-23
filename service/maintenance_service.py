@@ -13,7 +13,7 @@ from backend.repositories import satellites as satellite_repository
 from ground_scheduling_config import CANDIDATE_GROUND_STATIONS, DEFAULT_MIN_ELEVATION_DEG, DEFAULT_STATION_ALT_KM
 from processing.errors import InvalidTleError
 from processing.ground_station import GroundStation, PassWindow, compute_all_pass_windows
-from processing.propagate_wrapper import propagate_satrec_single
+from processing.orbital_elements import MeanElements
 from processing.propagator import tle_to_satrec
 from processing.timeutil import parse_utc, utc_now
 from service.errors import EmptyCatalogueError, UnknownStationError
@@ -53,9 +53,6 @@ _T_CAL_DAYS = 365.0
 _BSTAR_CAL = 1.0e-4
 _RHO_CAL_KG_M3 = 4.17e-12  # Density at 400 km.
 
-_EARTH_RADIUS_KM = 6378.137
-_GM_KM3_S2 = 398600.4418
-
 
 def _atm_density_kg_m3(h_km: float) -> float:
     """Piecewise-exponential atmospheric density in kg/m^3."""
@@ -67,13 +64,6 @@ def _atm_density_kg_m3(h_km: float) -> float:
             break
     h_base, rho_base, H = layer
     return rho_base * math.exp(-(h_km - h_base) / H)
-
-
-def _orbital_altitude_km(satrec) -> float:
-    """Mean altitude from the TLE mean motion via Kepler's third law."""
-    n_rad_s = satrec.no_kozai / 60.0
-    a_km = (_GM_KM3_S2 / n_rad_s ** 2) ** (1.0 / 3.0)
-    return a_km - _EARTH_RADIUS_KM
 
 
 def _estimate_lifetime_days(bstar_1_per_re: float, altitude_km: float) -> float:
@@ -256,7 +246,7 @@ class MaintenanceService:
 
         for norad_id, name, satrec in satellites:
             snapshot_bstar = float(satrec.bstar)
-            alt_km = _orbital_altitude_km(satrec)
+            alt_km = MeanElements.from_satrec(satrec).mean_altitude_km
             try:
                 reg_bstar, hist_pts, bstar_source = _bstar_regression(norad_id, now_utc)
             except ValueError as exc:
@@ -330,8 +320,6 @@ class MaintenanceService:
             stations=[station],
             start_utc=now_utc,
             end_utc=analysis_end,
-            propagate_func=propagate_satrec_single,
-            step_seconds=60,
         )
 
         total_contact_minutes = sum(pw.duration_s for pw in all_passes) / 60.0

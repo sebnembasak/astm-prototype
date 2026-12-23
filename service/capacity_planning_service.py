@@ -17,7 +17,6 @@ from ground_scheduling_config import (
 )
 from planner.ground_scheduler import schedule_passes
 from processing.ground_station import GroundStation, compute_all_pass_windows
-from processing.propagate_wrapper import propagate_satrec_single
 from processing.propagator import tle_to_satrec
 from processing.timeutil import utc_now
 from service.tle_service import tle_service
@@ -88,7 +87,7 @@ class CapacityPlanningService:
         for cand in remaining_pool:
             station = GroundStation(name=cand["name"], lat_deg=cand["lat_deg"], lon_deg=cand["lon_deg"])
             candidate_windows[cand["name"]] = compute_all_pass_windows(
-                satellites, [station], start_utc, end_utc, propagate_satrec_single
+                satellites, [station], start_utc, end_utc
             )
 
         accumulated_windows = list(base_windows)
@@ -124,7 +123,7 @@ class CapacityPlanningService:
         satellites = self._load_satellites(num_satellites)
         stations = self._build_stations(num_stations)
 
-        windows = compute_all_pass_windows(satellites, stations, start_utc, end_utc, propagate_satrec_single)
+        windows = compute_all_pass_windows(satellites, stations, start_utc, end_utc)
         base_result = schedule_passes(windows)
 
         additional_needed, stations_path = self._stations_needed_for_target(

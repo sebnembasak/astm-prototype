@@ -59,9 +59,10 @@ def count_unclassified(conn: sqlite3.Connection) -> int:
     ).fetchone()[0]
 
 
-def list_clusters(conn: sqlite3.Connection) -> List[Tuple[str, int]]:
-    """Second TLE line and orbit cluster of every classified object."""
+def list_clusters(conn: sqlite3.Connection) -> List[Tuple[str, str, int]]:
+    """TLE lines and orbit cluster of every classified object."""
     rows = conn.execute(
-        "SELECT r.line2, si.cluster_id FROM raw_tles r JOIN satellite_intelligence si ON si.norad_id = r.norad_id"
+        "SELECT r.line1, r.line2, si.cluster_id"
+        " FROM raw_tles r JOIN satellite_intelligence si ON si.norad_id = r.norad_id"
     )
     return [tuple(row) for row in rows]

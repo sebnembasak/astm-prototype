@@ -42,13 +42,13 @@ def test_screening_archives_previous_alerts(temp_db):
 def test_screening_skips_objects_that_cannot_be_propagated(temp_db, monkeypatch, caplog):
     caplog.set_level("INFO")
     save_tles([ISS, with_norad_id(ISS, 99001, "ISS CLONE"), with_norad_id(ISS, 99002, "DECAYED")])
-    propagate = service_module.propagate_satrec_single
+    propagate = service_module.propagate
 
     def fail_for_decayed(satrec, when):
         if satrec.satnum == 99002:
             raise PropagationError("SGP4 hata kodu 6")
         return propagate(satrec, when)
-    monkeypatch.setattr(service_module, "propagate_satrec_single", fail_for_decayed)
+    monkeypatch.setattr(service_module, "propagate", fail_for_decayed)
 
     result = conjunction_service.run_conjunction_screening(analysis_start_time=ISS_EPOCH)
 

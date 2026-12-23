@@ -1,8 +1,8 @@
 from datetime import datetime, timedelta
 from typing import Any, Dict, List
 
-from processing.coord_utils import teme_pos_to_latlon
-from processing.propagator import propagate_satrec
+from processing.coord_utils import teme_to_geodetic
+from processing.propagator import propagate_grid
 from service.errors import NotFoundError
 from service.tle_service import tle_service
 
@@ -35,24 +35,22 @@ class PropagationService:
             times.append(current)
             current += timedelta(seconds=step_seconds)
 
-        states = propagate_satrec(satrec, times)
+        (positions,), (velocities,) = propagate_grid([satrec], times)
+        lats, lons, altitudes = teme_to_geodetic(positions, times)
 
-        results = []
-        for state in states:
-            r_km = state["r_km"]
-            t_utc = state["time"]
-            lat, lon, alt = teme_pos_to_latlon(r_km, t_utc)
-
-            results.append({
-                "time": t_utc.isoformat(),
-                "position_km": list(r_km),
-                "velocity_km_s": list(state["v_km_s"]),
+        return [
+            {
+                "time": time.isoformat(),
+                "position_km": r_km,
+                "velocity_km_s": v_km_s,
                 "lat": lat,
                 "lon": lon,
-                "alt_km": alt
-            })
-
-        return results
+                "alt_km": alt_km,
+            }
+            for time, r_km, v_km_s, lat, lon, alt_km in zip(
+                times, positions.tolist(), velocities.tolist(), lats.tolist(), lons.tolist(), altitudes.tolist(),
+            )
+        ]
 
 
 propagation_service = PropagationService()

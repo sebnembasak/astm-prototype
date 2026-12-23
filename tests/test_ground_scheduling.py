@@ -2,9 +2,13 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pytest
+from astropy import units as u
+from astropy.coordinates import TEME, EarthLocation
+from astropy.time import Time
 
 from planner.ground_scheduler import schedule_passes
-from processing.ground_station import GroundStation, PassWindow, elevation_deg, find_pass_windows
+from processing.coord_utils import teme_to_geodetic, teme_to_itrs
+from processing.ground_station import GroundStation, PassWindow, elevation_deg, windows_from_elevations
 from processing.schedule_conflict import detect_conflicts
 
 EPOCH = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -22,79 +26,41 @@ def make_window(sat_id, station_name, aos_offset_s, los_offset_s, max_elev=45.0,
 
 
 class TestElevationDeg:
-    """Checked against points with known geometry converted ITRS -> TEME."""
+    STATION = GroundStation(name="Ankara", lat_deg=39.93, lon_deg=32.86, alt_km=0.9)
 
-    def test_point_directly_overhead_has_high_elevation(self):
-        from astropy import units as u
-        from astropy.coordinates import ITRS, TEME, CartesianRepresentation, EarthLocation
-        from astropy.time import Time
+    @staticmethod
+    def teme_position(lat_deg, lon_deg, height_km):
+        location = EarthLocation(lat=lat_deg * u.deg, lon=lon_deg * u.deg, height=height_km * u.km)
+        time = Time(EPOCH)
+        return location.get_itrs(time).transform_to(TEME(obstime=time)).cartesian.xyz.to_value(u.km)
 
-        t = Time(EPOCH.strftime('%Y-%m-%dT%H:%M:%S.%f'), format="isot", scale="utc")
-        station = GroundStation(name="Equator", lat_deg=0.0, lon_deg=0.0)
-        loc = EarthLocation(lat=0.0 * u.deg, lon=0.0 * u.deg, height=0.0 * u.km)
+    def elevation_of(self, *geodetic_position):
+        r_itrs = teme_to_itrs(self.teme_position(*geodetic_position)[np.newaxis], [EPOCH])
+        return elevation_deg(r_itrs, self.STATION)[0]
 
-        zenith_ecef = loc.itrs.cartesian.xyz.to(u.m).value
-        zenith_ecef = zenith_ecef + zenith_ecef / np.linalg.norm(zenith_ecef) * 500_000.0
-        itrs_point = ITRS(CartesianRepresentation(zenith_ecef * u.m), obstime=t)
-        teme_point = itrs_point.transform_to(TEME(obstime=t))
-        r_km = teme_point.cartesian.xyz.to(u.km).value
+    def test_overhead_and_antipodal_satellites(self):
+        assert self.elevation_of(39.93, 32.86, 500) == pytest.approx(90, abs=1e-3)
+        assert self.elevation_of(-39.93, -147.14, 500) == pytest.approx(-90, abs=0.5)
 
-        elev = elevation_deg(r_km, EPOCH, station)
-        assert elev == pytest.approx(90.0, abs=1.0)
+    def test_ground_track_uses_geodetic_coordinates(self):
+        r_teme = self.teme_position(39.93, -170.0, 500)
 
-    def test_point_on_opposite_side_of_earth_is_below_horizon(self):
-        from astropy import units as u
-        from astropy.coordinates import ITRS, TEME, CartesianRepresentation, EarthLocation
-        from astropy.time import Time
+        position = teme_to_geodetic(r_teme[np.newaxis], [EPOCH])
 
-        t = Time(EPOCH.strftime('%Y-%m-%dT%H:%M:%S.%f'), format="isot", scale="utc")
-        station = GroundStation(name="Equator", lat_deg=0.0, lon_deg=0.0)
-
-        antipode_loc = EarthLocation(lat=0.0 * u.deg, lon=180.0 * u.deg, height=0.0 * u.km)
-        antipode_ecef = antipode_loc.itrs.cartesian.xyz.to(u.m).value
-        antipode_ecef = antipode_ecef + antipode_ecef / np.linalg.norm(antipode_ecef) * 500_000.0
-        itrs_point = ITRS(CartesianRepresentation(antipode_ecef * u.m), obstime=t)
-        teme_point = itrs_point.transform_to(TEME(obstime=t))
-        r_km = teme_point.cartesian.xyz.to(u.km).value
-
-        elev = elevation_deg(r_km, EPOCH, station)
-        assert elev < 0.0
+        assert np.ravel(position) == pytest.approx([39.93, -170.0, 500], abs=1e-6)
 
 
-class TestFindPassWindows:
-    """AOS/LOS detection and interpolation against an injected elevation profile."""
-
-    STEP_SECONDS = 60
+def test_passes_are_interpolated_between_elevation_samples():
     # Trapezoid profile sampled every 60 s; the threshold is 10 degrees.
-    ELEVATIONS = [-20, -20, -5, 10, 25, 25, 10, -5, -20, -20, -20]
+    elevations = [-20, -20, -5, 10, 25, 25, 10, -5, -20, -20, -20]
+    times = [EPOCH + timedelta(seconds=60 * i) for i in range(len(elevations))]
+    station = GroundStation(name="TestStation", lat_deg=0.0, lon_deg=0.0, min_elevation_deg=10.0)
 
-    def make_fake_funcs(self):
-        def fake_propagate(satrec, t):
-            return np.zeros(3), np.zeros(3)
+    (window,) = windows_from_elevations(1, "SAT-1", station, times, elevations, step_seconds=60)
 
-        def fake_elevation(r, t, station):
-            idx = round((t - EPOCH).total_seconds() / self.STEP_SECONDS)
-            return float(self.ELEVATIONS[idx])
-
-        return fake_propagate, fake_elevation
-
-    def test_detects_single_trapezoid_pass(self):
-        fake_propagate, fake_elevation = self.make_fake_funcs()
-        station = GroundStation(name="TestStation", lat_deg=0.0, lon_deg=0.0, min_elevation_deg=10.0)
-
-        windows = find_pass_windows(
-            sat_id=1, sat_name="SAT-1", satrec=None, station=station,
-            start_utc=EPOCH, end_utc=EPOCH + timedelta(seconds=600),
-            propagate_func=fake_propagate, step_seconds=self.STEP_SECONDS,
-            elevation_func=fake_elevation,
-        )
-
-        assert len(windows) == 1
-        w = windows[0]
-        assert (w.aos - EPOCH).total_seconds() == pytest.approx(180.0)
-        assert (w.los - EPOCH).total_seconds() == pytest.approx(360.0)
-        assert w.duration_s == pytest.approx(180.0)
-        assert w.max_elevation_deg == pytest.approx(25.0)
+    assert (window.aos - EPOCH).total_seconds() == pytest.approx(180.0)
+    assert (window.los - EPOCH).total_seconds() == pytest.approx(360.0)
+    assert window.max_elevation_deg == pytest.approx(25.0)
 
 
 class TestDetectConflicts:

@@ -11,7 +11,8 @@ from ground_scheduling_config import (
 )
 from ingest.tle_fetcher import IngestReport, fetch_and_store
 from processing.errors import InvalidTleError
-from processing.propagator import orbit_params_from_tle, tle_to_satrec
+from processing.orbital_elements import MeanElements
+from processing.propagator import tle_to_satrec
 
 logger = logging.getLogger(__name__)
 
@@ -60,10 +61,11 @@ class TleService:
         skipped = 0
         for row in rows:
             try:
-                inc_deg, alt_km = orbit_params_from_tle(row["line1"], row["line2"])
+                elements = MeanElements.from_satrec(tle_to_satrec(row["line1"], row["line2"]))
             except InvalidTleError:
                 skipped += 1
                 continue
+            inc_deg, alt_km = elements.inclination_deg, elements.mean_altitude_km
             if not (inc_min <= inc_deg <= inc_max and alt_min <= alt_km <= alt_max):
                 continue
             distance = (

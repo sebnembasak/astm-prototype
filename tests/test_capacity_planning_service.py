@@ -27,7 +27,7 @@ FAKE_STATION_POOL = [
 CANDIDATE_WINDOW_COUNTS = {"Worse": 0, "Small": 1, "Big": 5}
 
 
-def fake_compute_all_pass_windows(satellites, stations, start_utc, end_utc, propagate_func):
+def fake_compute_all_pass_windows(satellites, stations, start_utc, end_utc):
     station = stations[0]
     count = CANDIDATE_WINDOW_COUNTS[station.name]
     return [
@@ -45,7 +45,7 @@ FAKE_STATION_POOL_BEST_FIRST = [
 WINDOW_COUNTS_BEST_FIRST = {"BestButAlreadyUsed": 10, "SecondBest": 3, "Worst": 0}
 
 
-def fake_compute_all_pass_windows_best_first(satellites, stations, start_utc, end_utc, propagate_func):
+def fake_compute_all_pass_windows_best_first(satellites, stations, start_utc, end_utc):
     station = stations[0]
     count = WINDOW_COUNTS_BEST_FIRST[station.name]
     return [
