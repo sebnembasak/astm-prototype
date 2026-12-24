@@ -57,6 +57,30 @@ function overview() {
         ${text(320, 42, '1.400 km', { color: AMBER })}${text(320, 92, '550 km', { color: BLUE })}`;
 }
 
+/** Seen from above the north pole, with an orbit 1,400 km high and the Sun far to the right. */
+function dayAndShadow() {
+    const [x, y, radius] = [320, 120, 78];
+    const orbitRadius = radius * (1 + 1400 / EARTH_RADIUS_KM);
+    const orbit = range(73, i => {
+        const angle = 2 * Math.PI * i / 72;
+        return [x + orbitRadius * Math.cos(angle), y - orbitRadius * Math.sin(angle)];
+    });
+    const brightness = orbit.map(([ox, oy]) => ox < x && Math.abs(oy - y) < radius ? 0.25 : 1);
+    const move = (name, values) => html`<animate attributeName="${name}" dur="12s" repeatCount="indefinite" values="${values.join(';')}"/>`;
+    const [startX, startY] = orbit[9];
+    return html`
+        <rect x="0" y="${y - radius}" width="${x}" height="${2 * radius}" fill="#ffffff" opacity="0.05"/>
+        ${line(0, y - radius, x, y - radius, '#ffffff40', '4 4')}${line(0, y + radius, x, y + radius, '#ffffff40', '4 4')}
+        ${[60, 90, 150, 180].map(rayY => line(600, rayY, 450, rayY, '#ffe6ae66'))}
+        <circle cx="${x}" cy="${y}" r="${radius}" fill="#0f1c26"/>
+        <path d="M${x} ${y - radius}A${radius} ${radius} 0 0 1 ${x} ${y + radius}Z" fill="#2b5a73"/>
+        <polyline points="${polyline(orbit)}" stroke="${AMBER}" fill="none" opacity="0.6"/>
+        <circle cx="${round(startX)}" cy="${round(startY)}" r="6" fill="${INK}">
+            ${isMoving() ? [move('cx', orbit.map(point => round(point[0]))), move('cy', orbit.map(point => round(point[1]))), move('opacity', brightness)] : ''}</circle>
+        ${text(285, 125, 'gece')}${text(355, 125, 'gündüz', { color: INK })}
+        ${text(110, 125, 'Dünya\'nın gölgesi')}${text(525, 125, 'Güneş ışığı', { color: '#ffe6ae' })}`;
+}
+
 function encounter() {
     // Both objects are at the same fraction of their track when they are closest.
     const track = (x, y, slope, start, length) => range(41, i => {
@@ -219,6 +243,7 @@ function quietWindow() {
 
 const DRAWINGS = {
     dashboard: overview,
+    globe: dayAndShadow,
     conjunctions: encounter,
     satellites: elements,
     'map-view': groundTrack,
@@ -228,7 +253,7 @@ const DRAWINGS = {
     'maintenance-analysis': quietWindow,
 };
 
-/** Illustration of what a page computes, as decorative markup; the caption next to it carries the meaning. */
+/** Illustration of what a page or the globe computes, as decorative markup; the caption next to it carries the meaning. */
 export function helpArt(sectionId) {
     return html`<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">${DRAWINGS[sectionId]()}</svg>`;
 }

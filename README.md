@@ -85,6 +85,29 @@ Detaylı doğrulama sonuçları: [RELEASE.md](RELEASE.md#bakım-etki-analizi-mai
 * **Canlı Yörünge Yenileme:** Haritadaki uydu işaretçisi, 100 dakikalık hesaplama penceresinin sonuna yaklaştığında arka planda otomatik olarak yeni bir yörünge parçası çekerek kesintisiz takip sağlar.
 * **Sunucu Taraflı Sayfalama:** Uydu Kataloğu, Çarpışma Uyarıları, Manevra Tespiti ve SSA Zekası listeleri `page`/`limit` parametreleriyle sayfalanır; binlerce kaydın tamamı tek seferde DOM'a basılmaz.
 
+### Küre Nasıl Çalışıyor?
+
+Durum sayfasındaki Dünya hazır bir model ya da animasyon değildir. Her karesi, ekrandaki saate göre hesaplanır.
+
+* **Şekil:** Dünya kutuplardan yaklaşık 21 km basıktır. Küre bu gerçek biçimle (WGS84 elipsoidi) çizilir, yörünge yükseklikleri de aynı ölçektedir.
+* **Yüzey:** Gündüz tarafında NASA'nın Blue Marble görüntüsü, gece tarafında yine NASA'nın şehir ışıkları görüntüsü kullanılır.
+* **Dönüş:** Dünya'nın o andaki açısı Greenwich yıldız zamanından gelir. Uydular bu sayede doğru ülkelerin üstünde görünür.
+* **Gece ve gündüz:** Güneş'in yönü o an için hesaplanır. İki görüntü alacakaranlık kuşağında birbirine karışır.
+* **Uydular:** Her nokta katalogdaki gerçek bir nesnedir. Sunucu konumları SGP4 ile üç dakikada bir hesaplar, aradaki hareketi ekran kartı konum ve hız bilgisinden tamamlar. Böylece 16 bin nesne aynı anda akıcı biçimde hareket eder.
+* **Gölge:** Dünya'nın gölgesine giren nesneler soluklaşır.
+
+Hesapların doğruluğu ölçüldü:
+
+| Ne | Neyle karşılaştırıldı | En büyük fark |
+| :--- | :--- | :--- |
+| Alçak yörüngedeki ara konumlar | SGP4 | 45 m |
+| Dünya'nın dönüşü | Astropy | 60 m |
+| Güneş'in yönü | Astropy | 0,01° |
+
+Asıl hata payı TLE verisinin kendisindedir. Üretildiği anda bile 1 km kadar olabilir ve her gün büyür. Gerçek ölçekte olmayan tek şey noktaların boyutudur, yoksa hiçbiri görünmezdi. Ölçümlerin ayrıntısı [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) içindedir.
+
+Kod: `dashboard/assets/js/globe.js`, `astronomy.js` ve `ephemeris.js`. Çizim için [three.js](https://threejs.org) kullanılır.
+
 ### ASTM-Demo Örneği
 [![ASTM Demo Video](docs/Screenshots/dashboard.png)](https://vimeo.com/1145363572)
 > *Demoyu izlemek için yukarıdaki görsele tıklayınız.*

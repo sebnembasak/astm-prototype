@@ -9,7 +9,7 @@ const SUN_ERROR = ['0,01°', 'Güneş\'in yönü bu kadar bile sapmıyor. 2026\'
 const PASS_ERROR = ['3 saniye', 'Geçiş başlangıç ve bitişlerinin %95\'i bu payın içinde. Saniye saniye yapılan hesapla karşılaştırıldı.'];
 
 /**
- * Explanation of every page: `caption` belongs to the drawing, `measured` lists [value, meaning]
+ * Explanation of every page and of the globe: `caption` belongs to the drawing, `measured` lists [value, meaning]
  * pairs that were checked, and `limits` says what the page cannot know.
  */
 const PAGES = {
@@ -20,8 +20,7 @@ const PAGES = {
         method: [
             'Sunucu her nesnenin konumunu TLE verisinden SGP4 modeliyle hesaplar. TLE\'ler zaten bu model için üretilir.',
             'Hesap üç dakikalık adımlarla yapılır. Aradaki konumlar hem yer hem hız bilgisi kullanılarak doldurulur.',
-            'Dünya gerçek basıklığıyla çizilir. Dönüşü yıldız zamanından, gece ve gündüz sınırı Güneş\'in o anki yönünden gelir.',
-            'Dünya\'nın gölgesine giren nesneler soluklaşır. TLE\'si 3 günden eski olanlar hiç çizilmez.',
+            'TLE\'si 3 günden eski olan nesneler hiç çizilmez.',
             'Bir noktanın üstüne gelince adı ve yüksekliği görünür, tıklayınca yörüngesi çizilir. Beyaz noktalar uydu, mavi noktalar enkaz ve roket gövdesidir.',
             'Zaman çizgisinde olasılığı en yüksek 500 yakınlaşma bulunur. Yukarıdaki noktalar daha olası çarpışmalardır.',
         ],
@@ -33,6 +32,33 @@ const PAGES = {
             ['LEO, MEO, GEO, HEO', 'Sırasıyla alçak (2.000 km altı), orta, yer eşzamanlı ve yüksek eliptik yörünge.'],
         ],
         measured: [
+            ['100 metre', 'Alçak yörüngedeki nesnelerin hesaplama sapması yaklaşık bu kadar. Ayrıntısı küre kartında.'],
+            TLE_ERROR,
+        ],
+        limits: [
+            'Noktalar görülebilsin diye büyütülmüştür. Gerçek boyutlarıyla hiçbiri görünmezdi.',
+            'Olasılıklar varsayılan konum hatalarıyla hesaplanır. Yakınlaşmaları sıralamaya yarar, operasyon kararı için yeterli değildir.',
+        ],
+    },
+    globe: {
+        title: 'Küre nasıl çalışır?',
+        caption: 'Kuzey kutbunun üstünden bakış. Uydu Dünya\'nın gölgesine girince soluklaşır, kürede de öyle.',
+        purpose: 'Bu Dünya hazır bir model ya da video değil. Her karesi, ekrandaki saate göre yeniden hesaplanıp çiziliyor.',
+        method: [
+            'Şekil: Dünya tam yuvarlak değildir, kutuplardan yaklaşık 21 km basıktır. Küre bu gerçek biçimle çizilir.',
+            'Yüzey: Gündüz tarafında NASA\'nın Blue Marble görüntüsü, gece tarafında yine NASA\'nın şehir ışıkları görüntüsü vardır.',
+            'Dönüş: Dünya\'nın o andaki açısı yıldız zamanından hesaplanır. Uydular bu yüzden doğru ülkelerin üstünde görünür.',
+            'Gece ve gündüz: Güneş\'in o anki yönü hesaplanır. İki görüntü alacakaranlık kuşağında birbirine karışır.',
+            'Uydular: Sunucu her nesnenin yerini SGP4 ile üç dakikada bir hesaplar. Aradaki hareketi ekran kartı konum ve hız bilgisinden tamamlar.',
+            'Gölge: Güneş ile arasına Dünya giren nesneler soluklaşır. Gerçekte de o sırada Güneş ışığı almazlar.',
+        ],
+        terms: [
+            ['WGS84', 'Dünya\'nın basık biçimini tanımlayan standart. GPS de bunu kullanır.'],
+            ['Yıldız zamanı', 'Dünya\'nın yıldızlara göre dönüş açısı. Bir tam dönüş 23 saat 56 dakika sürer.'],
+            ['SGP4', 'TLE verisinden uydu konumu hesaplayan standart model.'],
+            ['Alacakaranlık', 'Güneş\'in ufka yakın olduğu kuşak. Gece ile gündüz burada yumuşakça birleşir.'],
+        ],
+        measured: [
             ['45 metre', 'Alçak yörüngede ara konumların SGP4\'ten en büyük sapması. 15.251 nesnede iki saat boyunca ölçüldü.'],
             ['60 metre', 'Dünya\'nın dönüşünde Astropy ile en büyük fark. 2026\'nın 73 farklı gününde ölçüldü.'],
             SUN_ERROR,
@@ -40,8 +66,8 @@ const PAGES = {
         ],
         limits: [
             'Noktalar görülebilsin diye büyütülmüştür. Gerçek boyutlarıyla hiçbiri görünmezdi.',
-            'Olasılıklar varsayılan konum hatalarıyla hesaplanır. Yakınlaşmaları sıralamaya yarar, operasyon kararı için yeterli değildir.',
-            'Yüzey ve gece ışıkları NASA\'nın uydu görüntülerinden gelir. Bunlar sabittir, bulutlar ve mevsimler canlı değildir.',
+            'Yüzey görüntüleri sabittir. Bulutlar ve mevsimler canlı değildir.',
+            'Hava tabakasının parıltısı görsel bir efekttir, ölçüme dayanmaz.',
         ],
     },
     conjunctions: {
