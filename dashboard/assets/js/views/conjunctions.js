@@ -1,14 +1,14 @@
-import { apiFetch, apiJson } from '../api.js';
-import { formatProbability, formatUtcDateTime, formatUtcTime, html, PC_ACTION, PC_WATCH } from '../format.js';
+import { apiJson } from '../api.js';
+import { downloadCdm, openManeuverModal } from '../encounter_actions.js';
+import { formatProbability, formatUtcDateTime, html, PC_ACTION, PC_WATCH } from '../format.js';
 import { registerJob, startJob } from '../jobs.js';
 import { onSectionShown } from '../navigation.js';
-import { PAGE_LIMIT, renderPagination, showError, showLoading, showTableMessage } from '../ui.js';
+import { PAGE_LIMIT, renderPagination, showTableMessage } from '../ui.js';
 import { loadDashboardStats } from './dashboard.js';
 import { visualizeConjunction } from './map.js';
 
 let alertCurrentPage = 1;
 let currentAlertType = "COLLISION";
-let selectedAlert = null;
 
 const ALERT_TABS = {
     COLLISION: { color: 'danger', icon: 'fa-exclamation-triangle', title: 'Kritik Yakınlaşmalar' },
@@ -21,23 +21,10 @@ export function switchAlertType(type) {
     currentAlertType = type;
     const { color, icon, title } = ALERT_TABS[type];
     const header = document.getElementById('conj-header-text');
-    document.getElementById('conj-card').className = `card-glass border-${color} border-opacity-25`;
-    header.className = `card-header-glass text-${color}`;
+    document.getElementById('conj-card').className = `panel border-${color} border-opacity-25`;
+    header.className = `panel-head text-${color}`;
     header.innerHTML = html`<span><i class="fas ${icon} me-2"></i>${title}</span>`;
     loadAlerts();
-}
-
-async function downloadCdm(alertId) {
-    try {
-        const res = await apiFetch(`/conjunctions/alerts/${alertId}/cdm`);
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(await res.blob());
-        link.download = res.headers.get('Content-Disposition').match(/filename="(.+)"/)[1];
-        link.click();
-        URL.revokeObjectURL(link.href);
-    } catch (e) {
-        showError('CDM indirilemedi', e);
-    }
 }
 
 export async function loadAlerts(page = alertCurrentPage) {
@@ -92,7 +79,7 @@ export async function loadAlerts(page = alertCurrentPage) {
             }
 
             return html`
-                <tr class="animate__animated animate__fadeIn">
+                <tr>
                     <td>${badge}</td>
                     <td>
                         <div class="fw-bold">${a.sat1_name}</div>
@@ -120,56 +107,6 @@ export async function loadAlerts(page = alertCurrentPage) {
     } catch (e) {
         showTableMessage('conj-table-body', 'Yakınlaşmalar yüklenemedi', e);
     }
-}
-
-function openManeuverModal(alertData) {
-    selectedAlert = alertData;
-    document.getElementById('m-sat1').innerText = `${alertData.sat1_name} (${alertData.sat1_norad_id})`;
-    document.getElementById('m-sat2').innerText = `${alertData.sat2_name} (${alertData.sat2_norad_id})`;
-    document.getElementById('m-tca').innerText = formatUtcDateTime(alertData.tca) + " UTC";
-    document.getElementById('m-miss').innerText = alertData.miss_distance_km.toFixed(4);
-    document.getElementById('maneuver-result').classList.add('d-none');
-    const modal = new bootstrap.Modal(document.getElementById('maneuverModal'));
-    modal.show();
-}
-
-export async function calculateManeuver() {
-    if (!selectedAlert) return;
-    const panel = document.getElementById('maneuver-result');
-    const show = (id, content) => { document.getElementById(id).innerHTML = html`${content}`; };
-    let result;
-    showLoading(true);
-    try {
-        result = await apiJson('/maneuver/calculate', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-                primary_norad_id: selectedAlert.sat1_norad_id,
-                secondary_norad_id: selectedAlert.sat2_norad_id,
-                tca: selectedAlert.tca,
-                target_miss_km: parseFloat(document.getElementById('target-miss').value)
-            })
-        });
-    } catch (e) {
-        console.error('Manevra hesaplanamadı', e);
-        result = { success: false, message: e.message };
-    } finally {
-        showLoading(false);
-    }
-
-    panel.classList.remove('d-none');
-    panel.classList.toggle('border-danger', !result.success);
-    panel.classList.toggle('border-success', result.success);
-    document.getElementById('res-details').classList.toggle('d-none', !result.success);
-    show('res-msg', result.message);
-    if (!result.success) return;
-
-    const { radial, along_track: alongTrack, cross_track: crossTrack } = result.dv_rtn_m_s;
-    show('res-burn', result.burn_time ? `${formatUtcTime(result.burn_time)} UTC` : '—');
-    show('res-dv', `${result.dv_magnitude_m_s.toFixed(3)} m/s`);
-    show('res-dv-rtn', `R ${radial.toFixed(3)} · T ${alongTrack.toFixed(3)} · N ${crossTrack.toFixed(3)}`);
-    show('res-dist', `${result.predicted_miss_km.toFixed(2)} km`);
-    show('res-pc', html`${formatProbability(result.probability_before)} → ${formatProbability(result.probability_after)}`);
 }
 
 export function runScreening() {

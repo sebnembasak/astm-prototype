@@ -1,19 +1,29 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" data-bs-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ASTM Prototip</title>
     <link rel="icon" href="assets/img/sat.jpg" type="image/jpg">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..110,400..700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" integrity="sha384-Gu3KVV2H9d+yA4QDpVB7VcOyhJlAVrcXd0thEjr4KznfaFPLe0xQJyonVxONa4ZC" crossorigin="anonymous">
     <link rel="stylesheet" href="assets/css/style.css">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        },
+        "integrity": {
+            "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js": "sha384-61S/Nu32S3E5+n+KpCOTb2eRYps6fVKm+9Gz1QBvSePFthb46f063Aa/qe/lykFZ",
+            "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js": "sha384-qlO/ZugKPxAQUAvTlQoo0QECzxJIJySZmCF/DHdb2Xn/hHndFwX/vfUAC9Hbk6LP"
+        }
+    }
+    </script>
 </head>
 <body>
-    <div class="stars"></div>
     <div id="toast-container"></div>
 
     <div id="loadingOverlay">
@@ -21,142 +31,64 @@
         <h5 class="text-white fw-light" id="loadingText">Sistem Başlatılıyor...</h5>
     </div>
 
-    <div class="sidebar">
-        <div class="brand-box text-center">
-            <div class="brand-title"><i class="fas fa-satellite-dish me-2"></i>ASTM</div>
-            <div class="small" style="letter-spacing: 3px;">SPACE TRAFFIC CONTROL</div>
-        </div>
-        <div class="nav-item active" data-section="dashboard">
-            <i class="fas fa-chart-pie"></i> Dashboard
-        </div>
-        <div class="nav-item" data-section="satellites">
-            <i class="fas fa-database"></i> Uydu Kataloğu
-        </div>
-        <div class="nav-item" data-section="conjunctions">
-            <i class="fas fa-radiation-alt"></i> Çarpışma Analizi
-        </div>
-        <div class="nav-item" data-section="map-view">
-            <i class="fas fa-globe-americas"></i> Canlı Harita
-        </div>
-        <div class="nav-item" data-section="ssa-panel">
-            <i class="fas fa-brain"></i> SSA Zekası
-        </div>
-        <div class="nav-item" data-section="maneuver-detection">
-            <i class="fas fa-rocket"></i> Manevra Tespiti
-        </div>
-        <div class="nav-item" data-section="ground-scheduling">
-            <i class="fas fa-satellite-dish"></i> Yer İstasyonu Planlama
-        </div>
-        <div class="nav-item" data-section="maintenance-analysis">
-            <i class="fas fa-wrench"></i> Bakım Etki Analizi
-        </div>
-
-    </div>
+    <header class="app-header">
+        <strong class="brand">ASTM</strong>
+        <nav aria-label="Sayfalar">
+            <button type="button" class="nav-item active" data-section="dashboard">Durum</button>
+            <button type="button" class="nav-item" data-section="conjunctions">Yakınlaşmalar</button>
+            <button type="button" class="nav-item" data-section="satellites">Katalog</button>
+            <button type="button" class="nav-item" data-section="map-view">Harita</button>
+            <button type="button" class="nav-item" data-section="ssa-panel">Sınıflandırma</button>
+            <button type="button" class="nav-item" data-section="maneuver-detection">Manevralar</button>
+            <button type="button" class="nav-item" data-section="ground-scheduling">İstasyonlar</button>
+            <button type="button" class="nav-item" data-section="maintenance-analysis">Bakım</button>
+        </nav>
+        <button type="button" class="btn btn-secondary" data-action="refresh-tles">TLE güncelle</button>
+        <button type="button" class="btn btn-primary" data-action="run-screening">Taramayı başlat</button>
+    </header>
 
     <div class="main-content">
 
-        <div id="dashboard" class="content-section animate__animated animate__fadeIn">
-            <h3 class="mb-2 fw-light"><i class="fas fa-chart-pie text-info me-2"></i>Operasyon Merkezi</h3>
+        <div id="dashboard" class="content-section overview">
+            <div id="globe"></div>
+            <div class="overview-shade"></div>
+            <div id="flares"></div>
+            <div id="label-first" class="map-label" hidden></div>
+            <div id="label-second" class="map-label" hidden></div>
+            <div id="label-meeting" class="map-label meeting" hidden></div>
+            <p id="globe-loading" class="globe-loading" hidden>Konumlar yükleniyor…</p>
 
-            <button class="explainer-toggle mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#dash-explainer" aria-expanded="false">
-                <span><i class="fas fa-lightbulb me-2"></i>Bu sayfa ne anlatıyor?</span>
-                <i class="fas fa-chevron-down chevron"></i>
-            </button>
-            <div class="collapse explainer-body mb-4" id="dash-explainer">
-                <ul class="small opacity-90 mb-0" style="line-height: 1.7;">
-                    <li><strong>Katalogdaki Nesne:</strong> Veritabanında kayıtlı, Celestrak'tan gerçek zamanlı çekilmiş TLE (yörünge verisi) sayısı — uydu, roket gövdesi ve enkaz dahil.</li>
-                    <li><strong>Kritik Riskler:</strong> Son taramada çarpışma olasılığı (Pc) en az 10⁻⁴ (on binde bir) çıkan yakınlaşma sayısı.</li>
-                    <li><strong>Tespit Edilen Manevra:</strong> Ardışık TLE çiftleri arasındaki yörünge elemanı farkından (mean-element farkı yöntemi) tespit edilen geçmiş manevra sayısı.</li>
-                    <li><strong>Celestrak Güncelle:</strong> Katalogdaki TLE'leri Celestrak'tan yeniden çeker. <strong>Tarama Başlat:</strong> Güncel TLE'si olan nesneleri önümüzdeki iki saat için birbirine karşı tarar.</li>
-                </ul>
-            </div>
+            <section class="overview-events">
+                <h1><b id="stat-priority">—</b> <span id="stat-label">öncelikli yakınlaşma</span></h1>
+                <p id="stat-details"></p>
+                <p id="data-age" class="data-age"></p>
+                <button type="button" class="help-button" data-help="dashboard">Bu sayfa nasıl çalışır?</button>
+                <div id="event-list"></div>
+            </section>
 
-            <div class="row g-4">
-                <div class="col-md-4">
-                    <div class="card-glass p-4 text-center">
-                        <div class="small text-uppercase ls-1">Katalogdaki Nesne</div>
-                        <div class="display-5 fw-bold text-white my-2" id="stat-sat-count">
-                            <span class="spinner-border spinner-border-sm text-secondary" role="status"></span>
-                        </div>
-                        <div class="small text-success"><i class="fas fa-arrow-up"></i> Veritabanı Güncel</div>
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div class="card-glass p-4 text-center">
-                        <div class="small text-uppercase ls-1">Kritik Riskler</div>
-                        <div class="display-5 fw-bold text-danger my-2" id="stat-alert-count">
-                            <span class="spinner-border spinner-border-sm text-danger" role="status"></span>
-                        </div>
-                        <div class="small text-danger"><i class="fas fa-exclamation-circle"></i> Acil Aksiyon Gerekli</div>
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div class="card-glass p-4 text-center">
-                        <div class="small text-uppercase ls-1">Tespit Edilen Manevra</div>
-                         <div class="display-5 fw-bold text-info my-2" id="stat-maneuver-count">
-                             <span class="spinner-border spinner-border-sm text-info" role="status"></span>
-                        </div>
-                        <div class="small text-info"><i class="fas fa-rocket"></i> Mean-Element Farkı Analizi</div>
-                    </div>
-                </div>
-            </div>
+            <aside id="encounter" class="encounter"></aside>
 
-            <div class="row mt-2">
-                <div class="col-lg-8">
-                    <div class="card-glass h-100">
-                        <div class="card-header-glass">
-                            <span><i class="fas fa-history me-2"></i>Son Yakınlaşma Olayları</span>
-                        </div>
-                        <div class="card-body p-0">
-                            <div class="table-responsive">
-                                <table class="table table-space table-hover mb-0">
-                                    <thead>
-                                        <tr>
-                                            <th>Uydu A</th>
-                                            <th>Uydu B</th>
-                                            <th>TCA (UTC)</th>
-                                            <th>Mesafe</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="dashboard-alerts-body">
-                                        </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
+            <section class="overview-time">
+                <div class="time-controls">
+                    <button type="button" class="btn btn-secondary" id="play">Duraklat</button>
+                    <button type="button" class="btn btn-secondary" id="speed">60× hız</button>
+                    <span><b id="clock"></b> UTC</span>
+                    <div id="regimes" class="regimes"></div>
                 </div>
-                <div class="col-lg-4">
-                    <div class="card-glass h-100">
-                        <div class="card-header-glass">Hızlı Komutlar</div>
-                        <div class="card-body d-flex flex-column gap-3">
-                            <button class="btn btn-outline-info py-3" data-action="refresh-tles">
-                                <i class="fas fa-sync-alt fa-lg mb-2 d-block"></i>Celestrak Güncelle
-                            </button>
-                            <button class="btn btn-outline-danger py-3" data-action="run-screening">
-                                <i class="fas fa-search-location fa-lg mb-2 d-block"></i>Tarama Başlat
-                            </button>
-                        </div>
-                    </div>
+                <div class="timeline">
+                    <canvas id="timeline" tabindex="0" aria-label="Yakınlaşmaların zaman çizgisi; sol ve sağ ok tuşları saati bir dakika oynatır"></canvas>
+                    <i id="playhead"></i>
                 </div>
-            </div>
+            </section>
         </div>
 
-        <div id="satellites" class="content-section d-none animate__animated animate__fadeIn">
-            <h3 class="mb-2 fw-light"><i class="fas fa-database text-info me-2"></i>Uydu Veritabanı</h3>
-
-            <button class="explainer-toggle mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#sat-explainer" aria-expanded="false">
-                <span><i class="fas fa-lightbulb me-2"></i>Bu sayfa ne anlatıyor?</span>
-                <i class="fas fa-chevron-down chevron"></i>
-            </button>
-            <div class="collapse explainer-body mb-4" id="sat-explainer">
-                <ul class="small opacity-90 mb-0" style="line-height: 1.7;">
-                    <li><strong>NORAD ID:</strong> Bir uzay nesnesinin küresel olarak benzersiz takip numarası — aynı isimde birden fazla gerçek nesne olabilir (örn. eski roket gövdeleri), bu yüzden asıl kimlik NORAD ID'dir.</li>
-                    <li><strong>Kaynak:</strong> TLE'nin hangi Celestrak grubundan (stations/visual/debris/resource) çekildiği — tamamı gerçek, canlı kataloğdan, sentetik veri üretilmez.</li>
-                    <li><strong>İncele:</strong> Seçilen uydunun gerçek SGP4 yörüngesini canlı haritada (Yörünge Simülasyonu) çizer.</li>
-                </ul>
+        <div id="satellites" class="content-section d-none">
+            <div class="page-head">
+                <h1>Katalog</h1>
+                <button type="button" class="help-button" data-help="satellites">Bu sayfa nasıl çalışır?</button>
+                <div class="page-actions"></div>
             </div>
-
-            <div class="card-glass">
+            <div class="panel">
                 <div class="card-body">
                     <div class="input-group mb-4">
                         <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fas fa-search"></i></span>
@@ -183,46 +115,23 @@
             </div>
         </div>
 
-        <div id="conjunctions" class="content-section d-none animate__animated animate__fadeIn">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h3 class="fw-light"><i class="fas fa-radiation-alt text-danger me-2"></i>Çarpışma Analizi (CDM)</h3>
-
-                <div class="btn-group" role="group">
+        <div id="conjunctions" class="content-section d-none">
+            <div class="page-head">
+                <h1>Yakınlaşmalar</h1>
+                <button type="button" class="help-button" data-help="conjunctions">Bu sayfa nasıl çalışır?</button>
+                <div class="page-actions"><div class="btn-group" role="group">
                     <input type="radio" class="btn-check" name="alertType" id="btnRadioCollision" autocomplete="off" checked data-alert-type="COLLISION">
-                    <label class="btn btn-outline-danger" for="btnRadioCollision"><i class="fas fa-radiation me-2"></i>Riskler</label>
-
+                    <label class="btn btn-secondary" for="btnRadioCollision">Riskler</label>
                     <input type="radio" class="btn-check" name="alertType" id="btnRadioFormation" autocomplete="off" data-alert-type="FORMATION">
-                    <label class="btn btn-outline-warning" for="btnRadioFormation"><i class="fas fa-circle-nodes me-2"></i>Formasyon</label>
-
+                    <label class="btn btn-secondary" for="btnRadioFormation">Formasyon</label>
                     <input type="radio" class="btn-check" name="alertType" id="btnRadioDocking" autocomplete="off" data-alert-type="DOCKING">
-                    <label class="btn btn-outline-info" for="btnRadioDocking"><i class="fas fa-link me-2"></i>Kenetlenme</label>
+                    <label class="btn btn-secondary" for="btnRadioDocking">Kenetlenme</label>
                 </div>
-
-                <button class="btn btn-success btn-sm ms-2" data-action="reload-alerts"><i class="fas fa-redo me-2"></i>Yenile</button>
+                <button type="button" class="btn btn-secondary" data-action="reload-alerts">Yenile</button></div>
             </div>
-
-            <button class="explainer-toggle mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#conj-explainer" aria-expanded="false">
-                <span><i class="fas fa-lightbulb me-2"></i>Bu sayfa ne anlatıyor? (önemli bir uyarı dahil)</span>
-                <i class="fas fa-chevron-down chevron"></i>
-            </button>
-            <div class="collapse explainer-body mb-4" id="conj-explainer">
-                <ul class="small opacity-90 mb-3" style="line-height: 1.7;">
-                    <li><strong>Kapsam:</strong> TLE'si en fazla 3 günlük olan nesneler, önümüzdeki iki saatin tamamı boyunca taranır. Daha eski TLE'lerin konum hatası aranan mesafeleri aştığı için bu nesneler atlanır. Her çift, en yakın olduğu anla bir kez listelenir.</li>
-                    <li><strong>CDM (Conjunction Data Message):</strong> Yakınlaşma uyarılarını kurumlar arasında paylaşmak için kullanılan uluslararası mesaj formatı (CCSDS 508.0-B-1). Risk satırındaki <i class="fas fa-file-download"></i> düğmesi uyarıyı bu formatta indirir; dosya TLE tabanlı bir tahmindir, operatörlerin yayımladığı resmi CDM'lerin yerini tutmaz.</li>
-                    <li><strong>TCA (Time of Closest Approach):</strong> İki nesnenin birbirine en yakın olacağı, SGP4 (Simplified General Perturbations 4) yörünge yayılımıyla hesaplanan an.</li>
-                    <li><strong>Miss Distance:</strong> TCA anındaki tahmini en kısa mesafe (km).</li>
-                    <li><strong>Pc (Probability of Collision):</strong> Tahmini çarpışma olasılığı. Kırmızı: 10⁻⁴ ve üstü (genelde kaçınma manevrasının değerlendirildiği sınır), sarı: izlenmesi gereken, yeşil: 10⁻⁷'nin altı. <strong>TLE'ler hata bilgisi içermediği için</strong> konum hatası TLE yaşından, nesnelerin toplam yarıçapı ise 20 m olarak varsayılır; değerler sıralama ve ön eleme içindir.</li>
-                    <li><strong>Kenetlenme (DOCKING):</strong> Mesafe &lt;5 km VE bağıl hız &lt;100 m/s — fiziksel temas veya randevu (örn. ISS/CSS modülleri). TLE doğruluk sınırı ~1–2 km olduğundan eşik 5 km'ye ayarlanmıştır.</li>
-                    <li><strong>Formasyon (FORMATION):</strong> Mesafe 5–15 km VE bağıl hız &lt;100 m/s — aynı konstellasyondan eş yörüngeli uydular (Planet Flock, Spire LEMUR, GEO komşular vb.). Gerçek çarpışma riski ihmal edilebilir düzeydedir; bu nesneler aynı yörünge düzleminde faz farkıyla uçmaktadır. Profesyonel SSA sistemlerinde bu kategori "false alarm" gürültüsünü çarpışma alarmlarından ayırmak için ayrı tutulur.</li>
-                </ul>
-                <div class="alert alert-warning bg-opacity-10 border-warning small mb-0">
-                    <i class="fas fa-triangle-exclamation me-2"></i><strong>Bilinen sınırlama:</strong> Aynı uzay istasyonunun modülleri (örn. CSS bileşenleri) Kenetlenme listesinde aralarında birkaç kilometre varmış gibi görünebilir. Modüllerin TLE'leri farklı zamanlarda (epoch) güncellendiği için bu mesafe gerçek bir ayrılmayı değil, hesap farkını gösterir. Detay: <code class="text-warning">KNOWN_LIMITATIONS.md</code> → "Kenetli Nesnelerde Epoch Tutarsızlığı Artefaktı".
-                </div>
-            </div>
-
-            <div id="conj-card" class="card-glass border-danger border-opacity-25">
-                <div class="card-header-glass text-danger" id="conj-header-text">
-                    <span><i class="fas fa-exclamation-triangle me-2"></i>Kritik Yakınlaşmalar</span>
+            <div id="conj-card" class="panel border-danger border-opacity-25">
+                <div class="panel-head text-danger" id="conj-header-text">
+                    <span>Kritik Yakınlaşmalar</span>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
@@ -233,7 +142,7 @@
                                     <th>Birincil</th>
                                     <th>İkincil</th>
                                     <th title="Time of Closest Approach — en yakın geçiş zamanı" data-bs-toggle="tooltip">TCA (UTC)</th>
-                                    <th title="Tahmini en kısa mesafe" data-bs-toggle="tooltip">Miss Dist.</th>
+                                    <th title="Tahmini en kısa mesafe" data-bs-toggle="tooltip">Mesafe</th>
                                     <th>Aksiyonlar</th>
                                 </tr>
                             </thead>
@@ -245,27 +154,13 @@
             </div>
         </div>
 
-        <div id="map-view" class="content-section d-none animate__animated animate__fadeIn">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h3 class="fw-light m-0"><i class="fas fa-globe-asia text-info me-2"></i>Yörünge Simülasyonu</h3>
-                <div>
-                    <button class="btn btn-sm btn-outline-light me-2" data-action="clear-map"><i class="fas fa-trash me-1"></i>Haritayı Temizle</button>
-                    <span class="badge bg-secondary" id="map-live-badge" title="Marker'lar gerçek SGP4 verisiyle, 1 saniyelik aralıklarla canlı güncellenir" data-bs-toggle="tooltip">Henüz uydu eklenmedi</span>
-                </div>
+        <div id="map-view" class="content-section d-none">
+            <div class="page-head">
+                <h1>Harita</h1>
+                <button type="button" class="help-button" data-help="map-view">Bu sayfa nasıl çalışır?</button>
+                <div class="page-actions"><span class="badge bg-secondary" id="map-live-badge">Henüz uydu eklenmedi</span>
+                <button type="button" class="btn btn-secondary" data-action="clear-map">Haritayı temizle</button></div>
             </div>
-
-            <button class="explainer-toggle mb-3" type="button" data-bs-toggle="collapse" data-bs-target="#map-explainer" aria-expanded="false">
-                <span><i class="fas fa-lightbulb me-2"></i>Bu sayfa ne anlatıyor?</span>
-                <i class="fas fa-chevron-down chevron"></i>
-            </button>
-            <div class="collapse explainer-body mb-3" id="map-explainer">
-                <ul class="small opacity-90 mb-0" style="line-height: 1.7;">
-                    <li><strong>Çizilen eğri:</strong> Seçilen uydunun, "şu an"dan itibaren gerçek SGP4 (Simplified General Perturbations 4) propagasyonuyla hesaplanmış yer izi (ground track) — iki nokta arasında çekilmiş doğrusal bir tahmin değildir.</li>
-                    <li><strong>Eğrinin şekli:</strong> Harita Web Mercator projeksiyonu kullanır; bu projeksiyonda dikey ölçek faktörü enlemin sekantıyla orantılı olarak büyür. Bu nedenle yüksek inklinasyonlu (kutupsal/SSO) bir yörüngenin eğrisi ekvator civarında daha düşük eğimli, kutup bölgelerine yaklaşırken daha dik görünür. Bu, projeksiyonun matematiksel bir özelliğidir ve bir çizim hatası teşkil etmez.</li>
-                    <li><strong>+ Uydu Ekle:</strong> Aynı anda birden fazla uydu seçilip karşılaştırılabilir, her birine farklı renk atanır.</li>
-                </ul>
-            </div>
-
             <div class="map-wrapper">
                 <div id="map"></div>
 
@@ -280,7 +175,7 @@
 
                     <div id="active-sat-list" class="flex-grow-1 mb-3">
                         <div class="text-center small mt-4" id="empty-map-msg">
-                            <i class="fas fa-satellite fa-2x mb-2 opacity-25"></i><br>
+                            <br>
                             Henüz bir uydu seçilmedi.
                         </div>
                     </div>
@@ -296,54 +191,26 @@
             </div>
         </div>
 
-  <div id="ssa-panel" class="content-section d-none animate__animated animate__fadeIn">
-    <h3 class="mb-2 fw-light"><i class="fas fa-brain text-info me-2"></i>Yapay Zeka ile Görev ve Nesne Sınıflandırma</h3>
-
-    <button class="explainer-toggle mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#ssa-explainer" aria-expanded="false">
-        <span><i class="fas fa-lightbulb me-2"></i>Bu sayfa ne anlatıyor?</span>
-        <i class="fas fa-chevron-down chevron"></i>
-    </button>
-    <div class="collapse explainer-body mb-4" id="ssa-explainer">
-        <ul class="small opacity-90 mb-3" style="line-height: 1.7;">
-            <li><strong>AI Modelini Eğit:</strong> Yörüngeden görev tahmin eden Random Forest modelini (çok sayıda karar ağacının oylamasına dayanan yöntem) UCS uydu veri setiyle (yaklaşık 7.500 uydu) eğitir.</li>
-            <li><strong>Kataloğu Sınıflandır:</strong> Katalogdaki her nesne için yörünge rejimi, görev, anomali ve sönümlenme riski hesaplar.</li>
-            <li><strong>Görev:</strong> Önce UCS kaydına, kayıt yoksa aynı adı taşıyan uydu ailesine (örn. Starlink) bakılır; model yalnızca kalan uydular için tahmin yapar. Roket gövdesi, enkaz ve kimliği belirsiz nesnelere görev atanmaz.</li>
-            <li><strong>Yörünge Rejimi:</strong> Sabit fiziksel kurallarla belirlenir: HEO (dış merkezlik ≥ 0,25), GEO (periyot yaklaşık 1 yıldız günü ± 60 dk, eğimli yörüngeler dahil), VLEO (ortalama irtifa &lt; 450 km), LEO (&lt; 2.000 km), MEO (LEO ile GEO arası).</li>
-            <li><strong>Güven:</strong> Modelin kendi tahminine verdiği olasılık; yalnızca model tahminlerinde gösterilir. Yörünge tek başına görevi kesin belirlemez, düşük güvenli tahminler ipucu olarak okunmalıdır.</li>
-            <li><strong><i class="fas fa-exclamation-triangle text-danger"></i> Anomali işareti:</strong> Yörüngesi kataloğun geri kalanından en çok ayrışan %3'lük bölüm (Isolation Forest). Arıza veya tehdit anlamına gelmez.</li>
-            <li><strong>Sönümlenme Riski:</strong> İrtifa &lt;350km VE BSTAR (TLE'den türetilen atmosferik sürüklenme/drag katsayısı) &gt;0.0005 ise "YÜKSEK" olarak işaretlenir — bu basitleştirilmiş bir mühendislik kuralıdır, gerçek bir atmosferik yoğunluk modeli (örn. NRLMSISE-00) değildir.</li>
-        </ul>
-    </div>
-
+  <div id="ssa-panel" class="content-section d-none">
+            <div class="page-head">
+                <h1>Sınıflandırma</h1>
+                <button type="button" class="help-button" data-help="ssa-panel">Bu sayfa nasıl çalışır?</button>
+                <div class="page-actions"><button type="button" class="btn btn-secondary" data-action="train-ssa">Modeli eğit</button>
+                <button type="button" class="btn btn-primary" data-action="classify-catalogue">Kataloğu sınıflandır</button></div>
+            </div>
     <div class="row g-4">
-        <div class="col-md-12">
-            <div class="card-glass p-4 mb-4">
-                <h6 class="text-info border-bottom border-secondary pb-2 mb-3">Kontrol Paneli</h6>
-                <div class="d-flex gap-3">
-                    <button class="btn btn-outline-info flex-grow-1" data-action="train-ssa">
-                        <i class="fas fa-microchip me-2"></i>AI Modelini Eğit
-                    </button>
-                    <button class="btn btn-outline-success flex-grow-1" data-action="classify-catalogue">
-                        <i class="fas fa-project-diagram me-2"></i>Kataloğu Sınıflandır
-                    </button>
-                </div>
-                <div id="ssa-pending-banner" class="d-none"></div>
-            </div>
-            <div class="col-md-12 mt-4">
-                <div class="col-md-12 mt-4"> </div>
-            </div>
-        </div>
+        <div class="col-12"><div id="ssa-pending-banner" class="d-none"></div></div>
 
         <div class="col-12">
-            <div class="card-glass p-4 mb-4">
-                <h6 class="text-white mb-3"><i class="fas fa-th-large me-2"></i>Yörünge Rejimleri (Eğim × İrtifa)</h6>
+            <div class="panel p-4 mb-4">
+                <h6 class="text-white mb-3">Yörünge Rejimleri (Eğim × İrtifa)</h6>
                 <canvas id="regimeHeatmapChart" style="max-height: 320px;"></canvas>
                 <p class="small opacity-50 mt-2 mb-0">Her nokta katalogdaki bir nesnedir; renkler yörünge rejimini gösterir.</p>
             </div>
         </div>
 
         <div class="col-12">
-            <div class="card-glass p-4">
+            <div class="panel p-4">
                 <h6 class="text-white mb-3">Sınıflandırma Kataloğu</h6>
                 <div class="table-responsive">
                     <table class="table table-space">
@@ -366,30 +233,30 @@
     </div>
 
     <div class="col-md-12 mb-4">
-        <div class="card-glass border-info border-opacity-25">
-            <div class="card-header-glass d-flex justify-content-between align-items-center">
-                <span><i class="fas fa-microchip me-2"></i>Teknik Performans Raporu</span>
+        <div class="panel border-info border-opacity-25">
+            <div class="panel-head d-flex justify-content-between align-items-center">
+                <span>Teknik Performans Raporu</span>
                 <button class="btn btn-sm btn-link text-info" data-action="load-model-report">
-                    <i class="fas fa-sync-alt"></i> Raporu Yenile
+                    Raporu Yenile
                 </button>
             </div>
     <div id="performance-report-content" class="card-body p-4 d-none">
         <p class="small opacity-75">Doğruluk, modelin eğitimde hiç görmediği uydu ailelerinde ölçülür ve her aile eşit ağırlık taşır; aksi hâlde sonuç yalnızca Starlink'i tanımayı ölçerdi.</p>
         <div class="row text-center mb-4">
             <div class="col-md-3">
-                <div class="small opacity-50">DOĞRULUK (ACC)</div>
+                <div class="small opacity-50">Doğruluk</div>
                 <div class="h3 text-info fw-bold" id="m-accuracy">--</div>
             </div>
             <div class="col-md-3 border-start border-secondary border-opacity-25">
-                <div class="small opacity-50" title="Her uyduya en yaygın görevi atamanın doğruluğu">TABAN DOĞRULUK</div>
+                <div class="small opacity-50" title="Her uyduya en yaygın görevi atamanın doğruluğu">Taban doğruluk</div>
                 <div class="h3 text-warning fw-bold" id="m-baseline">--</div>
             </div>
             <div class="col-md-3 border-start border-secondary border-opacity-25">
-                <div class="small opacity-50">F1-SKORU</div>
+                <div class="small opacity-50">F1 skoru</div>
                 <div class="h3 text-success fw-bold" id="m-f1">--</div>
             </div>
             <div class="col-md-3 border-start border-secondary border-opacity-25">
-                <div class="small opacity-50">VERİ (ÖRNEK)</div>
+                <div class="small opacity-50">Örnek sayısı</div>
                 <div class="h3 text-white" id="m-samples">--</div>
             </div>
         </div>
@@ -399,7 +266,7 @@
     <div class="row g-4">
         <div class="col-lg-6">
             <h6 class="small text-info mb-3">
-                <i class="fas fa-th me-2"></i>Confusion Matrix (Isı Haritası)
+                Karışıklık matrisi
             </h6>
             <div id="cm-container"
                  class="table-responsive small bg-black bg-opacity-20 p-2 rounded border border-secondary border-opacity-10"
@@ -409,17 +276,17 @@
 
     <div class="col-lg-6">
         <h6 class="small text-info mb-3">
-            <i class="fas fa-chart-line me-2"></i>Model Kapasite Radarı
+            Model başarımı
         </h6>
         <canvas id="metricsRadarChart" style="max-height: 250px;"></canvas>
     </div>
 </div>
 
 
-    <h6 class="small text-info mt-3 mb-2"><i class="fas fa-database me-2"></i>Veritabanı & Özellikler</h6>
-    <div id="db-stats-content" class="p-3 rounded bg-dark bg-opacity-50 small border border-secondary border-opacity-10 animate__animated animate__fadeIn"></div>
+    <h6 class="small text-info mt-3 mb-2">Veritabanı & Özellikler</h6>
+    <div id="db-stats-content" class="p-3 rounded bg-dark bg-opacity-50 small border border-secondary border-opacity-10"></div>
 
-    <h6 class="small text-info mt-4 mb-3"><i class="fas fa-microchip me-2"></i>Sınıf Bazlı Detaylı Rapor</h6>
+    <h6 class="small text-info mt-4 mb-3">Sınıf Bazlı Detaylı Rapor</h6>
     <div class="table-responsive small" style="max-height: 200px; overflow-y: auto;">
         <table class="table table-sm table-space text-white">
             <thead class="sticky-top bg-dark">
@@ -439,31 +306,15 @@
     </div>
     </div>
 
-        <div id="maneuver-detection" class="content-section d-none animate__animated animate__fadeIn">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h3 class="fw-light"><i class="fas fa-rocket text-warning me-2"></i>Manevra Tespiti</h3>
-                <button class="btn btn-outline-warning btn-sm" data-action="detect-maneuvers">
-                    <i class="fas fa-search me-2"></i>Tara
-                </button>
+        <div id="maneuver-detection" class="content-section d-none">
+            <div class="page-head">
+                <h1>Manevralar</h1>
+                <button type="button" class="help-button" data-help="maneuver-detection">Bu sayfa nasıl çalışır?</button>
+                <div class="page-actions"><button type="button" class="btn btn-primary" data-action="detect-maneuvers">Manevraları tara</button></div>
             </div>
-
-            <button class="explainer-toggle mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#mdet-explainer" aria-expanded="false">
-                <span><i class="fas fa-lightbulb me-2"></i>Bu sayfa ne anlatıyor?</span>
-                <i class="fas fa-chevron-down chevron"></i>
-            </button>
-            <div class="collapse explainer-body mb-4" id="mdet-explainer">
-                <ul class="small opacity-90 mb-0" style="line-height: 1.7;">
-                    <li><strong>Yöntem:</strong> Bir uydunun arşivlenmiş ardışık TLE'leri karşılaştırılır. Atmosfer sürtünmesi ile Güneş ve Ay'ın etkisi SGP4 ile hesaplanıp çıkarılır; geriye yalnızca doğal kuvvetlerin açıklamadığı değişim kalır.</li>
-                    <li><strong>Δa, Δi, Δe:</strong> Yarı-büyük eksen, eğim ve dış merkezlikteki açıklanamayan değişim. Tahmini ΔV, Δa ve Δi'den dairesel yörünge varsayımıyla hesaplanır.</li>
-                    <li><strong>Tip:</strong> İrtifa Değişimi (Δa), Eğim Değişimi (Δi) veya ikisi birden (Kombine).</li>
-                    <li><strong>Eşik:</strong> En az 0,06 m/s (irtifa) veya 0,5 m/s (eğim); TLE'ler arası süre uzadıkça, uydu hızlı alçaldıkça veya kendi TLE'leri gürültülü oldukça yükselir. Taban değerler, manevra yapamayan roket gövdeleri ve enkaz üzerinde ölçülmüştür.</li>
-                    <li><strong>Güven:</strong> Değişimin eşiğin kaç katı olduğu; üç katı ve üstü %100. Bir olasılık değildir.</li>
-                </ul>
-            </div>
-
-            <div class="card-glass">
-                <div class="card-header-glass">
-                    <span><i class="fas fa-history me-2"></i>Tespit Edilen Manevralar</span>
+            <div class="panel">
+                <div class="panel-head">
+                    <span>Tespit Edilen Manevralar</span>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
@@ -488,51 +339,30 @@
             </div>
         </div>
 
-        <div id="ground-scheduling" class="content-section d-none animate__animated animate__fadeIn">
-            <h3 class="mb-3 fw-light"><i class="fas fa-satellite-dish text-info me-2"></i>Yer İstasyonu Kapasite Planlama</h3>
-
-            <button class="explainer-toggle mb-4" type="button" data-bs-toggle="collapse" data-bs-target="#gs-explainer" aria-expanded="false">
-                <span><i class="fas fa-lightbulb me-2"></i>Bu sayfa ne anlatıyor? (terimler ve ana bulgu)</span>
-                <i class="fas fa-chevron-down chevron"></i>
-            </button>
-            <div class="collapse explainer-body mb-4" id="gs-explainer">
-                <p class="small opacity-90">
-                    Büyüyen bir uydu filosunun (constellation), sınırlı sayıda yer istasyonuyla veri indirme kapasitesi yeterli mi?
-                    Bu panel, her uydunun günlük temas ihtiyacının ne kadarının karşılanabildiğini ve açığı yarıya
-                    indirmek için kaç ek istasyon gerektiğini hesaplar.
-                </p>
-                <ul class="small opacity-90 mb-3" style="line-height: 1.7;">
-                    <li><strong>AOS / LOS:</strong> Bir uydunun, bir yer istasyonunun görüş açısına girdiği an (Acquisition of Signal) ile çıktığı an (Loss of Signal). Bu ikisi arasındaki süre "geçiş" (pass) olarak sayılır — istasyon sadece bu pencerede uyduyla veri alışverişi yapabilir.</li>
-                    <li><strong>Temas ihtiyacı:</strong> Her uydunun günde kaç dakika bağlantıya ihtiyaç duyduğu. İstasyon sayısından bağımsızdır; bu yüzden istasyon eklemek sonucu hiçbir zaman kötüleştirmez.</li>
-                    <li><strong>Karşılanamayan ihtiyaç:</strong> İki nedeni olabilir: uyduyu yeterince uzun gören istasyon yoktur (<strong>görüş yok</strong>) ya da istasyonlar o sırada başka uydularla meşguldür (<strong>istasyon dolu</strong>).</li>
-                    <li><strong>Çizelgeleme:</strong> Bir istasyon aynı anda tek uyduyla, bir uydu da tek istasyonla konuşur. Bu kurallarla ulaşılabilecek en yüksek toplam temas süresi hesaplanır. Bir geçiş uydular arasında bölünebilir ve uydu değiştirme süresi sayılmaz; gerçek bir çizelge biraz daha az sağlar.</li>
-                    <li><strong>"Açığı yarılamak için":</strong> Her adımda en çok temas süresi kazandıran aday eklenir. <span class="text-warning">"Havuz Yetersiz"</span>, denenen adayların tamamı eklense bile hedefe ulaşılamadığı anlamına gelir.</li>
-                </ul>
-                <div class="alert alert-info bg-opacity-10 border-info small mb-0">
-                    <i class="fas fa-lightbulb me-2"></i><strong>Ana Bulgu:</strong>
-                    Güneş-senkron yörüngeli uydular kutup istasyonlarından (örn. Svalbard) her turda görülür. Bu yüzden
-                    ilk eklenen kutup istasyonu, orta enlemdeki bir istasyondan çok daha fazla temas süresi kazandırır.
-                </div>
+        <div id="ground-scheduling" class="content-section d-none">
+            <div class="page-head">
+                <h1>İstasyonlar</h1>
+                <button type="button" class="help-button" data-help="ground-scheduling">Bu sayfa nasıl çalışır?</button>
+                <div class="page-actions"></div>
             </div>
-
             <div class="row g-4 mb-4">
                 <div class="col-lg-7">
-                    <div class="card-glass h-100">
-                        <div class="card-header-glass">
-                            <span><i class="fas fa-map-marked-alt me-2"></i>İstasyon &amp; Uydu Görselleştirme</span>
+                    <div class="panel h-100">
+                        <div class="panel-head">
+                            <span>İstasyon &amp; Uydu Görselleştirme</span>
                         </div>
                         <div class="card-body p-0">
-                            <div id="gs-map" style="height: 360px; border-radius: 12px 12px 0 0;"></div>
+                            <div id="gs-map" style="height: 360px;"></div>
                         </div>
                         <div class="card-body py-3 border-top border-secondary border-opacity-25">
-                            <span class="small opacity-75 me-4"><i class="fas fa-circle me-1" style="color:#00f3ff;"></i>Aday yer istasyonu (henüz kurulmamış, temsili konum)</span>
-                            <span class="small opacity-75"><i class="fas fa-circle me-1" style="color:#0aff60;"></i>Katalogdaki bir uydunun anlık konumu</span>
+                            <span class="small opacity-75 me-4"><i class="fas fa-circle me-1" style="color:var(--accent);"></i>Aday yer istasyonu (henüz kurulmamış, temsili konum)</span>
+                            <span class="small opacity-75"><i class="fas fa-circle me-1" style="color:var(--ok);"></i>Katalogdaki bir uydunun anlık konumu</span>
                         </div>
                     </div>
                 </div>
                 <div class="col-lg-5">
-                    <div class="card-glass h-100">
-                        <div class="card-header-glass">Senaryo Parametreleri</div>
+                    <div class="panel h-100">
+                        <div class="panel-head">Senaryo Parametreleri</div>
                         <div class="card-body">
                             <p class="small opacity-75 mb-4">
                                 Bir kombinasyon seçip çalıştırın: kaç uydu, kaç istasyon, kaç saatlik bir pencerede simüle edilsin.
@@ -570,18 +400,18 @@
                                 <input type="number" id="gs-contact-minutes" class="form-control bg-dark text-white border-secondary" value="30" min="1" max="240">
                             </div>
                             <button class="btn btn-outline-info w-100 py-2" data-action="run-ground-scenario">
-                                <i class="fas fa-play me-2"></i>Senaryoyu Çalıştır
+                                Senaryoyu Çalıştır
                             </button>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <h6 class="text-uppercase small opacity-50 mb-3" style="letter-spacing: 1px;">Senaryo Sonuçları</h6>
+            <h6 class="small opacity-50 mb-3">Senaryo Sonuçları</h6>
             <div class="row g-4">
                 <div class="col-md-3">
-                    <div class="card-glass p-3 text-center h-100">
-                        <div class="small text-uppercase ls-1">
+                    <div class="panel p-3 text-center h-100">
+                        <div class="small ls-1">
                             Temas İhtiyacı
                             <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
                                title="Uydu sayısı × uydu başına günlük temas, seçilen süreye göre."></i>
@@ -591,8 +421,8 @@
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <div class="card-glass p-3 text-center h-100">
-                        <div class="small text-uppercase ls-1">
+                    <div class="panel p-3 text-center h-100">
+                        <div class="small ls-1">
                             Karşılanan
                             <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
                                title="İstasyonların sağlayabileceği en yüksek toplam temas süresi."></i>
@@ -601,8 +431,8 @@
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <div class="card-glass p-3 text-center h-100">
-                        <div class="small text-uppercase ls-1">
+                    <div class="panel p-3 text-center h-100">
+                        <div class="small ls-1">
                             Karşılanamayan
                             <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
                                title="İhtiyacın sağlanamayan yüzdesi ve nedeni."></i>
@@ -612,8 +442,8 @@
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <div class="card-glass p-3 text-center h-100">
-                        <div class="small text-uppercase ls-1">
+                    <div class="panel p-3 text-center h-100">
+                        <div class="small ls-1">
                             Açığı Yarılamak İçin
                             <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
                                title="Karşılanamayan ihtiyacı yarıya indirmek için eklenmesi gereken istasyon sayısı."></i>
@@ -624,11 +454,11 @@
             </div>
             <div class="small opacity-75 mb-4 mt-2" id="gs-extra-stations-note"></div>
 
-            <div class="card-glass">
-                <div class="card-header-glass d-flex justify-content-between align-items-center">
-                    <span><i class="fas fa-chart-bar me-2"></i>Senaryo Karşılaştırması (3/10/30/80 Uydu × 1/2/3 İstasyon)</span>
+            <div class="panel">
+                <div class="panel-head d-flex justify-content-between align-items-center">
+                    <span>Senaryo Karşılaştırması (3/10/30/80 Uydu × 1/2/3 İstasyon)</span>
                     <button class="btn btn-sm btn-outline-success" data-action="run-ground-scenario-grid">
-                        <i class="fas fa-th me-2"></i>Tüm Senaryoları Çalıştır
+                        Tüm Senaryoları Çalıştır
                     </button>
                 </div>
                 <div class="card-body">
@@ -659,41 +489,23 @@
             </div>
         </div>
 
-        <div id="maintenance-analysis" class="content-section d-none animate__animated animate__fadeIn">
-            <h3 class="mb-2 fw-light"><i class="fas fa-wrench text-warning me-2"></i>Bakım Etki Analizi</h3>
-
-            <button class="explainer-toggle mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#maint-explainer" aria-expanded="false">
-                <span><i class="fas fa-lightbulb me-2"></i>Bu sayfa ne anlatıyor?</span>
-                <i class="fas fa-chevron-down chevron"></i>
-            </button>
-            <div class="collapse explainer-body mb-4" id="maint-explainer">
-                <ul class="small opacity-90 mb-0" style="line-height: 1.7;">
-                    <li><strong>Amaç:</strong> Bir yer istasyonunda planlanan bakım çalışması (anten söküm, yazılım güncellemesi vb.) hangi uydu geçişlerini kaybettirir?
-                        Sistem, 7 günlük ufku 30 dakikalık adımlarla tarayarak her olası bakım zaman aralığının "operasyonel maliyetini" hesaplar.</li>
-                    <li><strong>Maliyet Puanı:</strong> Kayıp geçişlerin <code>süre × uydu ağırlığı</code> toplamıdır. Uydu ağırlığı, TLE'deki B* sürükleme terimi ve
-                        yörünge yüksekliğinden türetilen tahmini yörünge ömrüne bağlıdır: &lt;180 gün → 3.0, 180–365 gün → 2.0, &gt;365 gün → 1.0.</li>
-                    <li><strong>B* Regresyonu:</strong> B* (atmosferik sürükleme katsayısı) tek bir TLE anlık görüntüsünden değil, <code>tle_history</code> tablosundaki
-                        geçmiş kayıtlara doğrusal regresyon uygulanarak hesaplanır. B*'ın zamanla yükselme trendi, uydunun tahmin edilenden daha hızlı
-                        bozunduğunu gösterir; bu durum ağırlığı artırır ve o uyduyla ilgili geçiş pencerelerine daha yüksek öncelik tanır.
-                        En az 3 geçmiş kayıt bulunan uydularda regresyon devreye girer; yetersiz geçmiş varsa mevcut TLE anlık değeri kullanılır.</li>
-                    <li><strong>En İyi Zaman Aralıkları:</strong> Bakımı burada yapın — kaybedilen geçiş sayısı ve toplam ağırlıklı temas süresi en düşük. Öneriler birbiriyle çakışmaz; uzun bakımlarda üçten az olabilir.</li>
-                    <li><strong>En Kötü Zaman Aralıkları:</strong> Bu saatlerde anten çevrimdışı olmaz — çok sayıda yüksek öncelikli geçiş kaybedilir.</li>
-                    <li><strong>Uydu Ağırlık Detayları:</strong> Sonuçların altındaki tabloda her uydunun etkin B* değeri, tahmini ömrü, ağırlığı ve B* kaynağı
-                        (regresyon mu, anlık TLE mi) görülebilir.</li>
-                </ul>
+        <div id="maintenance-analysis" class="content-section d-none">
+            <div class="page-head">
+                <h1>Bakım</h1>
+                <button type="button" class="help-button" data-help="maintenance-analysis">Bu sayfa nasıl çalışır?</button>
+                <div class="page-actions"></div>
             </div>
-
             <div class="row g-4">
 
                 <div class="col-lg-4">
-                    <div class="card-glass h-100">
-                        <div class="card-header-glass">
-                            <span><i class="fas fa-sliders-h me-2"></i>Analiz Parametreleri</span>
+                    <div class="panel h-100">
+                        <div class="panel-head">
+                            <span>Analiz Parametreleri</span>
                         </div>
                         <div class="card-body d-flex flex-column gap-3">
 
                             <div>
-                                <label class="form-label small text-uppercase opacity-75" style="letter-spacing:1px;">İstasyon</label>
+                                <label class="form-label small opacity-75">İstasyon</label>
                                 <select id="maint-station" class="form-select bg-dark text-white border-secondary">
                                     <option value="Ankara">Ankara (39.93°N, 32.86°E · 900 m)</option>
                                     <option value="Konya">Konya (37.87°N, 32.49°E · 1000 m)</option>
@@ -701,7 +513,7 @@
                             </div>
 
                             <div>
-                                <label class="form-label small text-uppercase opacity-75" style="letter-spacing:1px;">
+                                <label class="form-label small opacity-75">
                                     Bakım Süresi (Saat)
                                     <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
                                        title="Antenin çevrimdışı olacağı süre. Maksimum 72 saat."></i>
@@ -711,13 +523,13 @@
                             </div>
 
                             <div>
-                                <label class="form-label small text-uppercase opacity-75" style="letter-spacing:1px;">İş Emri Türü</label>
+                                <label class="form-label small opacity-75">İş Emri Türü</label>
                                 <input type="text" id="maint-work-order" class="form-control bg-dark text-white border-secondary"
                                        value="ANTENNA_MAINTENANCE" placeholder="Örn: LNB_REPLACEMENT">
                             </div>
 
                             <div>
-                                <label class="form-label small text-uppercase opacity-75" style="letter-spacing:1px;">
+                                <label class="form-label small opacity-75">
                                     Analiz Edilecek Uydu Sayısı
                                     <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
                                        title="Daha fazla uydu → daha kapsamlı analiz, fakat hesaplama süresi artar (~20 uydu için ≈10 sn)."></i>
@@ -727,7 +539,7 @@
                             </div>
 
                             <button class="btn btn-warning py-3 mt-auto fw-bold" data-action="analyze-maintenance">
-                                <i class="fas fa-search-location fa-lg me-2"></i>Bakım Etkisini Analiz Et
+                                Bakım Etkisini Analiz Et
                             </button>
                         </div>
                     </div>
@@ -735,12 +547,11 @@
 
                 <div class="col-lg-8">
 
-                    <div id="maint-empty" class="card-glass p-5 text-center">
-                        <i class="fas fa-wrench fa-3x opacity-25 mb-3 d-block"></i>
-                        <p class="opacity-50 mb-0">Analizi başlatmak için sol taraftaki formu doldurun ve <strong>"Bakım Etkisini Analiz Et"</strong> butonuna tıklayın.</p>
+                    <div id="maint-empty" class="panel p-5 text-center">
+                                                <p class="opacity-50 mb-0">Analizi başlatmak için sol taraftaki formu doldurun ve <strong>"Bakım Etkisini Analiz Et"</strong> butonuna tıklayın.</p>
                     </div>
 
-                    <div id="maint-loading" class="card-glass p-5 text-center d-none">
+                    <div id="maint-loading" class="panel p-5 text-center d-none">
                         <div class="spinner-border text-warning mb-3" style="width:3rem;height:3rem;" role="status"></div>
                         <h5 class="text-warning fw-light mb-1">7 günlük geçiş pencereleri hesaplanıyor…</h5>
                         <p class="small opacity-50 mb-0">SGP4 propagasyonu + B* ağırlık analizi + 300+ aday pencere puanlaması</p>
@@ -750,31 +561,31 @@
 
                         <div class="row g-3 mb-4">
                             <div class="col-sm-4">
-                                <div class="card-glass p-3 text-center">
-                                    <div class="small text-uppercase opacity-60" style="letter-spacing:1px;">Toplam Geçiş</div>
+                                <div class="panel p-3 text-center">
+                                    <div class="small opacity-60">Toplam Geçiş</div>
                                     <div class="h3 fw-bold text-white my-1" id="maint-stat-passes">--</div>
                                     <div class="small opacity-50">7 günlük periyot</div>
                                 </div>
                             </div>
                             <div class="col-sm-4">
-                                <div class="card-glass p-3 text-center">
-                                    <div class="small text-uppercase opacity-60" style="letter-spacing:1px;">Toplam Temas</div>
+                                <div class="panel p-3 text-center">
+                                    <div class="small opacity-60">Toplam Temas</div>
                                     <div class="h3 fw-bold text-info my-1" id="maint-stat-contact">--</div>
                                     <div class="small opacity-50">dakika</div>
                                 </div>
                             </div>
                             <div class="col-sm-4">
-                                <div class="card-glass p-3 text-center">
-                                    <div class="small text-uppercase opacity-60" style="letter-spacing:1px;">Değerlendirilen Aralık</div>
+                                <div class="panel p-3 text-center">
+                                    <div class="small opacity-60">Değerlendirilen Aralık</div>
                                     <div class="h3 fw-bold text-warning my-1" id="maint-stat-windows">--</div>
                                     <div class="small opacity-50" id="maint-stat-compute">--</div>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="card-glass mb-4" style="border:1px solid rgba(10,255,96,0.25);">
-                            <div class="card-header-glass" style="color: var(--accent-green);">
-                                <span><i class="fas fa-check-circle me-2"></i>En İyi Zaman Aralıkları — Bakımı Burada Planlayın</span>
+                        <div class="panel mb-4">
+                            <div class="panel-head">
+                                <span>En İyi Zaman Aralıkları — Bakımı Burada Planlayın</span>
                             </div>
                             <div class="card-body p-0">
                                 <div class="table-responsive">
@@ -794,9 +605,9 @@
                             </div>
                         </div>
 
-                        <div class="card-glass" style="border:1px solid rgba(255,42,42,0.25);">
-                            <div class="card-header-glass text-danger">
-                                <span><i class="fas fa-ban me-2"></i>En Kötü Zaman Aralıkları — Bu Saatlerde Bakım Yapmayın</span>
+                        <div class="panel">
+                            <div class="panel-head text-danger">
+                                <span>En Kötü Zaman Aralıkları — Bu Saatlerde Bakım Yapmayın</span>
                             </div>
                             <div class="card-body p-0">
                                 <div class="table-responsive">
@@ -817,13 +628,13 @@
                         </div>
 
                         <div class="mt-3">
-                            <button class="explainer-toggle mb-2" type="button" data-bs-toggle="collapse"
+                            <button class="fold-toggle mb-2" type="button" data-bs-toggle="collapse"
                                     data-bs-target="#maint-weights-collapse" aria-expanded="false">
-                                <span><i class="fas fa-weight-hanging me-2"></i>Uydu Ağırlık Detayları</span>
+                                <span>Uydu Ağırlık Detayları</span>
                                 <i class="fas fa-chevron-down chevron"></i>
                             </button>
                             <div class="collapse" id="maint-weights-collapse">
-                                <div class="card-glass" style="border:1px solid rgba(255,255,255,0.08);">
+                                <div class="panel">
                                     <div class="card-body p-0">
                                         <div class="table-responsive">
                                             <table class="table table-space table-hover align-middle mb-0 small">
@@ -851,43 +662,32 @@
             </div>
         </div>
 
-        <footer class="mt-auto pt-3 pb-2 animate__animated animate__fadeInUp">
-            <div class="card-glass p-3 footer-glass">
-                <div class="row align-items-center justify-content-between">
-
-                    <div class="col-auto ps-4">
-                        <div class="d-flex align-items-center small">
-                            <i class="fas fa-satellite-dish me-2 text-info opacity-75"></i>
-                            <span> <strong class="text-white" style="letter-spacing: 1px;"> &copy; 2025-2026 ASTM Prototip </strong></span>
-                        </div>
-                    </div>
-
-                    <div class="col-auto pe-4">
-                        <div class="font-mono small text-secondary opacity-75 d-flex align-items-center" style="font-size: 0.75rem;">
-                            <a href="https://github.com/sebnembasak/astm-prototype" target="_blank" rel="noopener"
-                               class="text-secondary me-3" title="GitHub Repository" data-bs-toggle="tooltip">
-                                <i class="fab fa-github fa-lg"></i>
-                            </a>
-                            <a href="https://www.linkedin.com/in/sebnembasak1" target="_blank" rel="noopener"
-                               class="text-secondary me-3" title="LinkedIn" data-bs-toggle="tooltip">
-                                <i class="fab fa-linkedin fa-lg"></i>
-                            </a>
-                            <span class="text-white fw-bold me-3">Şebnem Başak</span>
-                            <span class="border-start border-secondary ps-3" title="Sürüm" data-bs-toggle="tooltip" id="app-version"></span>
-                        </div>
-                    </div>
-
-                </div>
-            </div>
+        <footer class="app-footer">
+            <span>© 2025–2026 ASTM Prototip</span>
+            <span id="app-version"></span>
+            <a href="https://github.com/sebnembasak/astm-prototype" target="_blank" rel="noopener">GitHub</a>
+            <a href="https://www.linkedin.com/in/sebnembasak1" target="_blank" rel="noopener">Şebnem Başak</a>
         </footer>
+    </div>
+
+    <div class="modal fade" id="helpModal" tabindex="-1" aria-labelledby="help-title">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="help-title"></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body" id="help-body"></div>
+            </div>
+        </div>
     </div>
 
     <div class="modal fade" id="maneuverModal" tabindex="-1">
         <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content" style="background: #1e293b; color: white; border: 1px solid #475569;">
+            <div class="modal-content">
                 <div class="modal-header border-secondary">
-                    <h5 class="modal-title"><i class="fas fa-rocket text-warning me-2"></i>Kaçınma Manevrası</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    <h5 class="modal-title">Kaçınma Manevrası</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
                     <div class="row g-3">
@@ -896,14 +696,14 @@
                             <div class="mb-2"><span class="small d-block">Birincil Uydu</span><span id="m-sat1" class="fw-bold"></span></div>
                             <div class="mb-2"><span class="small d-block">İkincil Uydu</span><span id="m-sat2" class="fw-bold"></span></div>
                             <div class="mb-2"><span class="small d-block">Zaman (TCA)</span><span id="m-tca" class="text-warning font-mono"></span></div>
-                            <div class="mb-2"><span class="small d-block">Mevcut Mesafe</span><span id="m-miss" class="text-danger fw-bold fs-4"></span> km</div>
+                            <div class="mb-2"><span class="small d-block">Mevcut Mesafe</span><span id="m-miss" class="text-danger fw-bold fs-4"></span></div>
                         </div>
                         <div class="col-md-6">
                             <h6 class="text-info border-bottom border-secondary pb-2">Çözüm Hesapla</h6>
                             <label class="form-label small">Hedef Güvenli Mesafe (km):</label>
                             <input type="number" id="target-miss" class="form-control bg-dark text-white border-secondary mb-3" value="2.0" min="0.1" max="100" step="0.1">
                             <button class="btn btn-warning w-100 py-2" data-action="calculate-maneuver">
-                                <i class="fas fa-calculator me-2"></i>Delta-V Hesapla
+                                Delta-V Hesapla
                             </button>
                         </div>
                     </div>
@@ -915,6 +715,7 @@
                             <div><div class="small">Çarpışma Olasılığı</div><div class="fw-bold text-white font-mono" id="res-pc"></div></div>
                         </div>
                         <div id="res-msg" class="text-center small"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -922,10 +723,10 @@
 
     <div class="modal fade" id="apiKeyModal" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered">
-            <form class="modal-content" id="apiKeyForm" style="background: #1e293b; color: white; border: 1px solid #475569;">
+            <form class="modal-content" id="apiKeyForm">
                 <div class="modal-header border-secondary">
-                    <h5 class="modal-title"><i class="fas fa-key text-warning me-2"></i>API Anahtarı</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    <h5 class="modal-title">API Anahtarı</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
                     <p class="small text-secondary mb-2" id="apiKeyMessage"></p>
@@ -943,7 +744,5 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
     <script type="module" src="assets/js/main.js"></script>
-
-
 </body>
 </html>

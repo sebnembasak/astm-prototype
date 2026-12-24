@@ -33,7 +33,7 @@ async function loadManeuverEvents(page = currentPage) {
             const conf = (ev.confidence * 100).toFixed(0);
 
             return html`
-                <tr class="animate__animated animate__fadeIn">
+                <tr>
                     <td>
                         <div class="fw-bold">${ev.sat_name}</div>
                         <div class="small font-mono">${ev.norad_id}</div>

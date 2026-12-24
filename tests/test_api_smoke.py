@@ -1,5 +1,8 @@
 """Every endpoint answers a realistic request over a populated catalogue."""
 
+from datetime import datetime, timezone
+
+import numpy as np
 import pytest
 from fastapi.routing import APIRoute
 
@@ -8,6 +11,7 @@ from backend.models.db import connection
 from backend.repositories import intelligence
 from ingest.tle_fetcher import save_tles
 from main import create_app
+from processing.propagator import propagate, tle_to_satrec
 from processing.timeutil import utc_now
 from service.purpose_model import PurposeModel, save_model
 from tests.tle_samples import GOES_16, ISS, ISS_EPOCH, with_elements, with_norad_id
@@ -28,6 +32,10 @@ REQUESTS = {
     ("GET", "/tle/{norad_id}"): ("/tle/25544", None, {"norad_id", "sat_name", "line1", "line2"}),
     ("GET", "/orbit/propagate/{norad_id}"): (
         "/orbit/propagate/25544?duration_minutes=2&step_seconds=60", None, {"lat", "lon"},
+    ),
+    ("GET", "/orbit/states"): ("/orbit/states?time=2026-07-01T06:00:00Z", None, None),
+    ("GET", "/conjunctions/alerts/{alert_id}/encounter"): (
+        "/conjunctions/alerts/1/encounter", None, {"miss_sigma_km", "objects"},
     ),
     ("GET", "/conjunctions/alerts"): ("/conjunctions/alerts?type=DOCKING", None, {"items", "total"}),
     ("GET", "/conjunctions/alerts/{alert_id}/cdm"): ("/conjunctions/alerts/1/cdm", None, None),
@@ -138,6 +146,15 @@ def test_every_background_operation_returns_its_result(populated_client, run_job
         assert job["status"] == "succeeded", (path, job["error"])
         result = job["result"]
         assert expected <= set(result[0] if isinstance(result, list) else result), path
+
+
+def test_catalogue_states_match_the_propagator(populated_client):
+    response = populated_client.get("/orbit/states", params={"time": "2026-07-01T06:00:00Z"})
+
+    states = np.frombuffer(response.content, "<f4").reshape(-1, 8)
+    (iss,) = states[states[:, 0] == 25544]
+    r_km, v_km_s = propagate(tle_to_satrec(*ISS[1:]), datetime(2026, 7, 1, 6, tzinfo=timezone.utc))
+    assert iss[2:] == pytest.approx([*r_km, *v_km_s], rel=1e-6)
 
 
 def test_alerts_identify_satellites_by_norad_id(populated_client):

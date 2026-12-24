@@ -1,4 +1,5 @@
 import logging
+from datetime import timedelta
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from sgp4.api import Satrec
@@ -17,6 +18,9 @@ from processing.orbital_elements import MeanElements
 from processing.propagator import tle_to_satrec
 
 logger = logging.getLogger(__name__)
+
+# SGP4 errors grow by kilometres per day in LEO, past the distances screened for.
+MAX_TLE_AGE = timedelta(days=3)
 
 
 class CatalogueSatellite(NamedTuple):
@@ -104,6 +108,11 @@ class TleService:
         """Return the number of catalogued objects."""
         with connection() as conn:
             return satellites.count(conn)
+
+    def get_revision(self) -> Tuple[int, Optional[str]]:
+        """Return a value that changes whenever the catalogue is refreshed."""
+        with connection() as conn:
+            return satellites.revision(conn)
 
     def search_satellites(self, query: str, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
         """Case-insensitive substring search on satellite names."""

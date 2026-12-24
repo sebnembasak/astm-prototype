@@ -4,7 +4,7 @@ import { chartAxis, chartOptions } from '../charts.js';
 import { html } from '../format.js';
 import { registerJob, startJob } from '../jobs.js';
 import { onSectionShown } from '../navigation.js';
-import { NEON_COLORS, showError } from '../ui.js';
+import { SERIES_COLORS, showError } from '../ui.js';
 
 let gsMap;
 let scenarioChart = null;
@@ -16,7 +16,7 @@ async function initGroundStationMap() {
         const stations = await apiJson('/ground-scheduling/candidate-stations');
         stations.forEach(s => {
             L.circleMarker([s.lat_deg, s.lon_deg], {
-                radius: 7, color: '#00f3ff', fillColor: '#00f3ff', fillOpacity: 0.6, weight: 2
+                radius: 7, color: SERIES_COLORS[0], fillColor: SERIES_COLORS[0], fillOpacity: 0.6, weight: 2
             }).addTo(gsMap).bindPopup(html`<strong>${s.name}</strong><br>Yer İstasyonu (Aday)`.toString());
         });
     } catch (e) {
@@ -29,7 +29,7 @@ async function initGroundStationMap() {
             try {
                 const [position] = await apiJson(`/orbit/propagate/${sat.norad_id}?duration_minutes=1&step_seconds=60`);
                 L.circleMarker([position.lat, position.lon], {
-                    radius: 3, color: '#0aff60', fillColor: '#0aff60', fillOpacity: 0.8, weight: 1
+                    radius: 3, color: SERIES_COLORS[2], fillColor: SERIES_COLORS[2], fillOpacity: 0.8, weight: 1
                 }).addTo(gsMap).bindPopup(html`<strong>${sat.sat_name}</strong><br>Uydu`.toString());
             } catch (e) {
                 if (e.status !== 422) throw e;  // 422: the orbit cannot be propagated to now.
@@ -124,8 +124,8 @@ function renderGroundScenarioChart(results) {
             const match = results.find(r => r.num_satellites === satCount && r.num_stations === stationCount);
             return match ? match.unmet_pct : null;
         }),
-        backgroundColor: NEON_COLORS[idx % NEON_COLORS.length],
-        borderColor: NEON_COLORS[idx % NEON_COLORS.length],
+        backgroundColor: SERIES_COLORS[idx % SERIES_COLORS.length],
+        borderColor: SERIES_COLORS[idx % SERIES_COLORS.length],
         borderWidth: 1
     }));
 

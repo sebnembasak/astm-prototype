@@ -2,7 +2,7 @@ import { apiJson } from '../api.js';
 import { createMap } from '../base_map.js';
 import { formatUtcTime, html } from '../format.js';
 import { onSectionShown, showSection } from '../navigation.js';
-import { NEON_COLORS, showError, showLoading, showNotice } from '../ui.js';
+import { PAIR_COLORS, SERIES_COLORS, showError, showLoading, showNotice } from '../ui.js';
 
 const PATH_RETRY_MS = 30000;
 
@@ -164,7 +164,7 @@ async function addSatelliteToMap(id, name, forcedColor = null) {
 
     showLoading(true, "Yörünge hesaplanıyor...");
     try {
-        const color = forcedColor || NEON_COLORS[colorCounter % NEON_COLORS.length];
+        const color = forcedColor || SERIES_COLORS[colorCounter % SERIES_COLORS.length];
         colorCounter++;
 
         const meta = await apiJson(`/tle/${id}`);
@@ -277,7 +277,7 @@ function updateActiveSatList() {
     ids.forEach(id => {
         const sat = activeLayers[id];
         const div = document.createElement('div');
-        div.className = 'active-sat-item animate__animated animate__fadeIn';
+        div.className = 'active-sat-item';
         div.style.borderLeftColor = sat.color;
         div.innerHTML = html`
             <div class="active-sat-select">
@@ -299,7 +299,6 @@ function showSatDetails(id) {
 
     const panel = document.getElementById('sat-details-panel');
     panel.classList.remove('d-none');
-    panel.classList.add('animate__animated', 'animate__fadeInUp');
 
     document.getElementById('detail-name').innerText = sat.meta.sat_name;
     document.getElementById('detail-name').style.color = sat.color;
@@ -314,8 +313,8 @@ export async function visualizeConjunction(sat1Id, sat1Name, sat2Id, sat2Name, t
     showLoading(true, "Çarpışma Senaryosu Oluşturuluyor...");
 
     try {
-        await addSatelliteToMap(sat1Id, sat1Name, '#00f3ff');
-        await addSatelliteToMap(sat2Id, sat2Name, '#ff0055');
+        await addSatelliteToMap(sat1Id, sat1Name, PAIR_COLORS[0]);
+        await addSatelliteToMap(sat2Id, sat2Name, PAIR_COLORS[1]);
         if (!activeLayers[sat1Id] || !activeLayers[sat2Id]) return;  // The failure is already shown.
         const tcaTime = new Date(tcaStr).getTime();
 
@@ -339,7 +338,7 @@ export async function visualizeConjunction(sat1Id, sat1Name, sat2Id, sat2Name, t
             });
 
             L.marker([closestPoint.lat, closestPoint.lon], {icon: dangerIcon}).addTo(map)
-                .bindPopup(`<strong class="text-danger">TAHMİNİ ÇARPIŞMA NOKTASI</strong><br>TCA: ${formatUtcTime(tcaStr)} UTC`)
+                .bindPopup(`<strong class="text-danger">En yakın geçiş</strong><br>TCA: ${formatUtcTime(tcaStr)} UTC`)
                 .openPopup();
 
             map.setView([closestPoint.lat, closestPoint.lon], 4);

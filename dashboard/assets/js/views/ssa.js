@@ -6,11 +6,11 @@ import { onSectionShown } from '../navigation.js';
 import { PAGE_LIMIT, percentBar, renderPagination, showError, showTableMessage } from '../ui.js';
 
 const ORBIT_REGIMES = {
-    VLEO: { name: "VLEO - Çok Alçak Yörünge", color: "#ff0055", icon: "fa-meteor" },
-    LEO: { name: "LEO - Alçak Yörünge", color: "#00f3ff", icon: "fa-layer-group" },
-    MEO: { name: "MEO - Orta Yörünge", color: "#ffae00", icon: "fa-satellite-dish" },
-    GEO: { name: "GEO - Yer Eşzamanlı Yörünge", color: "#bc13fe", icon: "fa-broadcast-tower" },
-    HEO: { name: "HEO - Yüksek Eliptik Yörünge", color: "#0aff60", icon: "fa-shield-alt" },
+    VLEO: { name: "VLEO - Çok Alçak Yörünge", color: "#e08e6d", icon: "fa-meteor" },
+    LEO: { name: "LEO - Alçak Yörünge", color: "#7fb2d9", icon: "fa-layer-group" },
+    MEO: { name: "MEO - Orta Yörünge", color: "#ffc24d", icon: "fa-satellite-dish" },
+    GEO: { name: "GEO - Yer Eşzamanlı Yörünge", color: "#c49bd6", icon: "fa-broadcast-tower" },
+    HEO: { name: "HEO - Yüksek Eliptik Yörünge", color: "#8fc79a", icon: "fa-shield-alt" },
     OTHER: { name: "Diğer", color: "#888888", icon: "fa-question" }
 };
 
@@ -75,7 +75,7 @@ async function fetchAndRenderSSAResults(page = currentPage) {
             const conf = (item.confidence * 100).toFixed(1);
 
             return html`
-                <tr class="animate__animated animate__fadeIn">
+                <tr>
                     <td>
                         <div class="fw-bold text-white">
                             <i class="fas ${item.is_anomaly ? 'fa-exclamation-triangle text-danger' : 'fa-check text-success'} me-2"></i>
@@ -189,9 +189,9 @@ export async function loadPerformanceReport() {
                         data.classification_report['macro avg'].recall,
                         data.classification_report['macro avg'].precision
                     ],
-                    backgroundColor: 'rgba(0, 243, 255, 0.2)',
-                    borderColor: '#00f3ff',
-                    pointBackgroundColor: '#00f3ff',
+                    backgroundColor: 'rgba(127, 178, 217, 0.2)',
+                    borderColor: '#7fb2d9',
+                    pointBackgroundColor: '#7fb2d9',
                     borderWidth: 2
                 }]
             },
@@ -213,8 +213,8 @@ export async function loadPerformanceReport() {
             const label = name => html`<th title="${name}">${name.length > 5 ? `${name.slice(0, 5)}.` : name}</th>`;
             const cell = (count, isCorrect, rowMax) => {
                 const strength = count / rowMax;
-                const background = isCorrect ? `rgba(0, 243, 255, ${0.1 + strength * 0.6})`
-                    : count > 0 ? `rgba(255, 0, 85, ${0.1 + strength * 0.3})` : 'transparent';
+                const background = isCorrect ? `rgba(127, 178, 217, ${0.1 + strength * 0.6})`
+                    : count > 0 ? `rgba(226, 80, 63, ${0.1 + strength * 0.3})` : 'transparent';
                 return html`<td class="${isCorrect ? 'correct' : ''} ${count ? '' : 'empty'}" style="background: ${background}">${count}</td>`;
             };
             cmContainer.innerHTML = html`

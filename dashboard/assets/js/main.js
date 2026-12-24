@@ -1,7 +1,9 @@
+import { calculateManeuver } from './encounter_actions.js';
+import { openHelp } from './help.js';
 import { resumeJobs } from './jobs.js';
 import { showSection } from './navigation.js';
-import { calculateManeuver, loadAlerts, runScreening, switchAlertType } from './views/conjunctions.js';
-import { loadAppVersion, loadDashboardStats } from './views/dashboard.js';
+import { loadAlerts, runScreening, switchAlertType } from './views/conjunctions.js';
+import { loadAppVersion, showDashboard } from './views/dashboard.js';
 import { runGroundScenario, runGroundScenarioGrid } from './views/ground_stations.js';
 import { runMaintenanceAnalysis } from './views/maintenance.js';
 import { runManeuverDetection } from './views/maneuvers.js';
@@ -31,6 +33,9 @@ for (const [action, handler] of Object.entries(ACTIONS)) {
 document.querySelectorAll('.nav-item').forEach(item => {
     item.addEventListener('click', () => showSection(item.dataset.section));
 });
+document.querySelectorAll('[data-help]').forEach(button => {
+    button.addEventListener('click', () => openHelp(button.dataset.help));
+});
 document.querySelectorAll('[data-alert-type]').forEach(input => {
     input.addEventListener('change', () => switchAlertType(input.dataset.alertType));
 });
@@ -40,6 +45,6 @@ document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootst
 
 initMap();
 loadAppVersion();
-loadDashboardStats();
+showDashboard();
 loadSatellites();
 resumeJobs();

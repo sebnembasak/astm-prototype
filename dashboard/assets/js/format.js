@@ -34,6 +34,20 @@ export function formatProbability(value) {
     return html`${mantissa.replace('.', ',')}×10<sup>${exponent}</sup>`;
 }
 
+/** Collision probability as odds with two significant digits, e.g. "1 / 530". */
+export function formatOdds(value) {
+    if (value === null) return '—';
+    if (value < 1e-10) return '1 / 10 milyardan az';
+    return `1 / ${Number((1 / value).toPrecision(2)).toLocaleString('tr-TR')}`;
+}
+
+/** Distance in km, or in metres below one kilometre. */
+export function formatDistance(km) {
+    return km < 1
+        ? `${Math.round(km * 1000)} m`
+        : `${km.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km`;
+}
+
 /** Timestamps are shown in UTC everywhere; the caller labels them as such. */
 export function formatUtcDateTime(value) {
     return new Date(value).toLocaleString('tr-TR', { timeZone: 'UTC' });

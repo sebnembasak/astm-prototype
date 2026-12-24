@@ -1,11 +1,11 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import List
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from backend.api.dependencies import ServicesDep
-from processing.timeutil import utc_now
+from processing.timeutil import as_utc, utc_now
 
 MAX_DURATION_MINUTES = 1440
 MAX_STEP_SECONDS = 3600
@@ -41,3 +41,14 @@ def propagate_satellite_path(
     end = now + timedelta(minutes=duration_minutes)
 
     return services.propagation.propagate_satellite(norad_id, now, end, step_seconds)
+
+
+@router.get("/states", response_class=Response)
+def catalogue_states(services: ServicesDep, time: datetime):
+    """States of every object with a recent TLE, as rows of eight little-endian 32-bit floats.
+
+    Columns: NORAD id, orbit regime (VLEO, LEO, MEO, GEO, HEO, OTHER as 0-5),
+    TEME position (km) and velocity (km/s).
+    """
+    states = services.propagation.catalogue_states(as_utc(time))
+    return Response(states.astype("<f4").tobytes(), media_type="application/octet-stream")

@@ -8,19 +8,20 @@ from sgp4.api import Satrec
 from backend.models.db import connection
 from backend.repositories import conjunctions, satellites
 from processing.cdm import CdmObject, format_cdm, message_id
+from processing.collision_probability import COMBINED_RADIUS_KM, miss_distance_sigma, tle_position_covariance
 from processing.conjunction import MONITORING_THRESHOLD_KM, Conjunction, assess_pair
-from processing.propagator import propagate, tle_to_satrec
+from processing.coord_utils import teme_to_geodetic
+from processing.propagator import propagate, propagate_grid, tle_age_days, tle_to_satrec
 from processing.pruner import find_candidates
 from processing.timeutil import parse_utc, utc_now
 from service.errors import AlertNotFoundError, OutdatedAlertError, StaleCatalogueError
-from service.tle_service import TleService
+from service.tle_service import MAX_TLE_AGE, TleService
 
 logger = logging.getLogger(__name__)
 
-# SGP4 errors grow by kilometres per day in LEO, past the distances screened for.
-MAX_TLE_AGE = timedelta(days=3)
 # The stored TCA has microsecond precision, which is centimetres of relative motion.
-CDM_MISS_TOLERANCE_KM = 0.001
+MISS_TOLERANCE_KM = 0.001
+ORBIT_PATH_POINTS = 181
 ALWAYS_SAVED_EVENT_TYPES = frozenset({"DOCKING", "FORMATION", "GEO_NEIGHBOR"})
 
 
@@ -133,26 +134,74 @@ class ConjunctionService:
             AlertNotFoundError: If the alert does not exist.
             OutdatedAlertError: If the current TLEs no longer reproduce the alert.
         """
+        alert, tca, (object1, object2), _ = self._reproduce(alert_id)
+        created_at = parse_utc(alert["created_at"])
+        return (
+            message_id(object1.norad_id, object2.norad_id, created_at),
+            format_cdm(object1, object2, tca, created_at, alert["collision_probability"]),
+        )
+
+    def get_encounter(self, alert_id: int) -> Dict[str, Any]:
+        """Geometry and assumed uncertainty of a stored alert, with both orbits.
+
+        Raises:
+            AlertNotFoundError: If the alert does not exist.
+            OutdatedAlertError: If the current TLEs no longer reproduce the alert.
+        """
+        alert, tca, objects, satrecs = self._reproduce(alert_id)
+        ages = [tle_age_days(satrec, tca) for satrec in satrecs]
+        covariance = sum(tle_position_covariance(o.r_km, o.v_km_s, age) for o, age in zip(objects, ages))
+        _, _, altitudes_km = teme_to_geodetic(np.array([[o.r_km] for o in objects]), [tca])
+        return {
+            "id": alert_id,
+            "miss_sigma_km": miss_distance_sigma(objects[1].r_km - objects[0].r_km, covariance),
+            "combined_radius_km": COMBINED_RADIUS_KM,
+            "objects": [
+                {
+                    "norad_id": item.norad_id,
+                    "name": item.name,
+                    "altitude_km": float(altitude_km),
+                    "tle_age_days": abs(age),
+                    "orbit_km": self._orbit_path(satrec, tca),
+                }
+                for item, satrec, age, (altitude_km,) in zip(objects, satrecs, ages, altitudes_km)
+            ],
+        }
+
+    @staticmethod
+    def _orbit_path(satrec: Satrec, time: datetime) -> List[List[float]]:
+        """TEME positions (km) over one revolution centred on ``time``."""
+        period = timedelta(minutes=2 * np.pi / satrec.no_kozai)
+        times = [time + period * (i / (ORBIT_PATH_POINTS - 1) - 0.5) for i in range(ORBIT_PATH_POINTS)]
+        (positions,), _ = propagate_grid([satrec], times)
+        return positions.round(1).tolist()
+
+    def _reproduce(self, alert_id: int) -> Tuple[Dict[str, Any], datetime, List[CdmObject], List[Satrec]]:
+        """Load an alert and recompute both states at its closest approach.
+
+        Returns:
+            The alert, its closest approach, both objects and their SGP4 records.
+
+        Raises:
+            AlertNotFoundError: If the alert does not exist.
+            OutdatedAlertError: If the current TLEs no longer reproduce the alert.
+        """
         with connection() as conn:
             alert = conjunctions.get_alert(conn, alert_id)
             if alert is None:
                 raise AlertNotFoundError(f"No alert with id {alert_id}")
             rows = [satellites.get(conn, alert[key]) for key in ("sat1_norad_id", "sat2_norad_id")]
 
-        tca, created_at = parse_utc(alert["tca"]), parse_utc(alert["created_at"])
-        object1, object2 = (self._cdm_object(row, tca) for row in rows)
-        miss_km = float(np.linalg.norm(object2.r_km - object1.r_km))
-        if abs(miss_km - alert["miss_distance_km"]) > CDM_MISS_TOLERANCE_KM:
+        tca = parse_utc(alert["tca"])
+        satrecs = [tle_to_satrec(row["line1"], row["line2"]) for row in rows]
+        objects = [self._cdm_object(row, satrec, tca) for row, satrec in zip(rows, satrecs)]
+        miss_km = float(np.linalg.norm(objects[1].r_km - objects[0].r_km))
+        if abs(miss_km - alert["miss_distance_km"]) > MISS_TOLERANCE_KM:
             raise OutdatedAlertError("The current TLEs no longer reproduce the alert")
-
-        return (
-            message_id(object1.norad_id, object2.norad_id, created_at),
-            format_cdm(object1, object2, tca, created_at, alert["collision_probability"]),
-        )
+        return alert, tca, objects, satrecs
 
     @staticmethod
-    def _cdm_object(row: Dict[str, Any], tca: datetime) -> CdmObject:
-        satrec = tle_to_satrec(row["line1"], row["line2"])
+    def _cdm_object(row: Dict[str, Any], satrec: Satrec, tca: datetime) -> CdmObject:
         r_km, v_km_s = propagate(satrec, tca)
         return CdmObject(
             norad_id=row["norad_id"], name=row["sat_name"], international_designator=satrec.intldesg,

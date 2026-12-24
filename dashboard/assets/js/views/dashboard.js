@@ -1,54 +1,301 @@
 import { apiJson } from '../api.js';
-import { formatUtcTime, html, PC_ACTION } from '../format.js';
-import { showTableMessage } from '../ui.js';
+import { downloadCdm, openManeuverModal } from '../encounter_actions.js';
+import { Ephemeris, positionOf } from '../ephemeris.js';
+import {
+    formatDistance, formatOdds, formatProbability, formatUtcDateTime, formatUtcTime, html, PC_ACTION, PC_WATCH,
+} from '../format.js';
+import { onSectionShown } from '../navigation.js';
+import { drawTimeline, timeAt } from '../timeline.js';
+import { showError } from '../ui.js';
+
+const LISTED_EVENTS = 500;
+const LISTED_ROWS = 60;
+const LOOK_AHEAD_MS = 2 * 3600 * 1000;  // Period covered by a screening
+const APPROACH_MS = 9 * 60 * 1000;
+const FLARE_MS = 5 * 60 * 1000;
+const NEAR_MS = 45 * 1000;
+const SPEEDS = [1, 60, 300];
+const SEEK_MS = 60 * 1000;
+
+const $ = id => document.getElementById(id);
+const section = $('dashboard');
+const ephemeris = new Ephemeris(error => showError('Uydu konumları alınamadı', error));
+
+let globe = null;
+let globeModule = null;
+let events = [];
+let windowStart = Date.now();
+let windowEnd = windowStart + LOOK_AHEAD_MS;
+let clock = Date.now();
+let speed = 60;
+let isPlaying = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let selected = null;
+let stopAt = null;
+let group = null;
+let lastFrame = 0;
 
 export async function loadAppVersion() {
     try {
         const { version } = await apiJson('/health');
-        document.getElementById('app-version').innerText = `v${version}`;
-    } catch(e) { console.error("Sürüm bilgisi alınamadı:", e); }
+        $('app-version').innerText = `v${version}`;
+    } catch (e) {
+        console.error('Sürüm bilgisi alınamadı', e);
+    }
 }
 
+/** Opens the overview for the first time. */
+export async function showDashboard() {
+    await loadDashboardStats();
+    try {
+        // Loaded on demand: the rest of the dashboard also works without WebGL or the 3D library.
+        globeModule = await import('../globe.js');
+        globe = new globeModule.Globe($('globe'));
+        globe.showOverview(clock, true);
+        renderGroups();
+        requestAnimationFrame(tick);
+    } catch (e) {
+        showError('3B görünüm açılamadı', e);
+    }
+}
+
+/** Reads the last screening and restarts the clock. */
 export async function loadDashboardStats() {
     try {
-        const { total } = await apiJson('/maneuver-detection/events?limit=1');
-        document.getElementById('stat-maneuver-count').innerText = total.toLocaleString();
-    } catch (e) {
-        console.error('Manevra sayısı alınamadı', e);
-        document.getElementById('stat-maneuver-count').innerText = "--";
-    }
-
-    try {
-        const { count } = await apiJson('/tle/count');
-        document.getElementById('stat-sat-count').innerText = count.toLocaleString();
-    } catch (e) {
-        console.error('Uydu sayısı alınamadı', e);
-        document.getElementById('stat-sat-count').innerText = "--";
-    }
-
-    try {
-        const [critical, latest] = await Promise.all([
-            apiJson(`/conjunctions/alerts?limit=1&min_probability=${PC_ACTION}`),
-            apiJson('/conjunctions/alerts?limit=5'),
+        const count = probability => apiJson(`/conjunctions/alerts?limit=1&min_probability=${probability}`);
+        const [latest, priority, watched, maneuvers] = await Promise.all([
+            apiJson(`/conjunctions/alerts?limit=${LISTED_EVENTS}`),
+            count(PC_ACTION), count(PC_WATCH), apiJson('/maneuver-detection/events?limit=1'),
         ]);
-        const alerts = latest.items;
-        document.getElementById('stat-alert-count').innerText = critical.total.toLocaleString();
-
-        const tbody = document.getElementById('dashboard-alerts-body');
-        tbody.innerHTML = "";
-        if(alerts.length === 0) {
-            showTableMessage('dashboard-alerts-body', 'Aktif uyarı yok.');
-        } else {
-            tbody.innerHTML = html`${alerts.map(a => html`
-                    <tr>
-                        <td class="text-info">${a.sat1_name}</td>
-                        <td class="text-warning">${a.sat2_name}</td>
-                        <td class="font-mono small">${formatUtcTime(a.tca)}</td>
-                        <td><span class="badge bg-danger">${a.miss_distance_km.toFixed(2)} km</span></td>
-                    </tr>`)}`;
-        }
+        events = latest.items.map(alert => ({ ...alert, time: Date.parse(alert.tca) }));
+        // An encounter can precede the end of the screening that found it.
+        const screenedAt = events.length ? Date.parse(events[0].created_at) : Date.now();
+        const times = events.map(event => event.time);
+        windowStart = Math.min(screenedAt, ...times);
+        windowEnd = Math.max(screenedAt + LOOK_AHEAD_MS, ...times);
+        const isCurrent = Date.now() < windowEnd;
+        clock = isCurrent ? Date.now() : screenedAt;
+        ephemeris.clear();
+        renderSummary({ priority: priority.total, watched: watched.total, total: latest.total, maneuvers: maneuvers.total, isCurrent });
+        select(null);
     } catch (e) {
-        document.getElementById('stat-alert-count').innerText = "--";
-        showTableMessage('dashboard-alerts-body', 'Uyarılar yüklenemedi', e);
+        showError('Durum bilgisi yüklenemedi', e);
     }
 }
+
+function renderSummary({ priority, watched, total, maneuvers, isCurrent }) {
+    const count = value => value.toLocaleString('tr-TR');
+    const hours = [windowStart, windowEnd].map(time => formatUtcTime(time).slice(0, 5)).join('–');
+    // Alerts saved by early versions have no probability.
+    const isRanked = events.some(event => event.collision_probability !== null);
+    $('stat-priority').textContent = count(isRanked ? priority : total);
+    $('stat-label').textContent = isRanked ? 'öncelikli yakınlaşma' : 'yakınlaşma';
+    $('stat-details').textContent = !events.length
+        ? 'Kayıtlı yakınlaşma yok. Taramayı başlatın.'
+        : isRanked
+            ? `${hours} UTC arasında ${count(total)} geçiş, ${count(watched - priority)} tanesi izleniyor. Arşivde ${count(maneuvers)} manevra var.`
+            : `${hours} UTC arası. Bu kayıtlarda çarpışma olasılığı yok; TLE'leri güncelleyip taramayı yeniden başlatın.`;
+    const age = Math.floor((Date.now() - windowStart) / 86400000);
+    $('data-age').textContent = events.length && !isCurrent
+        ? `Son tarama ${age ? `${age} gün önce` : 'bugün'} yapıldı; konumlar o ana ait.` : '';
+}
+
+function renderEvents() {
+    $('event-list').innerHTML = html`${events.slice(0, LISTED_ROWS).map((event, i) => html`
+        <button type="button" class="event ${event === selected ? 'selected' : ''}" data-index="${i}">
+            <span>${event.sat1_name}</span>
+            <span class="${event.collision_probability >= PC_ACTION ? 'priority' : ''}">${formatProbability(event.collision_probability)}</span>
+            <span>${event.sat2_name}</span>
+            <small>${formatUtcTime(event.tca)}</small>
+        </button>`)}`;
+}
+
+function renderTimeline() {
+    drawTimeline($('timeline'), { events, start: windowStart, end: windowEnd, selected });
+}
+
+function renderGroups() {
+    $('regimes').innerHTML = html`${globeModule.REGIME_GROUPS.map(({ label }, i) => html`
+        <button type="button" data-group="${i}" aria-pressed="${i === group}">${label} <b></b></button>`)}`;
+}
+
+/** Objects of each regime with a recent TLE, counted in the loaded frame. */
+function renderGroupCounts({ from }) {
+    const totals = globeModule.REGIME_GROUPS.map(() => 0);
+    for (let i = 1; i < from.values.length; i += 8) {
+        const index = globeModule.REGIME_GROUPS.findIndex(({ regimes }) => regimes.includes(from.values[i]));
+        if (index >= 0) totals[index]++;
+    }
+    $('regimes').querySelectorAll('b').forEach((el, i) => { el.textContent = totals[i].toLocaleString('tr-TR'); });
+}
+
+async function select(event) {
+    selected = event;
+    stopAt = null;
+    group = null;
+    section.classList.toggle('has-selection', Boolean(event));
+    renderEvents();
+    renderTimeline();
+    if (globeModule) renderGroups();
+    if (!event) {
+        globe?.showOverview(clock);
+        return;
+    }
+
+    renderEncounter(event, null);
+    try {
+        const encounter = await apiJson(`/conjunctions/alerts/${event.id}/encounter`);
+        if (selected !== event) return;
+        renderEncounter(event, encounter);
+        clock = Math.max(windowStart, event.time - APPROACH_MS);
+        stopAt = event.time;
+        isPlaying = true;
+        globe?.showEncounter(encounter.objects);
+    } catch (e) {
+        if (selected === event) showError('Yakınlaşma çizilemedi', e);
+    }
+}
+
+/** Position on the scale from 10⁻¹⁰ to 10⁻², in percent. */
+const scalePosition = probability => Math.min(100, Math.max(0, (Math.log10(probability || 1e-10) + 10) / 8 * 100));
+
+function probabilityLevel(probability) {
+    if (probability === null) return 'Olasılık hesaplanmadı';
+    return probability >= PC_ACTION ? 'Öncelikli' : probability >= PC_WATCH ? 'İzleniyor' : 'Düşük olasılık';
+}
+
+function renderEncounter(event, encounter) {
+    const probability = event.collision_probability;
+    const range = values => values[0] === values[1] ? values[0] : values.join(' / ');
+    const pending = '…';
+    $('encounter').innerHTML = html`
+        <button type="button" class="close-encounter" data-encounter="close" aria-label="Kapat">×</button>
+        <h2><i class="first"></i>${event.sat1_name}<br><i class="second"></i>${event.sat2_name}</h2>
+        <div class="odds">${formatOdds(probability)}</div>
+        <p>${probability === null
+            ? 'çarpışma olasılığı hesaplanmadı' : html`tahmini çarpışma olasılığı (${formatProbability(probability)})`}</p>
+        <div class="probability-scale" role="img" aria-label="${probabilityLevel(probability)}">
+            ${probability === null ? '' : html`<i style="left: ${scalePosition(probability)}%"></i>`}
+        </div>
+        <div class="scale-labels"><span>düşük</span><span>izlenir</span><span>öncelikli</span></div>
+        <dl>
+            <dt>Tahmini mesafe</dt><dd>${formatDistance(event.miss_distance_km)}</dd>
+            <dt>Konum belirsizliği (1σ)</dt><dd>${encounter ? `± ${formatDistance(encounter.miss_sigma_km)}` : pending}</dd>
+            <dt>En yakın geçiş</dt><dd>${formatUtcTime(event.tca)} UTC</dd>
+            <dt>Bağıl hız</dt><dd>${event.rel_velocity_km_s.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} km/s</dd>
+            <dt>İrtifa</dt><dd>${encounter ? `${range(encounter.objects.map(o => Math.round(o.altitude_km).toLocaleString('tr-TR')))} km` : pending}</dd>
+            <dt>TLE yaşı</dt><dd>${encounter ? `${range(encounter.objects.map(o => Math.round(o.tle_age_days * 24)))} saat` : pending}</dd>
+        </dl>
+        <div class="encounter-actions">
+            <button type="button" class="btn btn-primary" data-encounter="maneuver">Manevra hesapla</button>
+            <button type="button" class="btn btn-secondary" data-encounter="cdm">CDM indir</button>
+        </div>`;
+}
+
+function seek(time) {
+    clock = Math.min(windowEnd, Math.max(windowStart, time));
+    stopAt = null;
+}
+
+function advanceClock(elapsedMs) {
+    if (!isPlaying) return;
+    clock += elapsedMs * speed;
+    if (stopAt !== null && clock >= stopAt) {
+        clock = stopAt;
+        stopAt = null;
+        isPlaying = false;
+    }
+    if (clock > windowEnd) clock = windowStart;
+}
+
+function placeLabel(id, positionKm, text) {
+    const el = $(id);
+    const point = positionKm && text ? globe.project(positionKm) : null;
+    el.hidden = !point;
+    if (!point) return;
+    el.textContent = text;
+    el.style.transform = `translate(${point.x + 12}px, ${point.y - 10}px)`;
+}
+
+/** Names the selected pair, or marks the priority events that are about to happen. */
+function renderLabels(interval) {
+    const isNear = selected && Math.abs(clock - selected.time) < NEAR_MS;
+    const position = key => selected && positionOf(interval, selected[key]);
+    placeLabel('label-first', position('sat1_norad_id'), isNear ? '' : selected?.sat1_name);
+    placeLabel('label-second', position('sat2_norad_id'), isNear ? '' : selected?.sat2_name);
+    placeLabel('label-meeting', position('sat1_norad_id'), isNear ? 'En yakın geçiş' : '');
+
+    const upcoming = selected || group !== null ? [] : events.filter(event =>
+        event.collision_probability >= PC_ACTION && Math.abs(clock - event.time) < FLARE_MS);
+    const flares = $('flares');
+    while (flares.children.length < upcoming.length) flares.append(document.createElement('i'));
+    [...flares.children].forEach((el, i) => {
+        const at = upcoming[i] && positionOf(interval, upcoming[i].sat1_norad_id);
+        const point = at && globe.project(at);
+        el.hidden = !point;
+        if (point) el.style.transform = `translate(${point.x}px, ${point.y}px)`;
+    });
+}
+
+let countedIndex = null;
+
+function tick(now) {
+    requestAnimationFrame(tick);
+    const elapsed = Math.min(100, now - lastFrame);
+    lastFrame = now;
+    if (!section.offsetWidth) return;
+
+    // The clock waits while positions are loading, so nothing is drawn at a wrong place.
+    const interval = ephemeris.interval(clock);
+    $('globe-loading').hidden = Boolean(interval);
+    if (interval) {
+        if (interval.index !== countedIndex) {
+            countedIndex = interval.index;
+            renderGroupCounts(interval);
+        }
+        globe.render(clock, interval);
+        renderLabels(interval);
+        advanceClock(elapsed);
+    }
+    $('clock').textContent = formatUtcDateTime(clock);
+    $('play').textContent = isPlaying ? 'Duraklat' : 'Oynat';
+    $('playhead').style.setProperty('--at', (clock - windowStart) / (windowEnd - windowStart));
+}
+
+$('event-list').addEventListener('click', event => {
+    const row = event.target.closest('.event');
+    if (row) select(events[Number(row.dataset.index)]);
+});
+$('encounter').addEventListener('click', event => {
+    const action = event.target.closest('[data-encounter]')?.dataset.encounter;
+    if (action === 'close') select(null);
+    else if (action === 'maneuver') openManeuverModal(selected);
+    else if (action === 'cdm') downloadCdm(selected.id);
+});
+$('regimes').addEventListener('click', event => {
+    const button = event.target.closest('[data-group]');
+    if (!button) return;
+    const index = Number(button.dataset.group);
+    const next = index === group ? null : index;
+    select(null);
+    group = next;
+    if (next !== null) globe.showGroup(next);
+    renderGroups();
+    countedIndex = null;
+});
+$('play').addEventListener('click', () => { isPlaying = !isPlaying; stopAt = null; });
+$('speed').addEventListener('click', () => {
+    speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+    $('speed').textContent = speed === 1 ? 'Gerçek hız' : `${speed}× hız`;
+});
+$('timeline').addEventListener('click', event => {
+    const { time, nearest } = timeAt($('timeline'), event, { events, start: windowStart, end: windowEnd });
+    if (nearest) select(nearest);
+    else seek(time);
+});
+$('timeline').addEventListener('keydown', event => {
+    const step = { ArrowLeft: -SEEK_MS, ArrowRight: SEEK_MS }[event.key];
+    if (step) seek(clock + step);
+});
+new ResizeObserver(renderTimeline).observe($('timeline'));
+document.fonts.ready.then(renderTimeline);
+onSectionShown('dashboard', renderTimeline);

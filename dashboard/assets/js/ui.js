@@ -1,13 +1,15 @@
 import { html } from './format.js';
 
 export const PAGE_LIMIT = 50;
-export const NEON_COLORS = [
-    '#00f3ff',
-    '#bc13fe',
-    '#0aff60',
-    '#ffae00',
-    '#ff0055',
-    '#ffff00'
+/** Primary and secondary object of an encounter. */
+export const PAIR_COLORS = ['#ffffff', '#ffc24d'];
+export const SERIES_COLORS = [
+    '#ffc24d',
+    '#7fb2d9',
+    '#8fc79a',
+    '#c49bd6',
+    '#e08e6d',
+    '#d9d3c3',
 ];
 const NOTICE_MS = 10000;
 

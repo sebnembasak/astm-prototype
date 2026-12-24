@@ -26,6 +26,22 @@ class ConjunctionAlertSchema(BaseModel):
     event_type: str
 
 
+class EncounterObject(BaseModel):
+    norad_id: int
+    name: str
+    altitude_km: float
+    tle_age_days: float
+    orbit_km: List[List[float]]
+
+
+class EncounterSchema(BaseModel):
+    """Geometry of an alert; positions are TEME, the uncertainty is assumed from the TLE age."""
+    id: int
+    miss_sigma_km: float
+    combined_radius_km: float
+    objects: List[EncounterObject]
+
+
 def event_types_param(
         type: str = Query(
             "COLLISION",
@@ -58,6 +74,12 @@ def get_latest_alerts(
     """Return a page of stored alerts for the requested event types."""
     items, total = services.conjunction.get_alerts(event_types, params.limit, params.offset, min_probability)
     return Page.build(items, total, params)
+
+
+@router.get("/alerts/{alert_id}/encounter", response_model=EncounterSchema)
+def get_encounter(alert_id: int, services: ServicesDep):
+    """Return both orbits of an alert and the uncertainty of its miss distance."""
+    return services.conjunction.get_encounter(alert_id)
 
 
 @router.get("/alerts/{alert_id}/cdm", response_class=PlainTextResponse)

@@ -9,6 +9,11 @@ def count(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT COUNT(*) FROM raw_tles").fetchone()[0]
 
 
+def revision(conn: sqlite3.Connection) -> Tuple[int, Optional[str]]:
+    """Value that changes whenever the catalogue is refreshed."""
+    return tuple(conn.execute("SELECT COUNT(*), MAX(fetched_at) FROM raw_tles").fetchone())
+
+
 def list_page(conn: sqlite3.Connection, limit: int, offset: int) -> List[Dict[str, Any]]:
     rows = conn.execute(
         "SELECT norad_id, sat_name, epoch, source FROM raw_tles ORDER BY sat_name, norad_id LIMIT ? OFFSET ?",

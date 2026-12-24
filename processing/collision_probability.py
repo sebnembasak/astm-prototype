@@ -71,6 +71,18 @@ def collision_probability(
     return math.exp(-distance_sq / 2) * _direct_hit_probability(projected, radius_km)
 
 
+def miss_distance_sigma(dr_km: np.ndarray, covariance_km2: np.ndarray) -> float:
+    """One-sigma error (km) of the relative position along the predicted miss vector.
+
+    A miss vector of zero length has no direction; the largest error is returned then.
+    """
+    miss_km = np.linalg.norm(dr_km)
+    if miss_km == 0:
+        return math.sqrt(np.linalg.eigvalsh(covariance_km2)[-1])
+    direction = dr_km / miss_km
+    return math.sqrt(direction @ covariance_km2 @ direction)
+
+
 def distance_for_probability(
         directions: np.ndarray, projected_km2: np.ndarray, probability: float, radius_km: float = COMBINED_RADIUS_KM,
 ) -> np.ndarray:
