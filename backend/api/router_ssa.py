@@ -1,6 +1,6 @@
 from typing import Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.api.dependencies import JobRunnerDep, ServicesDep
@@ -47,8 +47,16 @@ def run_analysis(jobs: JobRunnerDep, services: ServicesDep):
 
 
 @router.get("/results", response_model=Page[SSAResultSchema])
-def get_ssa_results(services: ServicesDep, params: PageParams = Depends(page_params)):
-    items, total = services.ssa.list_results(params.limit, params.offset)
+def get_ssa_results(
+        services: ServicesDep,
+        q: Optional[str] = Query(None, max_length=100, description="Part of a satellite name, or a NORAD id."),
+        regime: Optional[OrbitRegime] = None,
+        purpose: Optional[str] = Query(None, max_length=50, description="A key of `purposes` in /ssa/status."),
+        anomalies_only: bool = False,
+        params: PageParams = Depends(page_params),
+):
+    """Return a page of the stored assessments that match every given filter."""
+    items, total = services.ssa.list_results(params.limit, params.offset, q, regime, purpose, anomalies_only)
     return Page.build(items, total, params)
 
 
@@ -62,8 +70,8 @@ def get_ssa_prediction(norad_id: int, services: ServicesDep):
 
 @router.get("/status")
 def get_ssa_status(services: ServicesDep):
-    """Return the number of unclassified and total catalogued objects."""
-    return services.ssa.get_pending_classification_count()
+    """Return the number of unclassified and total objects, and of classified ones by purpose."""
+    return services.ssa.get_status()
 
 
 @router.get("/heatmap")

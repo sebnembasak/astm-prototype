@@ -43,6 +43,22 @@ export function formatOdds(value) {
     return `1 / ${Number((1 / value).toPrecision(2)).toLocaleString('tr-TR')}`;
 }
 
+/** Number in Turkish notation with a fixed number of decimals. */
+export function formatNumber(value, digits = 0) {
+    return value.toLocaleString('tr-TR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+/** Geodetic coordinates in degrees, e.g. "39,9° K, 32,9° D". */
+export function formatPosition(lat, lon) {
+    return `${formatNumber(Math.abs(lat), 1)}° ${lat < 0 ? 'G' : 'K'}, ${formatNumber(Math.abs(lon), 1)}° ${lon < 0 ? 'B' : 'D'}`;
+}
+
+/** Time since `epoch`, in hours for two days and in days after that. */
+export function formatAge(epoch) {
+    const hours = (Date.now() - Date.parse(epoch)) / 3600000;
+    return Math.abs(hours) < 48 ? `${Math.round(hours)} saat` : `${formatNumber(hours / 24)} gün`;
+}
+
 /** Distance in km, or in metres below one kilometre. */
 export function formatDistance(km) {
     return km < 1

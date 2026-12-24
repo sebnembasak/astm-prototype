@@ -1,315 +1,220 @@
 import { apiJson } from '../api.js';
+import { nightOutline } from '../astronomy.js';
 import { createMap } from '../base_map.js';
-import { formatUtcTime, html } from '../format.js';
+import { formatAge, formatNumber, formatPosition, formatUtcDateTime, html } from '../format.js';
 import { onSectionShown, showSection } from '../navigation.js';
-import { SERIES_COLORS, showError, showLoading, showNotice } from '../ui.js';
+import { onSearch, SERIES_COLORS, showError } from '../ui.js';
 
-const PATH_RETRY_MS = 30000;
+const MIN_QUERY_LENGTH = 2;
+const SUGGESTIONS = 8;
+const TRACK_POINTS = 600;
+const MAX_TRACK_MINUTES = 1440;  // Limit of the API
+const MAX_TLE_AGE_MS = 3 * 86400000;
+const REFRESH_BEFORE_MS = 10000;
+const RETRY_MS = 30000;
+const NIGHT_UPDATE_MS = 60000;
+const PANEL_WIDTH_PX = 380;
+const NARROW_PX = 800;
+const CLOSE_ZOOM = 4;
+const SMOOTH_FACTOR = 0.2;  // Leaflet's default of 1 leaves visible corners in the curves.
 
+const list = document.getElementById('map-satellites');
+const suggestions = document.getElementById('map-suggestions');
+const search = document.getElementById('map-sat-search');
+const tracked = new Map();  // By NORAD id
 let map;
-let activeLayers = {};
-let searchTimeout;
-let realtimeInterval = null;
-let colorCounter = 0;
+let night;
+let nextColor = 0;
 
-export function initMap() {
-    map = createMap('map', [20, 0]);
+/** Track points from now over one revolution, with times in ms. */
+async function fetchTrack({ norad_id: noradId, period_min: period }) {
+    const minutes = Math.min(Math.ceil(period), MAX_TRACK_MINUTES);
+    const step = Math.max(1, Math.round(minutes * 60 / TRACK_POINTS));
+    const points = await apiJson(`/orbit/propagate/${noradId}?duration_minutes=${minutes}&step_seconds=${step}`);
+    return points.map(({ time, lat, lon, alt_km: altitude }) => ({ time: Date.parse(time), lat, lon, altitude }));
+}
 
-    document.getElementById('map-sat-search').addEventListener('input', (e) => {
-        clearTimeout(searchTimeout);
-        const query = e.target.value;
-        if (query.length < 2) {
-            document.getElementById('search-results').style.display = 'none';
-            return;
+/** Track as lines that end at the edges of the map instead of crossing it from side to side. */
+function trackLines(points) {
+    const lines = [[]];
+    points.forEach(({ lat, lon }, i) => {
+        const previous = points[i - 1];
+        if (previous && Math.abs(lon - previous.lon) > 180) {
+            const edge = previous.lon > 0 ? 180 : -180;
+            const unwrapped = lon + 2 * edge;
+            const crossing = previous.lat + (lat - previous.lat) * (edge - previous.lon) / (unwrapped - previous.lon);
+            lines.at(-1).push([crossing, edge]);
+            lines.push([[crossing, -edge]]);
         }
-        searchTimeout = setTimeout(async () => {
-            try {
-                const data = await apiJson(`/tle/search?q=${encodeURIComponent(query)}&limit=8`);
-                renderMapSearchResults(data.items);
-            } catch (e) {
-                showError('Arama yapılamadı', e);
-            }
-        }, 300);
+        lines.at(-1).push([lat, lon]);
     });
+    return lines;
 }
 
-function updateMapLiveBadge() {
-    const badge = document.getElementById('map-live-badge');
-    if (!badge) return;
-    if (realtimeInterval && Object.keys(activeLayers).length > 0) {
-        badge.textContent = '● CANLI TAKİP';
-        badge.className = 'badge bg-danger bg-opacity-25 text-danger border border-danger';
-    } else {
-        badge.textContent = 'Henüz uydu eklenmedi';
-        badge.className = 'badge bg-secondary';
-    }
+function interpolate(points, time) {
+    const after = points.findIndex(point => point.time >= time);
+    if (after === 0) return points[0];
+    if (after < 0) return points.at(-1);
+    const [from, to] = [points[after - 1], points[after]];
+    const fraction = (time - from.time) / (to.time - from.time);
+    const turn = ((to.lon - from.lon + 540) % 360) - 180;  // The short way round
+    return {
+        lat: from.lat + fraction * (to.lat - from.lat),
+        lon: ((from.lon + fraction * turn + 540) % 360) - 180,
+        altitude: from.altitude + fraction * (to.altitude - from.altitude),
+    };
 }
 
-function startRealtimeTracking() {
-    if (realtimeInterval) return;
-    realtimeInterval = setInterval(() => {
-        const now = Date.now();
-        Object.entries(activeLayers).forEach(([id, layer]) => {
-            if (!layer.pathData || !layer.marker) return;
-            const data = layer.pathData;
-
-            // Fetch the next track segment shortly before the current one runs out;
-            // `refreshing` prevents duplicate requests.
-            const lastTime = new Date(data[data.length - 1].time).getTime();
-            if (!layer.refreshing && now >= lastTime - 10000 && now >= (layer.retryAt ?? 0)) {
-                refreshSatellitePath(id);
-            }
-
-            let i = 0;
-            for (; i < data.length - 1; i++) {
-                if (new Date(data[i + 1].time).getTime() >= now) break;
-            }
-            const p0 = data[i];
-            const p1 = data[Math.min(i + 1, data.length - 1)];
-
-            const t0 = new Date(p0.time).getTime();
-            const t1 = new Date(p1.time).getTime();
-            const frac = t1 > t0 ? Math.min((now - t0) / (t1 - t0), 1) : 0;
-
-            const lat = p0.lat + frac * (p1.lat - p0.lat);
-            const lon = p0.lon + frac * (p1.lon - p0.lon);
-            const alt = p0.alt_km + frac * (p1.alt_km - p0.alt_km);
-
-            layer.marker.setLatLng([lat, lon]);
-            layer.marker.setPopupContent(html`<strong>${layer.meta.sat_name}</strong><br>
-                Anlık: ${lat.toFixed(3)}°, ${lon.toFixed(3)}°<br>
-                Yükseklik: ${alt.toFixed(1)} km<br>
-                <span class="popup-note text-muted">${formatUtcTime(now)} UTC</span>`.toString());
-        });
-    }, 1000);
-    updateMapLiveBadge();
-}
-
-function stopRealtimeTracking() {
-    if (realtimeInterval) { clearInterval(realtimeInterval); realtimeInterval = null; }
-    updateMapLiveBadge();
-}
-
-function renderMapSearchResults(data) {
-    const container = document.getElementById('search-results');
-    container.innerHTML = '';
-    if(data.length === 0) { container.style.display = 'none'; return; }
-
-    data.slice(0, 8).forEach(sat => {
-        const div = document.createElement('div');
-        div.className = 'search-item';
-        div.innerHTML = html`<i class="fas fa-satellite me-2"></i><strong>${sat.sat_name}</strong> <small class="ms-1 opacity-50">(${sat.norad_id})</small>`;
-        div.onclick = () => {
-            addSatelliteToMap(sat.norad_id, sat.sat_name);
-            container.style.display = 'none';
-            document.getElementById('map-sat-search').value = '';
-        };
-        container.appendChild(div);
-    });
-    container.style.display = 'block';
-}
-
-function fetchOrbitPath(id) {
-    return apiJson(`/orbit/propagate/${id}?duration_minutes=100&step_seconds=10`);
-}
-
-function buildOrbitSegments(pathData) {
-    const latlngs = pathData.map(p => [p.lat, p.lon]);
-
-    // Split the track at the antimeridian so Leaflet does not draw a line
-    // across the whole map between ±180° neighbours.
-    const segments = [[latlngs[0]]];
-    for (let i = 1; i < latlngs.length; i++) {
-        const prevLon = latlngs[i - 1][1];
-        const currLon = latlngs[i][1];
-        if (Math.abs(currLon - prevLon) > 180) {
-            segments.push([]);
-        }
-        segments[segments.length - 1].push(latlngs[i]);
-    }
-    return segments;
-}
-
-async function refreshSatellitePath(id) {
-    const layer = activeLayers[id];
-    if (!layer || layer.refreshing) return;
-    layer.refreshing = true;
-    try {
-        const pathData = await fetchOrbitPath(id);
-        if (activeLayers[id] !== layer) return;  // Removed in the meantime.
-        layer.pathData = pathData;
-        if (layer.isGeo) return;  // The ring is not a track.
-
-        const newPolyline = L.polyline(buildOrbitSegments(pathData), {
-            color: layer.color,
-            weight: 3,
-            opacity: 0.8,
-            smoothFactor: 1
-        }).addTo(map);
-        map.removeLayer(layer.polyline);
-        layer.polyline = newPolyline;
-    } catch (e) {
-        layer.retryAt = Date.now() + PATH_RETRY_MS;
-        showError(`${layer.meta.sat_name} yörüngesi yenilenemedi`, e);
-    } finally {
-        layer.refreshing = false;
-    }
-}
-
-async function addSatelliteToMap(id, name, forcedColor = null) {
-    if(activeLayers[id]) {
-        showNotice(`${name} zaten haritada.`, 'failed');
+async function addSatellite(noradId, name) {
+    if (tracked.has(noradId)) {
+        focus(noradId);
         return;
     }
-
-    showLoading(true, "Yörünge hesaplanıyor...");
+    const entry = { color: SERIES_COLORS[nextColor++ % SERIES_COLORS.length] };
+    tracked.set(noradId, entry);  // Reserved, so that a second click does not add it twice.
     try {
-        const color = forcedColor || SERIES_COLORS[colorCounter % SERIES_COLORS.length];
-        colorCounter++;
-
-        const meta = await apiJson(`/tle/${id}`);
-
-        const pathData = await fetchOrbitPath(id);
-        const latlngs = pathData.map(p => [p.lat, p.lon]);
-        const currentPt = latlngs[0];
-        const currentData = pathData[0];
-
-        // GEO objects barely move within the window: show a marker and a global
-        // view instead of a track, since fitBounds on a near-zero box zooms past
-        // the tile range and renders a black map.
-        const isGeo = currentData.alt_km > 33000;
-
-        let polyline;
-        if (isGeo) {
-            // Symbolic ring to keep the position visible; not an orbit.
-            polyline = L.circle(currentPt, {
-                radius: 200000,
-                color: color,
-                weight: 2,
-                opacity: 0.7,
-                fill: false,
-                dashArray: '6 4'
-            }).addTo(map);
-        } else {
-            polyline = L.polyline(buildOrbitSegments(pathData), {
-                color: color,
-                weight: 3,
-                opacity: 0.8,
-                smoothFactor: 1
-            }).addTo(map);
-        }
-
-        const icon = L.divIcon({
-            className: 'custom-icon',
-            html: `<div class="satellite-marker" style="color:${color}"></div>`,
-            iconSize: [14, 14]
-        });
-        const geoNote = isGeo ? html`<br><span class="popup-note geo">♦ Jeostasyon — yer izine sabit</span>` : '';
-        const marker = L.marker(currentPt, {icon: icon}).addTo(map)
-            .bindPopup(html`<strong>${name}</strong><br>
-                Anlık: ${currentPt[0].toFixed(3)}°, ${currentPt[1].toFixed(3)}°<br>
-                Yükseklik: ${currentData.alt_km.toFixed(1)} km${geoNote}
-                <br><span class="popup-note text-muted">${formatUtcTime(currentData.time)} UTC</span>`.toString());
-
-        activeLayers[id] = { polyline, marker, color, meta, pathData, isGeo };
-        updateActiveSatList();
-
-        if (isGeo) {
-            map.setView(currentPt, 2);
-        } else {
-            const bounds = polyline.getBounds ? polyline.getBounds() : null;
-            if (bounds && bounds.isValid()) {
-                const latSpan = bounds.getNorth() - bounds.getSouth();
-                const lonSpan = bounds.getEast() - bounds.getWest();
-                if (latSpan < 5 && lonSpan < 5) {
-                    // Degenerate bounds would zoom beyond the tile range.
-                    map.setView(currentPt, 4);
-                } else {
-                    map.fitBounds(bounds, {padding: [50, 50]});
-                }
-            }
-        }
-
-        showSatDetails(id);
-        startRealtimeTracking();
-
+        entry.satellite = await apiJson(`/tle/${noradId}`);
+        entry.points = await fetchTrack(entry.satellite);
+        if (tracked.get(noradId) !== entry) return;
+        entry.line = L.polyline(trackLines(entry.points), {
+            color: entry.color, weight: 2, smoothFactor: SMOOTH_FACTOR,
+        }).addTo(map);
+        entry.marker = L.circleMarker([0, 0], {
+            radius: 6, color: '#030405', weight: 2, fillColor: entry.color, fillOpacity: 1,
+        }).bindTooltip(name, { permanent: true, direction: 'right', offset: [8, 0], className: 'map-name' }).addTo(map);
+        addToList(entry);
+        updatePositions();
+        focus(noradId);
     } catch (e) {
+        if (tracked.get(noradId) === entry) tracked.delete(noradId);
         showError(`${name} haritaya eklenemedi`, e);
-    } finally {
-        showLoading(false);
     }
 }
 
-function removeSatellite(id) {
-    if(activeLayers[id]) {
-        map.removeLayer(activeLayers[id].polyline);
-        map.removeLayer(activeLayers[id].marker);
-        delete activeLayers[id];
-        updateActiveSatList();
-        document.getElementById('sat-details-panel').classList.add('d-none');
-        if (Object.keys(activeLayers).length === 0) stopRealtimeTracking();
-    }
+function addToList(entry) {
+    const { satellite } = entry;
+    const isOld = Date.now() - Date.parse(satellite.epoch) > MAX_TLE_AGE_MS;
+    entry.item = document.createElement('li');
+    entry.item.style.borderColor = entry.color;
+    entry.item.innerHTML = html`
+        <button type="button" class="row-button" data-map-action="focus">${satellite.sat_name}</button>
+        <button type="button" class="remove" data-map-action="remove" aria-label="${satellite.sat_name} uydusunu kaldır">×</button>
+        <span class="live"></span>
+        ${isOld ? html`<span class="data-age">TLE ${formatAge(satellite.epoch)} eski, yeri güvenilir değil.</span>` : ''}
+        <details><summary>TLE</summary><pre>${satellite.line1}\n${satellite.line2}</pre></details>`;
+    entry.item.dataset.id = satellite.norad_id;
+    list.append(entry.item);
+    showEmptyHint();
+}
+
+function showEmptyHint() {
+    document.getElementById('map-empty').hidden = tracked.size > 0;
+}
+
+function focus(noradId) {
+    const { line, marker } = tracked.get(noradId);
+    if (!line) return;
+    const bounds = line.getBounds();
+    const isPoint = bounds.getNorth() - bounds.getSouth() < 5 && bounds.getEast() - bounds.getWest() < 5;
+    const left = map.getSize().x > NARROW_PX ? PANEL_WIDTH_PX : 20;
+    // A geostationary track is almost a point; fitting it would zoom in to street level.
+    if (isPoint) map.setView(marker.getLatLng(), CLOSE_ZOOM);
+    else map.fitBounds(bounds, { paddingTopLeft: [left, 20], paddingBottomRight: [20, 20] });
+}
+
+function remove(noradId) {
+    const entry = tracked.get(noradId);
+    tracked.delete(noradId);
+    entry.line?.remove();
+    entry.marker?.remove();
+    entry.item?.remove();
+    showEmptyHint();
 }
 
 export function clearMap() {
-    stopRealtimeTracking();
-    colorCounter = 0;
-    Object.keys(activeLayers).forEach(id => removeSatellite(id));
-    map.eachLayer(layer => {
-        if (layer instanceof L.Marker || layer instanceof L.Polyline) {
-           if(!layer._tiles) map.removeLayer(layer);
-        }
-    });
-    activeLayers = {};
-    updateActiveSatList();
+    [...tracked.keys()].forEach(remove);
+    nextColor = 0;
 }
 
-function updateActiveSatList() {
-    const list = document.getElementById('active-sat-list');
-    const ids = Object.keys(activeLayers);
+async function extendTrack(entry) {
+    entry.isLoading = true;
+    try {
+        entry.points = await fetchTrack(entry.satellite);
+        entry.line.setLatLngs(trackLines(entry.points));
+    } catch (e) {
+        entry.retryAt = Date.now() + RETRY_MS;
+        showError(`${entry.satellite.sat_name} yörüngesi yenilenemedi`, e);
+    } finally {
+        entry.isLoading = false;
+    }
+}
 
-    if(ids.length === 0) {
-        list.innerHTML = `<div class="text-center small mt-4"><i class="fas fa-satellite fa-2x mb-2 opacity-25"></i><br>Henüz bir uydu seçilmedi.</div>`;
+function updatePositions() {
+    const now = Date.now();
+    document.getElementById('map-clock').textContent = `${formatUtcDateTime(now)} UTC`;
+    for (const entry of tracked.values()) {
+        if (!entry.item) continue;
+        const { lat, lon, altitude } = interpolate(entry.points, now);
+        entry.marker.setLatLng([lat, lon]);
+        entry.item.querySelector('.live').textContent =
+            `${formatPosition(lat, lon)} · ${formatNumber(altitude)} km yükseklikte`;
+        const isEnding = now > entry.points.at(-1).time - REFRESH_BEFORE_MS;
+        if (isEnding && !entry.isLoading && now >= (entry.retryAt ?? 0)) extendTrack(entry);
+    }
+}
+
+function updateNight() {
+    // Three worlds wide, because the map repeats when it is zoomed out.
+    night.setLatLngs(nightOutline(Date.now(), -540, 540));
+}
+
+async function suggest(query) {
+    if (query.length < MIN_QUERY_LENGTH) {
+        suggestions.replaceChildren();
         return;
     }
+    try {
+        const { items } = await apiJson(`/tle/search?q=${encodeURIComponent(query)}&limit=${SUGGESTIONS}`);
+        if (search.value.trim() !== query) return;
+        suggestions.innerHTML = items.length
+            ? html`${items.map(({ norad_id: id, sat_name: name }) => html`
+                <button type="button" data-id="${id}" data-name="${name}">${name} <small>${id}</small></button>`)}`
+            : html`<p>"${query}" için uydu bulunamadı.</p>`;
+    } catch (e) {
+        showError('Arama yapılamadı', e);
+    }
+}
 
-    list.innerHTML = '';
-    ids.forEach(id => {
-        const sat = activeLayers[id];
-        const div = document.createElement('div');
-        div.className = 'active-sat-item';
-        div.style.borderLeftColor = sat.color;
-        div.innerHTML = html`
-            <div class="active-sat-select">
-                <span class="sat-color-dot" style="color:${sat.color}"></span>
-                <span class="fw-bold small">${sat.meta.sat_name}</span>
-                <small class="ms-2">${id}</small>
-            </div>
-            <button class="btn btn-sm btn-link text-secondary p-0 active-sat-remove"><i class="fas fa-times"></i></button>
-        `;
-        div.querySelector('.active-sat-select').addEventListener('click', () => showSatDetails(id));
-        div.querySelector('.active-sat-remove').addEventListener('click', () => removeSatellite(id));
-        list.appendChild(div);
+export function initMap() {
+    map = createMap('map', [20, 0]);
+    night = L.polygon([], {
+        stroke: false, fillColor: '#000', fillOpacity: 0.45, interactive: false, smoothFactor: SMOOTH_FACTOR,
+    }).addTo(map);
+    updateNight();
+    setInterval(updateNight, NIGHT_UPDATE_MS);
+    setInterval(updatePositions, 1000);
+
+    onSearch('map-sat-search', suggest);
+    suggestions.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        search.value = '';
+        suggestions.replaceChildren();
+        addSatellite(Number(button.dataset.id), button.dataset.name);
     });
+    list.addEventListener('click', event => {
+        const action = event.target.closest('[data-map-action]')?.dataset.mapAction;
+        if (!action) return;
+        const noradId = Number(event.target.closest('li').dataset.id);
+        if (action === 'remove') remove(noradId);
+        else focus(noradId);
+    });
+    onSectionShown('map-view', () => map.invalidateSize());
 }
 
-function showSatDetails(id) {
-    const sat = activeLayers[id];
-    if(!sat) return;
-
-    const panel = document.getElementById('sat-details-panel');
-    panel.classList.remove('d-none');
-
-    document.getElementById('detail-name').innerText = sat.meta.sat_name;
-    document.getElementById('detail-name').style.color = sat.color;
-    document.getElementById('detail-id').innerText = sat.meta.norad_id;
-    document.getElementById('detail-tle').innerText = `${sat.meta.line1}\n${sat.meta.line2}`;
-}
-
-export function goToMapWithSat(id, name) {
+/** Opens the map with one satellite on it. */
+export function goToMapWithSat(noradId, name) {
     showSection('map-view');
     clearMap();
-    addSatelliteToMap(id, name);
+    addSatellite(noradId, name);
 }
-
-onSectionShown('map-view', () => setTimeout(() => map.invalidateSize(), 200));

@@ -1,5 +1,5 @@
 import { apiJson } from '../api.js';
-import { formatUtcDateTime, html } from '../format.js';
+import { formatAge, formatNumber, formatPosition, formatUtcDateTime, html } from '../format.js';
 import { registerJob, startJob } from '../jobs.js';
 import { onSectionShown } from '../navigation.js';
 import { onSearch, PAGE_LIMIT, renderPagination, showError, showTableMessage } from '../ui.js';
@@ -9,7 +9,6 @@ import { goToMapWithSat } from './map.js';
 
 const TABLE = 'sat-table-body';
 const MIN_QUERY_LENGTH = 2;
-const HOUR_MS = 3600000;
 const REGIME_NAMES = {
     VLEO: 'Çok alçak yörünge (VLEO)', LEO: 'Alçak yörünge (LEO)', MEO: 'Orta yörünge (MEO)',
     GEO: 'Yer eşzamanlı (GEO)', HEO: 'Yüksek eliptik (HEO)', OTHER: 'Diğer',
@@ -24,9 +23,6 @@ let satellites = [];
 let selected = null;
 let globe = null;
 let shownTime = null;
-
-const number = (value, digits = 0) =>
-    value.toLocaleString('tr-TR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 async function loadSatellites(page = currentPage) {
     currentPage = page;
@@ -52,23 +48,18 @@ async function loadSatellites(page = currentPage) {
 
 /** Lowest and highest altitude, or one value for a nearly circular orbit. */
 function formatAltitude({ perigee_km: perigee, apogee_km: apogee }) {
-    const [low, high] = [number(perigee), number(apogee)];
+    const [low, high] = [formatNumber(perigee), formatNumber(apogee)];
     return low === high ? low : `${low} – ${high}`;
 }
 
 function formatPeriod(minutes) {
-    return minutes < 200 ? `${number(minutes, 1)} dk` : `${number(minutes / 60, 1)} sa`;
-}
-
-function formatAge(epoch) {
-    const hours = (Date.now() - Date.parse(epoch)) / HOUR_MS;
-    return Math.abs(hours) < 48 ? `${Math.round(hours)} saat` : `${number(hours / 24)} gün`;
+    return minutes < 200 ? `${formatNumber(minutes, 1)} dk` : `${formatNumber(minutes / 60, 1)} sa`;
 }
 
 function renderRow(satellite, index) {
     const elements = satellite.regime ? [
         satellite.regime, `${formatAltitude(satellite)} km`,
-        `${number(satellite.inclination_deg, 1)}°`, formatPeriod(satellite.period_min),
+        `${formatNumber(satellite.inclination_deg, 1)}°`, formatPeriod(satellite.period_min),
     ] : ['—', '—', '—', '—'];
     return html`
         <tr data-index="${index}">
@@ -100,14 +91,12 @@ function renderDetail(satellite, orbit) {
         facts.push(
             ['Yörünge', REGIME_NAMES[satellite.regime]],
             ['İrtifa', `${formatAltitude(satellite)} km`],
-            ['Eğim', `${number(satellite.inclination_deg, 2)}°`],
+            ['Eğim', `${formatNumber(satellite.inclination_deg, 2)}°`],
             ['Bir tur', formatPeriod(satellite.period_min)],
         );
     }
     if (orbit) {
-        const latitude = `${number(Math.abs(orbit.lat), 1)}° ${orbit.lat < 0 ? 'G' : 'K'}`;
-        const longitude = `${number(Math.abs(orbit.lon), 1)}° ${orbit.lon < 0 ? 'B' : 'D'}`;
-        facts.push([orbit.is_current ? 'Şu an üzerinde' : 'TLE anında üzerinde', `${latitude}, ${longitude}`]);
+        facts.push([orbit.is_current ? 'Şu an üzerinde' : 'TLE anında üzerinde', formatPosition(orbit.lat, orbit.lon)]);
     }
     facts.push(['TLE zamanı', `${formatUtcDateTime(satellite.epoch)} UTC`], ['Kaynak', satellite.source ?? '—']);
     detail.innerHTML = html`

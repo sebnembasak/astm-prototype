@@ -1,134 +1,136 @@
 import { apiJson } from '../api.js';
 import { chartAxis, chartOptions } from '../charts.js';
-import { formatUtcDateTime, html } from '../format.js';
+import { formatNumber, formatUtcDateTime, html } from '../format.js';
 import { registerJob, startJob } from '../jobs.js';
 import { onSectionShown } from '../navigation.js';
-import { PAGE_LIMIT, percentBar, renderPagination, showError, showTableMessage } from '../ui.js';
+import { onSearch, PAGE_LIMIT, percentBar, renderPagination, showError, showTableMessage } from '../ui.js';
 
-const ORBIT_REGIMES = {
-    VLEO: { name: "VLEO - Çok Alçak Yörünge", color: "#e08e6d", icon: "fa-meteor" },
-    LEO: { name: "LEO - Alçak Yörünge", color: "#7fb2d9", icon: "fa-layer-group" },
-    MEO: { name: "MEO - Orta Yörünge", color: "#ffc24d", icon: "fa-satellite-dish" },
-    GEO: { name: "GEO - Yer Eşzamanlı Yörünge", color: "#c49bd6", icon: "fa-broadcast-tower" },
-    HEO: { name: "HEO - Yüksek Eliptik Yörünge", color: "#8fc79a", icon: "fa-shield-alt" },
-    OTHER: { name: "Diğer", color: "#888888", icon: "fa-question" }
+const TABLE = 'ssa-results-body';
+const REGIMES = {
+    VLEO: { name: 'Çok alçak (VLEO)', color: '#e08e6d' },
+    LEO: { name: 'Alçak (LEO)', color: '#7fb2d9' },
+    MEO: { name: 'Orta (MEO)', color: '#ffc24d' },
+    GEO: { name: 'Yer eşzamanlı (GEO)', color: '#c49bd6' },
+    HEO: { name: 'Yüksek eliptik (HEO)', color: '#8fc79a' },
+    OTHER: { name: 'Diğer', color: '#888888' },
 };
-
-const CATEGORY_SOURCES = {
-    REGISTRY: "UCS kaydı",
-    FAMILY: "Uydu ailesi",
-    MODEL: "Model tahmini"
+/** Purposes of the UCS dataset, and object types for objects without a purpose. */
+const PURPOSES = {
+    'Communications': 'İletişim',
+    'Earth Observation': 'Yer gözlemi',
+    'Technology Development': 'Teknoloji denemesi',
+    'Space Science': 'Uzay bilimi',
+    'Navigation': 'Konum belirleme',
+    'Surveillance': 'Gözetleme',
+    'Meteorological': 'Meteoroloji',
+    'Earth Science': 'Yer bilimi',
+    'Space Observation': 'Uzay gözlemi',
+    'Mission Extension Technology': 'Görev uzatma',
+    'Platform': 'Platform',
+    'Other': 'Diğer',
+    'ROCKET_BODY': 'Roket gövdesi',
+    'DEBRIS': 'Enkaz',
+    'UNIDENTIFIED': 'Kimliği belirsiz',
 };
-
-const OBJECT_TYPES = {
-    ROCKET_BODY: "Roket gövdesi",
-    DEBRIS: "Enkaz",
-    UNIDENTIFIED: "Kimliği belirsiz"
+const SOURCES = { REGISTRY: 'UCS kaydı', FAMILY: 'Uydu ailesi', MODEL: 'Model tahmini' };
+const DECAY_RISKS = { 'YÜKSEK': 'Yüksek', 'ORTA': 'Orta', 'DÜŞÜK': 'Düşük' };
+const FEATURES = {
+    inclination_deg: 'Eğim', eccentricity: 'Dış merkezlik', period_min: 'Bir tur süresi',
+    perigee_km: 'En alçak nokta', apogee_km: 'En yüksek nokta',
 };
+const NOT_FOUND = 404;
 
-const DECAY_RISK_CLASSES = {
-    "YÜKSEK": "bg-danger",
-    "ORTA": "bg-warning text-dark",
-    "DÜŞÜK": "bg-success opacity-50"
-};
+const $ = id => document.getElementById(id);
+const purposeName = key => PURPOSES[key] ?? key;
+const percent = share => `%${formatNumber(share * 100)}`;
 
+const filters = { query: '', regime: '', purpose: '', anomaliesOnly: false };
 let currentPage = 1;
-let heatmapChart = null;
-let radarChart = null;
+let latestRequest = 0;
+let purposes = {};
+let chart = null;
 
-async function checkSSAClassificationStatus() {
-    const banner = document.getElementById('ssa-pending-banner');
-    try {
-        const { pending, total } = await apiJson('/ssa/status');
-        banner.classList.toggle('d-none', pending === 0);
-        if (pending > 0) {
-            const pct = Math.round((pending / total) * 100);
-            banner.innerHTML = html`
-                <i class="fas fa-exclamation-triangle"></i>
-                <div>
-                    <strong>${pending.toLocaleString()} uydu sınıflandırılmadı</strong>
-                    <small>
-                        Toplam ${total.toLocaleString()} uydunun %${pct}'i henüz analiz edilmedi.
-                        TLE güncellemesinden sonra "Kataloğu Sınıflandır" butonunu çalıştırın.
-                    </small>
-                </div>
-                <button type="button">Şimdi Sınıflandır</button>`;
-            banner.querySelector('button').addEventListener('click', runSSAAnalysis);
-        }
-    } catch (e) {
-        console.error('Sınıflandırma durumu alınamadı', e);
-    }
-}
-
-async function fetchAndRenderSSAResults(page = currentPage) {
+async function loadResults(page = currentPage) {
     currentPage = page;
-    const tbody = document.getElementById('ssa-results-body');
+    const request = ++latestRequest;
+    const params = new URLSearchParams({ limit: PAGE_LIMIT, page });
+    if (filters.query) params.set('q', filters.query);
+    if (filters.regime) params.set('regime', filters.regime);
+    if (filters.purpose) params.set('purpose', filters.purpose);
+    if (filters.anomaliesOnly) params.set('anomalies_only', 'true');
     try {
-        const resp = await apiJson(`/ssa/results?limit=${PAGE_LIMIT}&page=${page}`);
-        const data = resp.items;
-        renderPagination('ssa-pagination', resp.page, resp.pages, resp.total,
-            function(p) { fetchAndRenderSSAResults(p); });
-        tbody.innerHTML = "";
-
-        tbody.innerHTML = html`${data.map(item => {
-            const regime = ORBIT_REGIMES[item.regime];
-            const conf = (item.confidence * 100).toFixed(1);
-
-            return html`
-                <tr>
-                    <td>
-                        <div class="fw-bold text-white">
-                            <i class="fas ${item.is_anomaly ? 'fa-exclamation-triangle text-danger' : 'fa-check text-success'} me-2"></i>
-                            ${item.sat_name}
-                        </div>
-                        <div class="small text-info opacity-75">
-                          ${item.country || ''}
-                        </div>
-                    </td>
-                    <td>
-                        <div class="small" style="color: ${regime.color}">
-                            <i class="fas ${regime.icon} me-1"></i> ${regime.name}
-                        </div>
-                    </td>
-                    <td>${item.category
-                        ? html`<span class="badge border border-info text-info">${item.category}</span>
-                            <div class="small opacity-50">${CATEGORY_SOURCES[item.category_source]}</div>`
-                        : html`<span class="small opacity-50">${OBJECT_TYPES[item.category_source]}</span>`}</td>
-                    <td><span class="badge badge-small ${DECAY_RISK_CLASSES[item.decay_risk]}">${item.decay_risk}</span></td>
-                    <td>${item.category_source === 'MODEL' ? percentBar(conf, 'bg-info') : '—'}</td>
-                </tr>`;
-        })}`;
+        const data = await apiJson(`/ssa/results?${params}`);
+        if (request !== latestRequest) return;
+        renderPagination('ssa-pagination', data.page, data.pages, data.total, loadResults);
+        if (data.items.length) $(TABLE).innerHTML = html`${data.items.map(renderRow)}`;
+        else showTableMessage(TABLE, 'Bu seçime uyan kayıt yok.');
     } catch (e) {
-        showTableMessage('ssa-results-body', 'SSA sonuçları yüklenemedi', e);
+        if (request === latestRequest) showTableMessage(TABLE, 'Sınıflandırma sonuçları yüklenemedi', e);
     }
 }
 
-async function renderSpaceRegimeHeatmap() {
-    const canvas = document.getElementById('regimeHeatmapChart');
+function renderRow(item) {
+    return html`
+        <tr>
+            <td><b>${item.sat_name}</b> <small>${item.norad_id}</small></td>
+            <td>${item.country ?? '—'}</td>
+            <td>${REGIMES[item.regime].name}${item.is_anomaly ? html` <span class="unusual">sıra dışı</span>` : ''}</td>
+            <td>${purposeName(item.category ?? item.category_source)}
+                <small>${item.category ? SOURCES[item.category_source] : ''}</small></td>
+            <td>${item.category_source === 'MODEL' ? percentBar(Math.round(item.confidence * 100), 'bg-info') : '—'}</td>
+            <td class="${item.decay_risk === 'YÜKSEK' ? 'priority' : ''}">${DECAY_RISKS[item.decay_risk]}</td>
+        </tr>`;
+}
+
+async function loadStatus() {
+    try {
+        const status = await apiJson('/ssa/status');
+        purposes = status.purposes;
+        const isEmpty = status.pending === status.total;
+        $('ssa-pending').hidden = status.pending === 0;
+        $('ssa-pending').textContent = isEmpty
+            ? 'Katalog henüz sınıflandırılmadı. Önce modeli eğitin, sonra kataloğu sınıflandırın.'
+            : `${formatNumber(status.pending)} yeni nesne henüz sınıflandırılmadı.`;
+        $('ssa-results').hidden = isEmpty;
+        $('ssa-anomaly-count').textContent = formatNumber(status.anomalies);
+        renderPurposes();
+    } catch (e) {
+        showError('Sınıflandırma durumu alınamadı', e);
+    }
+}
+
+function renderPurposes() {
+    const entries = Object.entries(purposes);
+    if (!entries.length) {
+        $('ssa-purposes').innerHTML = html`<p class="hint">Dağılım, katalog sınıflandırıldıktan sonra burada görünür.</p>`;
+        return;
+    }
+    const total = entries.reduce((sum, [, count]) => sum + count, 0);
+    $('ssa-purposes').innerHTML = html`${entries.map(([key, count]) => html`
+        <button type="button" data-purpose="${key}" aria-pressed="${key === filters.purpose}">
+            <span>${purposeName(key)}</span><span>${formatNumber(count)}</span>
+            <i style="width: ${count / total * 100}%"></i>
+        </button>`)}`;
+}
+
+async function renderRegimes() {
     try {
         const points = await apiJson('/ssa/heatmap');
-
-        const datasets = {};
-        points.forEach(p => {
-            if (!datasets[p.regime]) {
-                datasets[p.regime] = {
-                    label: ORBIT_REGIMES[p.regime].name,
-                    data: [],
-                    backgroundColor: ORBIT_REGIMES[p.regime].color,
-                    pointRadius: 3
-                };
-            }
-            datasets[p.regime].data.push({ x: p.x, y: p.y });
-        });
-
-        heatmapChart?.destroy();
-        heatmapChart = new Chart(canvas, {
+        const datasets = Object.entries(REGIMES).map(([key, { name, color }]) => ({
+            label: name,
+            data: points.filter(point => point.regime === key),
+            backgroundColor: color,
+            borderWidth: 0,
+            pointRadius: 2,
+        })).filter(({ data }) => data.length);
+        chart?.destroy();
+        chart = new Chart($('ssa-regimes'), {
             type: 'scatter',
-            data: { datasets: Object.values(datasets) },
+            data: { datasets },
             options: chartOptions(
-                chartAxis('Eğim (derece)'),
-                // Log scale: LEO dominates the population and would collapse onto the axis.
-                chartAxis('İrtifa (km, log ölçek)', { type: 'logarithmic', min: 150 }),
+                chartAxis('Eğim (derece)', { min: 0, max: 180 }),
+                // Most objects are in LEO and would collapse onto the axis of a linear scale.
+                chartAxis('Ortalama irtifa (km, logaritmik)', { type: 'logarithmic', min: 150 }),
             ),
         });
     } catch (e) {
@@ -136,117 +138,48 @@ async function renderSpaceRegimeHeatmap() {
     }
 }
 
-export async function loadPerformanceReport() {
+async function loadReport() {
     try {
-        const data = await apiJson('/ssa/performance-report');
-        document.getElementById('performance-report-content').classList.remove('d-none');
-        document.getElementById('report-placeholder').classList.add('d-none');
-        document.getElementById('m-accuracy').innerText = `%${(data.accuracy * 100).toFixed(1)}`;
-        document.getElementById('m-f1').innerText = data.f1_score.toFixed(3);
-        document.getElementById('m-samples').innerText = data.sample_size.toLocaleString();
-        document.getElementById('m-baseline').innerText = `%${(data.baseline_accuracy * 100).toFixed(1)}`;
-
-        const dbStatsContainer = document.getElementById('db-stats-content');
-        if (dbStatsContainer) {
-            dbStatsContainer.innerHTML = html`
-                <div class="d-flex justify-content-between mb-1"><span>Veri Kaynağı:</span><span class="text-info font-mono" title="SHA-256: ${data.dataset_sha256}">UCS (${data.dataset_sha256.slice(0, 8)})</span></div>
-                <div class="d-flex justify-content-between mb-1"><span>Uydu Ailesi:</span><span class="text-info font-mono">${data.family_count}</span></div>
-                <div class="d-flex justify-content-between mb-1"><span>Toplam Sınıf:</span><span class="text-info font-mono">${data.classes.length} Birim</span></div>
-                <div class="d-flex justify-content-between mb-1"><span>Özellik (Features):</span><span class="text-info font-mono">${Object.keys(data.feature_importance).length} Parametre</span></div>
-                <div class="d-flex justify-content-between"><span>Eğitim Tarihi:</span><span class="text-info font-mono report-date">${formatUtcDateTime(data.timestamp)} UTC</span></div>
-            `;
-        }
-
-        const reportBody = document.getElementById('class-report-body');
-        if (reportBody) {
-            reportBody.innerHTML = "";
-            Object.entries(data.classification_report).forEach(([className, metrics]) => {
-                // Skip aggregate rows such as 'accuracy' and 'macro avg'.
-                if (typeof metrics === 'object' && !['accuracy', 'macro avg', 'weighted avg'].includes(className)) {
-                    reportBody.innerHTML += html`
-                        <tr class="border-bottom border-secondary border-opacity-10">
-                            <td class="fw-bold text-info text-truncate class-cell" title="${className}">${className}</td>
-                            <td class="font-mono">${metrics.precision.toFixed(2)}</td>
-                            <td class="font-mono text-warning">${metrics.recall.toFixed(2)}</td>
-                            <td class="font-mono text-success">${metrics['f1-score'].toFixed(2)}</td>
-                            <td class="font-mono opacity-50">${metrics.support.toFixed(1)}</td>
-                        </tr>`;
-                }
-            });
-        }
-
-        const ctxRadar = document.getElementById('metricsRadarChart').getContext('2d');
-        radarChart?.destroy();
-        radarChart = new Chart(ctxRadar, {
-            type: 'radar',
-            data: {
-                labels: ['Doğruluk', 'F1', 'Recall (Ort.)', 'Precision (Ort.)'],
-                datasets: [{
-                    label: 'Performans Değerleri',
-                    data: [
-                        data.accuracy,
-                        data.f1_score,
-                        data.classification_report['macro avg'].recall,
-                        data.classification_report['macro avg'].precision
-                    ],
-                    backgroundColor: 'rgba(127, 178, 217, 0.2)',
-                    borderColor: '#7fb2d9',
-                    pointBackgroundColor: '#7fb2d9',
-                    borderWidth: 2
-                }]
-            },
-            options: {
-                scales: {
-                    r: {
-                        min: 0, max: 1,
-                        ticks: { display: false },
-                        grid: { color: 'rgba(255,255,255,0.05)' },
-                        angleLines: { color: 'rgba(255,255,255,0.1)' }
-                    }
-                },
-                plugins: { legend: { display: false } }
-            }
-        });
-
-        const cmContainer = document.getElementById('cm-container');
-        if (cmContainer) {
-            const label = name => html`<th title="${name}">${name.length > 5 ? `${name.slice(0, 5)}.` : name}</th>`;
-            const cell = (count, isCorrect, rowMax) => {
-                const strength = count / rowMax;
-                const background = isCorrect ? `rgba(127, 178, 217, ${0.1 + strength * 0.6})`
-                    : count > 0 ? `rgba(226, 80, 63, ${0.1 + strength * 0.3})` : 'transparent';
-                return html`<td class="${isCorrect ? 'correct' : ''} ${count ? '' : 'empty'}" style="background: ${background}">${count}</td>`;
-            };
-            cmContainer.innerHTML = html`
-                <table class="table table-bordered table-sm confusion-matrix">
-                    <thead><tr><th></th>${data.classes.map(label)}</tr></thead>
-                    <tbody>${data.confusion_matrix.map((row, i) => html`
-                        <tr>${label(data.classes[i])}${row.map((count, j) => cell(count, i === j, Math.max(...row, 1)))}</tr>`)}
-                    </tbody>
-                </table>`;
-        }
-
-        const container = document.getElementById("feature-bars");
-        if (container) {
-            container.innerHTML = "";
-            Object.entries(data.feature_importance).sort((a,b) => b[1] - a[1]).forEach(([feat, val]) => {
-                const pct = (val * 100).toFixed(1);
-                container.innerHTML += html`
-                    <div class="mb-2">
-                        <div class="d-flex justify-content-between small text-white mb-1">
-                            <span>${feat}</span>
-                            <span class="text-info fw-bold">%${pct}</span>
-                        </div>
-                        <div class="progress feature-bar">
-                            <div class="progress-bar bg-info" style="width: ${pct}%"></div>
-                        </div>
-                    </div>`;
-            });
-        }
-
+        renderReport(await apiJson('/ssa/performance-report'));
     } catch (e) {
-        showError('Model raporu yüklenemedi', e);
+        if (e.status !== NOT_FOUND) showError('Model raporu yüklenemedi', e);
+        $('ssa-report').innerHTML = html`<p>Rapor, model eğitildikten sonra burada görünür.</p>`;
     }
+}
+
+function renderReport(report) {
+    const features = Object.entries(report.feature_importance).sort((a, b) => b[1] - a[1]);
+    $('ssa-report').innerHTML = html`
+        <p>Model, eğitimde hiç görmediği uydu ailelerinin <b>${percent(report.accuracy)}</b> kadarında görevi doğru
+            bildi. Hepsine en yaygın görevi söyleyen basit bir tahmin ${percent(report.baseline_accuracy)} tutardı.
+            Her aile bir kez sayılır; yoksa sonuç yalnızca Starlink'i tanımayı ölçerdi.</p>
+        <div class="report-parts">
+            <div>
+                <h3>Gerçek görev → modelin tahmini</h3>
+                <div class="table-responsive">${renderConfusion(report)}</div>
+            </div>
+            <div>
+                <h3>Karara etkisi</h3>
+                <dl class="facts">${features.map(([key, share]) => html`<dt>${FEATURES[key]}</dt><dd>${percent(share)}</dd>`)}</dl>
+            </div>
+        </div>
+        <p>${formatNumber(report.sample_size)} uydu ve ${formatNumber(report.family_count)} aileyle eğitildi ·
+            ${formatUtcDateTime(report.timestamp)} UTC · makro F1 ${formatNumber(report.f1_score, 2)}</p>`;
+}
+
+/** Share of each actual purpose (row) that was predicted as each purpose (column). */
+function renderConfusion({ classes, confusion_matrix: matrix }) {
+    const cell = (share, isCorrect) => html`
+        <td class="${isCorrect ? 'correct' : ''}" style="--share: ${share}">${share >= 0.005 ? percent(share) : ''}</td>`;
+    return html`
+        <table class="confusion">
+            <thead><tr><td></td>${classes.map(name => html`<th scope="col">${purposeName(name)}</th>`)}</tr></thead>
+            <tbody>${matrix.map((row, i) => {
+                const total = row.reduce((sum, count) => sum + count, 0) || 1;
+                return html`<tr><th scope="row">${purposeName(classes[i])}</th>
+                    ${row.map((count, j) => cell(count / total, i === j))}</tr>`;
+            })}</tbody>
+        </table>`;
 }
 
 export function trainSSA() {
@@ -257,23 +190,40 @@ export function runSSAAnalysis() {
     return startJob('/ssa/run-analysis');
 }
 
-function refreshSSA() {
-    fetchAndRenderSSAResults();
-    renderSpaceRegimeHeatmap();
-    checkSSAClassificationStatus();
+function refresh() {
+    loadStatus();
+    loadResults();
 }
 
 registerJob('ssa-training', {
-    label: 'SSA model eğitimi',
-    done: result => result.message,
+    label: 'Model eğitimi',
+    done: result => { loadReport(); return result.message; },
 });
 
 registerJob('ssa-analysis', {
-    label: 'SSA sınıflandırması',
-    done: result => {
-        refreshSSA();
-        return `${result.processed_satellites} uydu sınıflandırıldı.`;
-    },
+    label: 'Sınıflandırma',
+    done: result => { refresh(); return `${formatNumber(result.processed_satellites)} nesne sınıflandırıldı.`; },
 });
 
-onSectionShown('ssa-panel', refreshSSA);
+$('ssa-purposes').addEventListener('click', event => {
+    const key = event.target.closest('[data-purpose]')?.dataset.purpose;
+    if (!key) return;
+    filters.purpose = key === filters.purpose ? '' : key;
+    renderPurposes();
+    loadResults(1);
+});
+$('ssa-filters').addEventListener('change', ({ target }) => {
+    if (target.name === 'regime') filters.regime = target.value;
+    else if (target.name === 'anomalies') filters.anomaliesOnly = target.checked;
+    else return;
+    loadResults(1);
+});
+onSearch('ssa-search', query => {
+    filters.query = query;
+    loadResults(1);
+});
+onSectionShown('ssa-panel', () => {
+    refresh();
+    renderRegimes();
+    loadReport();
+});

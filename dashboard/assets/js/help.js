@@ -81,7 +81,8 @@ const PAGES = {
         title: 'Harita',
         purpose: ['Seçtiğiniz uyduların yeryüzündeki izini düz harita üzerinde çizer. Birden fazla uydu farklı renklerle karşılaştırılabilir.'],
         method: [
-            'Yer izi, şu andan başlayarak SGP4 ile hesaplanır. İşaretler saniyede bir ilerler.',
+            'Çizgi, uydunun şu andan başlayarak bir tur boyunca izleyeceği yoldur ve SGP4 ile hesaplanır. İşaret saniyede bir ilerler.',
+            'Koyu bölge o anda gece olan yerlerdir. Sınırı, Güneş\'in tam ufukta göründüğü noktalardan geçer.',
             'Konumlar Dünya\'nın basıklığını hesaba katan WGS84 enlem ve boylamıdır.',
         ],
         terms: [
@@ -91,7 +92,7 @@ const PAGES = {
         ],
         limits: [
             'Harita Mercator izdüşümü kullanır. Kutuplara yaklaştıkça ölçek büyür, bu yüzden yörüngeler orada daha dik görünür.',
-            'TLE eskidikçe konum hatası büyür.',
+            'TLE eskidikçe konum hatası büyür. 3 günden eski TLE\'lerde uydunun yörünge üzerindeki yeri güvenilir değildir; bu durum listede belirtilir.',
         ],
     },
     'ssa-panel': {
@@ -104,7 +105,7 @@ const PAGES = {
         ],
         terms: [
             ['Güven', 'Modelin kendi tahminine verdiği olasılık. Yalnızca model tahminlerinde görünür.'],
-            ['Anomali', 'Yörüngesi katalogdan en çok ayrışan %3\'lük bölüm. Arıza ya da tehdit anlamına gelmez.'],
+            ['Sıra dışı yörünge', 'Yörüngesi katalogdan en çok ayrışan %3\'lük bölüm. Arıza ya da tehdit anlamına gelmez.'],
             ['Sönümlenme riski', 'İrtifa 350 km\'nin altında ve sürtünme katsayısı yüksekse "yüksek" olarak işaretlenir.'],
             ['Yörünge rejimleri', 'VLEO 450 km altı, LEO 2.000 km altı, MEO LEO ile GEO arası, GEO bir günlük periyot, HEO dış merkezliği 0,25 ve üstü.'],
         ],

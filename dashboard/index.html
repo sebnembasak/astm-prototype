@@ -49,7 +49,7 @@
 
     <div class="main-content">
 
-        <div id="dashboard" class="content-section overview">
+        <div id="dashboard" class="content-section full-page overview">
             <div id="globe"></div>
             <div class="overview-shade"></div>
             <div id="flares"></div>
@@ -152,157 +152,73 @@
             <div id="conj-pagination"></div>
         </div>
 
-        <div id="map-view" class="content-section d-none">
-            <div class="page-head">
+        <div id="map-view" class="content-section full-page map-page d-none">
+            <div id="map"></div>
+            <section class="map-panel">
                 <h1>Harita</h1>
                 <button type="button" class="help-button" data-help="map-view">Bu sayfa nasıl çalışır?</button>
-                <div class="page-actions"><span class="badge bg-secondary" id="map-live-badge">Henüz uydu eklenmedi</span>
-                <button type="button" class="btn btn-secondary" data-action="clear-map">Haritayı temizle</button></div>
-            </div>
-            <div class="map-wrapper">
-                <div id="map"></div>
-
-                <div class="map-overlay">
-                    <h6 class="text-white border-bottom border-secondary pb-2 mb-3">Görüntülenen Nesneler</h6>
-
-                    <div class="search-container">
-                        <input type="text" id="map-sat-search" class="form-control bg-dark text-white border-secondary form-control-sm"
-                               placeholder="+ Uydu Ekle (Ad ile ara)..." autocomplete="off">
-                        <div id="search-results" class="search-results shadow-lg"></div>
-                    </div>
-
-                    <div id="active-sat-list" class="flex-grow-1 mb-3">
-                        <div class="text-center small mt-4" id="empty-map-msg">
-                            <br>
-                            Henüz bir uydu seçilmedi.
-                        </div>
-                    </div>
-
-                    <div id="sat-details-panel" class="d-none bg-black bg-opacity-25 p-3 rounded border border-secondary">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <strong class="text-info" id="detail-name">SAT_NAME</strong>
-                            <span class="badge bg-secondary font-mono" id="detail-id">ID</span>
-                        </div>
-                        <div class="tle-box mb-2" id="detail-tle"></div>
-                    </div>
+                <p id="map-clock"></p>
+                <div class="map-search">
+                    <input type="search" id="map-sat-search" class="form-control" placeholder="Haritaya uydu ekle" aria-label="Haritaya eklenecek uyduyu ara" autocomplete="off">
+                    <div id="map-suggestions"></div>
                 </div>
-            </div>
+                <p id="map-empty">Uydu adı ya da NORAD numarası yazın. Seçtiğiniz uydunun önündeki bir tur çizilir, yeri canlı izlenir.</p>
+                <ul id="map-satellites"></ul>
+                <button type="button" class="btn btn-secondary" data-action="clear-map">Haritayı temizle</button>
+            </section>
         </div>
 
-  <div id="ssa-panel" class="content-section d-none">
+        <div id="ssa-panel" class="content-section d-none">
             <div class="page-head">
                 <h1>Sınıflandırma</h1>
                 <button type="button" class="help-button" data-help="ssa-panel">Bu sayfa nasıl çalışır?</button>
-                <div class="page-actions"><button type="button" class="btn btn-secondary" data-action="train-ssa">Modeli eğit</button>
-                <button type="button" class="btn btn-primary" data-action="classify-catalogue">Kataloğu sınıflandır</button></div>
-            </div>
-    <div class="row g-4">
-        <div class="col-12"><div id="ssa-pending-banner" class="d-none"></div></div>
-
-        <div class="col-12">
-            <div class="panel p-4 mb-4">
-                <h6 class="text-white mb-3">Yörünge Rejimleri (Eğim × İrtifa)</h6>
-                <canvas id="regimeHeatmapChart" style="max-height: 320px;"></canvas>
-                <p class="small opacity-50 mt-2 mb-0">Her nokta katalogdaki bir nesnedir; renkler yörünge rejimini gösterir.</p>
-            </div>
-        </div>
-
-        <div class="col-12">
-            <div class="panel p-4">
-                <h6 class="text-white mb-3">Sınıflandırma Kataloğu</h6>
-                <div class="table-responsive">
-                    <table class="table table-space">
-                        <thead>
-                            <tr>
-                                <th>Uydu & Sahibi</th>
-                                <th>Yörünge Rejimi</th>
-                                <th>Görev</th>
-                                <th>Sönümlenme Riski</th>
-                                <th>Güven</th>
-                            </tr>
-                        </thead>
-                        <tbody id="ssa-results-body">
-                            </tbody>
-                    </table>
-                    <div id="ssa-pagination"></div>
+                <div class="page-actions">
+                    <button type="button" class="btn btn-secondary" data-action="train-ssa">Modeli eğit</button>
+                    <button type="button" class="btn btn-secondary" data-action="classify-catalogue">Kataloğu sınıflandır</button>
                 </div>
             </div>
+            <p id="ssa-pending" class="data-age" hidden></p>
+
+            <div class="ssa-overview">
+                <section>
+                    <h2>Görevler</h2>
+                    <div id="ssa-purposes"></div>
+                </section>
+                <section>
+                    <h2>Yörüngeler</h2>
+                    <div class="chart"><canvas id="ssa-regimes" role="img" aria-label="Katalogdaki nesnelerin eğim ve irtifa dağılımı"></canvas></div>
+                </section>
+            </div>
+
+            <div id="ssa-results">
+                <div id="ssa-filters" class="filter-bar">
+                    <div class="segments" role="radiogroup" aria-label="Yörünge">
+                        <label><input type="radio" name="regime" value="" checked>Tümü</label>
+                        <label><input type="radio" name="regime" value="VLEO">VLEO</label>
+                        <label><input type="radio" name="regime" value="LEO">LEO</label>
+                        <label><input type="radio" name="regime" value="MEO">MEO</label>
+                        <label><input type="radio" name="regime" value="GEO">GEO</label>
+                        <label><input type="radio" name="regime" value="HEO">HEO</label>
+                    </div>
+                    <label class="check"><input type="checkbox" name="anomalies"> Yalnızca sıra dışı yörüngeler (<span id="ssa-anomaly-count"></span>)</label>
+                    <input type="search" id="ssa-search" class="form-control search-field" placeholder="Uydu adı ya da NORAD numarası" aria-label="Sınıflandırmada uydu ara">
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-space table-hover data-table">
+                        <thead>
+                            <tr><th>Uydu</th><th>Ülke</th><th>Yörünge</th><th>Görev</th><th>Model güveni</th><th>Sönümlenme riski</th></tr>
+                        </thead>
+                        <tbody id="ssa-results-body"></tbody>
+                    </table>
+                </div>
+                <div id="ssa-pagination"></div>
+            </div>
+
+            <details class="help-card model-report">
+                <summary>Model ne kadar güvenilir?</summary>
+                <div id="ssa-report"></div>
+            </details>
         </div>
-    </div>
-
-    <div class="col-md-12 mb-4">
-        <div class="panel border-info border-opacity-25">
-            <div class="panel-head d-flex justify-content-between align-items-center">
-                <span>Teknik Performans Raporu</span>
-                <button class="btn btn-sm btn-link text-info" data-action="load-model-report">
-                    Raporu Yenile
-                </button>
-            </div>
-    <div id="performance-report-content" class="card-body p-4 d-none">
-        <p class="small opacity-75">Doğruluk, modelin eğitimde hiç görmediği uydu ailelerinde ölçülür ve her aile eşit ağırlık taşır; aksi hâlde sonuç yalnızca Starlink'i tanımayı ölçerdi.</p>
-        <div class="row text-center mb-4">
-            <div class="col-md-3">
-                <div class="small opacity-50">Doğruluk</div>
-                <div class="h3 text-info fw-bold" id="m-accuracy">--</div>
-            </div>
-            <div class="col-md-3 border-start border-secondary border-opacity-25">
-                <div class="small opacity-50" title="Her uyduya en yaygın görevi atamanın doğruluğu">Taban doğruluk</div>
-                <div class="h3 text-warning fw-bold" id="m-baseline">--</div>
-            </div>
-            <div class="col-md-3 border-start border-secondary border-opacity-25">
-                <div class="small opacity-50">F1 skoru</div>
-                <div class="h3 text-success fw-bold" id="m-f1">--</div>
-            </div>
-            <div class="col-md-3 border-start border-secondary border-opacity-25">
-                <div class="small opacity-50">Örnek sayısı</div>
-                <div class="h3 text-white" id="m-samples">--</div>
-            </div>
-        </div>
-
-    <hr class="border-secondary border-opacity-25">
-
-    <div class="row g-4">
-        <div class="col-lg-6">
-            <h6 class="small text-info mb-3">
-                Karışıklık matrisi
-            </h6>
-            <div id="cm-container"
-                 class="table-responsive small bg-black bg-opacity-20 p-2 rounded border border-secondary border-opacity-10"
-                 style="max-height: 300px;">
-            </div>
-    </div>
-
-    <div class="col-lg-6">
-        <h6 class="small text-info mb-3">
-            Model başarımı
-        </h6>
-        <canvas id="metricsRadarChart" style="max-height: 250px;"></canvas>
-    </div>
-</div>
-
-
-    <h6 class="small text-info mt-3 mb-2">Veritabanı & Özellikler</h6>
-    <div id="db-stats-content" class="p-3 rounded bg-dark bg-opacity-50 small border border-secondary border-opacity-10"></div>
-
-    <h6 class="small text-info mt-4 mb-3">Sınıf Bazlı Detaylı Rapor</h6>
-    <div class="table-responsive small" style="max-height: 200px; overflow-y: auto;">
-        <table class="table table-sm table-space text-white">
-            <thead class="sticky-top bg-dark">
-                <tr><th>Sınıf</th><th>Prec.</th><th>Recall</th><th>F1</th><th>Supp.</th></tr>
-            </thead>
-            <tbody id="class-report-body"></tbody>
-        </table>
-    </div>
-
-        <h6 class="small text-info mt-4 mb-3">Özellik Önem Düzeyleri</h6>
-        <div id="feature-bars"></div>
-    </div>
-    </div>
-        <div id="report-placeholder" class="p-5 text-center opacity-25 italic">
-            Raporu görmek için modelin eğitilmiş olması gerekir.
-        </div>
-    </div>
-    </div>
 
         <div id="maneuver-detection" class="content-section d-none">
             <div class="page-head">

@@ -9,7 +9,7 @@ import { runMaintenanceAnalysis } from './views/maintenance.js';
 import { runManeuverDetection } from './views/maneuvers.js';
 import { clearMap, initMap } from './views/map.js';
 import { updateTLEs } from './views/satellites.js';
-import { loadPerformanceReport, runSSAAnalysis, trainSSA } from './views/ssa.js';
+import { runSSAAnalysis, trainSSA } from './views/ssa.js';
 
 const ACTIONS = {
     'refresh-tles': updateTLEs,
@@ -17,7 +17,6 @@ const ACTIONS = {
     'clear-map': clearMap,
     'train-ssa': trainSSA,
     'classify-catalogue': runSSAAnalysis,
-    'load-model-report': loadPerformanceReport,
     'detect-maneuvers': runManeuverDetection,
     'run-ground-scenario': runGroundScenario,
     'run-ground-scenario-grid': runGroundScenarioGrid,

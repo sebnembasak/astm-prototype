@@ -138,9 +138,10 @@ class TleService:
         return [_with_elements(row) for row in rows], total
 
     def get_satellite(self, norad_id: int) -> Optional[Dict[str, Any]]:
-        """Return the catalogue row for ``norad_id``, or ``None``."""
+        """Return the catalogue row for ``norad_id`` with its orbital elements, or ``None``."""
         with connection() as conn:
-            return satellites.get(conn, norad_id)
+            row = satellites.get(conn, norad_id)
+        return _with_elements(row) if row else None
 
     def get_tle_history(self, norad_id: int) -> List[Dict[str, Any]]:
         """Return archived TLEs followed by the current one, in ascending epoch order."""

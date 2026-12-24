@@ -105,7 +105,9 @@ def test_purpose_comes_from_the_best_available_source(service):
     assert results[41866]["country"] is None
     assert results[41866]["decay_risk"] == "DÜŞÜK"
     assert results[90003]["decay_risk"] == "YÜKSEK"
-    assert service.get_pending_classification_count() == {"pending": 0, "total": 5}
+    status = service.get_status()
+    assert (status["pending"], status["total"], sum(status["purposes"].values())) == (0, 5, 5)
+    assert service.list_results(10, 0, purpose="ROCKET_BODY", regime="VLEO")[1] == 1
 
 
 @pytest.mark.parametrize("period_min, eccentricity, regime", [

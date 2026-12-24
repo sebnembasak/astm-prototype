@@ -170,20 +170,28 @@ class SSAService:
         model = self._loaded_model()
         return model.metadata if model else None
 
-    def list_results(self, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
-        """Return one page of stored assessments, newest first."""
+    def list_results(
+            self, limit: int, offset: int, query: Optional[str] = None, regime: Optional[str] = None,
+            purpose: Optional[str] = None, anomalies_only: bool = False,
+    ) -> Tuple[List[Dict[str, Any]], int]:
+        """Return one page of the stored assessments that match every given filter, ordered by name."""
         with connection() as conn:
-            return intelligence.list_page(conn, limit, offset)
+            return intelligence.list_page(conn, limit, offset, query, regime, purpose, anomalies_only)
 
     def get_prediction(self, norad_id: int) -> Optional[Dict[str, Any]]:
         """Return the stored assessment of a satellite, if any."""
         with connection() as conn:
             return intelligence.get(conn, norad_id)
 
-    def get_pending_classification_count(self) -> Dict[str, int]:
-        """Return how many catalogued objects have no stored assessment."""
+    def get_status(self) -> Dict[str, Any]:
+        """Return how much of the catalogue is assessed and a summary of the assessments."""
         with connection() as conn:
-            return {"pending": intelligence.count_unclassified(conn), "total": satellites.count(conn)}
+            return {
+                "pending": intelligence.count_unclassified(conn),
+                "total": satellites.count(conn),
+                "purposes": intelligence.count_purposes(conn),
+                "anomalies": intelligence.count_anomalies(conn),
+            }
 
     def get_regime_heatmap_data(self) -> List[Dict[str, Any]]:
         """Return the inclination, mean altitude and orbit regime of every catalogued object."""

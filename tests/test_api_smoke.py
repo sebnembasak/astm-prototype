@@ -46,11 +46,11 @@ REQUESTS = {
     ("GET", "/maneuver-detection/events"): (
         "/maneuver-detection/events?norad_id=25544", None, {"items", "total"},
     ),
-    ("GET", "/ssa/results"): ("/ssa/results", None, {"items", "total"}),
+    ("GET", "/ssa/results"): ("/ssa/results?q=25544&regime=LEO&purpose=Space Science", None, {"items", "total"}),
     ("GET", "/ssa/prediction/{norad_id}"): (
         "/ssa/prediction/25544", None, {"category", "category_source", "regime"},
     ),
-    ("GET", "/ssa/status"): ("/ssa/status", None, {"pending", "total"}),
+    ("GET", "/ssa/status"): ("/ssa/status", None, {"pending", "total", "purposes", "anomalies"}),
     ("GET", "/ssa/heatmap"): ("/ssa/heatmap", None, {"x", "y", "regime"}),
     ("GET", "/ssa/performance-report"): ("/ssa/performance-report", None, {"accuracy"}),
     ("GET", "/ground-scheduling/stations"): ("/ground-scheduling/stations", None, {"id", "name"}),
