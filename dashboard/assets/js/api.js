@@ -64,29 +64,25 @@ function requestApiKey(message) {
     });
 }
 
-/**
- * Calls a protected endpoint with the session's API key and returns the JSON body.
- * Prompts for the key when none is stored or the server rejects it.
- */
-export async function authorizedJson(path, options = {}) {
-    let message = 'Bu işlem için API anahtarı gerekiyor.';
-    for (;;) {
-        let key = sessionStorage.getItem(API_KEY_STORAGE);
-        if (!key) {
-            key = await requestApiKey(message);
-            if (!key) throw new Error('API anahtarı girilmedi.');
-            sessionStorage.setItem(API_KEY_STORAGE, key);
-        }
+/** Calls a protected endpoint with the session's API key, if there is one, and returns the JSON body. */
+export function protectedJson(path, options = {}) {
+    const key = sessionStorage.getItem(API_KEY_STORAGE);
+    return apiJson(path, key ? { ...options, headers: { ...options.headers, [API_KEY_HEADER]: key } } : options);
+}
 
+/** Like `protectedJson`, but asks for the key when the server requires one or rejects the stored one. */
+export async function authorizedJson(path, options) {
+    for (;;) {
         try {
-            return await apiJson(path, {
-                ...options,
-                headers: { ...options.headers, [API_KEY_HEADER]: key },
-            });
+            return await protectedJson(path, options);
         } catch (e) {
             if (e.status !== 401) throw e;
+            const isRejected = sessionStorage.getItem(API_KEY_STORAGE) !== null;
             sessionStorage.removeItem(API_KEY_STORAGE);
-            message = 'API anahtarı geçersiz, lütfen tekrar girin.';
+            const key = await requestApiKey(isRejected
+                ? 'API anahtarı geçersiz, lütfen tekrar girin.' : 'Bu sunucuda işlem başlatmak için API anahtarı gerekiyor.');
+            if (!key) throw new Error('API anahtarı girilmedi.');
+            sessionStorage.setItem(API_KEY_STORAGE, key);
         }
     }
 }

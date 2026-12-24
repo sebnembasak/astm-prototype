@@ -6,7 +6,7 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from processing.timeutil import utc_now
 
@@ -76,6 +76,11 @@ class JobRunner:
     def get(self, job_id: str) -> Optional[Job]:
         with self._lock:
             return self._jobs.get(job_id)
+
+    def list_unfinished(self) -> List[Job]:
+        """Return queued and running jobs in submission order."""
+        with self._lock:
+            return [job for job in self._jobs.values() if not job.is_finished]
 
     def _discard_oldest_finished(self) -> None:
         finished = [job.id for job in self._jobs.values() if job.is_finished]

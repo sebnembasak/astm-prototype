@@ -41,7 +41,7 @@ h1, h2, h3, h5, h6 { font-weight: 600; }
     display: flex; align-items: center; gap: 10px;
     background: var(--ground); border-bottom: 1px solid var(--line);
 }
-.brand { font-size: 20px; font-weight: 700; margin-right: 22px; }
+.brand { display: flex; align-items: center; gap: 7px; font-size: 20px; font-weight: 700; margin-right: 22px; }
 .app-header nav { display: flex; gap: 24px; height: 100%; margin-right: auto; overflow-x: auto; scrollbar-width: none; }
 .nav-item {
     padding: 2px 0 0; border: 0; border-bottom: 2px solid transparent;
@@ -198,7 +198,7 @@ h1, h2, h3, h5, h6 { font-weight: 600; }
         linear-gradient(0deg, #030405f5 0, #030405b0 130px, transparent 230px);
 }
 .globe-loading { position: absolute; left: 50%; top: 45%; color: var(--muted); }
-.globe-loading[hidden], .map-label[hidden], #flares i[hidden] { display: none; }
+.globe-loading[hidden], .map-label[hidden], .object-label[hidden], #flares i[hidden] { display: none; }
 
 .map-label, #flares i { position: absolute; left: 0; top: 0; pointer-events: none; }
 .map-label { font-weight: 600; font-size: 14px; white-space: nowrap; text-shadow: 0 0 4px #000, 0 0 4px #000; }
@@ -207,6 +207,14 @@ h1, h2, h3, h5, h6 { font-weight: 600; }
 #label-second { margin-top: 9px; }
 .map-label.meeting { padding: 2px 8px; margin-top: -3px; background: var(--ink); color: #111; text-shadow: none; }
 #flares i { width: 14px; height: 14px; margin: -7px; border: 2px solid var(--danger); border-radius: 50%; }
+.object-label { position: absolute; left: 0; top: 0; margin: -17px 0 0 16px; padding: 5px 10px; background: #0d0f11ee; border: 1px solid #ffffff2e; border-radius: 4px; white-space: nowrap; pointer-events: none; }
+.object-label b, .object-label small { display: block; line-height: 1.35; }
+.object-label b { font-size: 14px; }
+.object-label small { color: var(--muted); font-size: 13px; }
+.object-label::before { content: ''; position: absolute; left: -23px; top: 10px; width: 12px; height: 12px; border: 1.5px solid #fff; border-radius: 50%; }
+.object-label.flipped { margin-left: -16px; }
+.object-label.flipped::before { left: auto; right: -23px; }
+#globe.over-object { cursor: pointer; }
 
 .overview-events { position: absolute; left: 32px; top: 26px; bottom: 176px; width: 350px; display: flex; flex-direction: column; align-items: flex-start; }
 .overview-events h1 { display: flex; align-items: baseline; gap: 12px; margin: 0; font-size: 22px; }

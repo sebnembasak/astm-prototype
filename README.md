@@ -92,12 +92,31 @@ Demo videosuna ve rapora ```docs``` dizininden ulaşabilirsiniz. Demo videosunu 
 
 ## Kurulum ve Çalıştırma
 
-### Gereksinimler
+### En Kolay Yol: Docker
+
+1. [Docker Desktop](https://www.docker.com/products/docker-desktop/) kurun ve açın.
+2. Terminale şu satırı yapıştırın:
+
+   ```bash
+   docker run --rm --pull always -p 127.0.0.1:8000:8000 -v astm-data:/app/data ghcr.io/sebnembasak/astm-prototype
+   ```
+
+3. Tarayıcıda [http://localhost:8000](http://localhost:8000) adresini açın.
+
+Kodu indirmek, Python kurmak ya da parola belirlemek gerekmez. İlk açılışta güncel TLE'ler indirilir ve
+çarpışma taraması kendiliğinden başlar. Durdurmak için terminalde `Ctrl+C` kullanın. Veriler `astm-data`
+biriminde saklanır, sonraki açılışlarda yalnızca eskiyenler yenilenir.
+
+Görev sınıflandırması UCS uydu veri setini gerektirir. Veri seti pakete dahil değildir.
+
+### Kaynak Koddan Çalıştırma
+
+#### Gereksinimler
 
 * Python 3.12+
 * Git
 
-### Adımlar
+#### Adımlar
 
 1.  **Projeyi Klonlama:**
     ```bash
@@ -131,8 +150,8 @@ Demo videosuna ve rapora ```docs``` dizininden ulaşabilirsiniz. Demo videosunu 
     python -m backend.models.db
     ```
 
-4.  **TLE Verilerini Çekme (İlk Yükleme):**
-    Celestrak'tan güncel uydu verilerini çeker ve yerel veritabanına kaydeder.
+4.  **TLE Verilerini Çekme (isteğe bağlı):**
+    Sunucu, 12 saatten eski TLE'leri açılışta kendisi yeniler. Elle çekmek için:
     ```bash
     python -m ingest.tle_fetcher
     ```
@@ -144,24 +163,6 @@ Demo videosuna ve rapora ```docs``` dizininden ulaşabilirsiniz. Demo videosunu 
     ```
     Sunucu varsayılan olarak `http://127.0.0.1:8000` adresinde başlayacaktır.
 
-    Veri değiştiren ve ağır hesap yapan işlemler (TLE güncelleme, çarpışma taraması, SSA eğitimi
-    ve analizi, manevra tespiti, yer istasyonu kaydı ve senaryoları, bakım analizi) `X-API-Key`
-    başlığıyla korunur. Anahtar tanımlanmadan bu işlemler 503 döner; dashboard anahtarı ilk
-    korumalı işlemde sorar ve tarayıcı oturumu boyunca saklar.
-
-### Docker ile Çalıştırma
-
-Python kurmadan çalıştırmak için:
-
-```bash
-docker build -t astm-prototype .
-docker run --rm -p 127.0.0.1:8000:8000 -e ASTM_API_KEY=<anahtar> -v "$(pwd)/data:/app/data" astm-prototype
-```
-
-Veritabanı ve SSA modeli imaja girmez, bağlanan `data/` klasöründe kalır. Klasör boşsa
-veritabanı ilk açılışta oluşturulur; TLE'ler dashboard'daki "Celestrak Güncelle" ile çekilir.
-Aynı `data/` klasörünü yerel sunucu ve konteyner aynı anda kullanmamalıdır.
-
 `GET /health` veritabanı okunabiliyorsa 200, okunamıyorsa 503 döner.
 
 ### Yapılandırma
@@ -171,12 +172,15 @@ proje kökündeki `.env` dosyasından okunur (ortam değişkenleri önceliklidir
 
 ```bash
 cp .env.example .env
-python -c 'import secrets; print(secrets.token_urlsafe(32))'  # çıktıyı ASTM_API_KEY'e yazın
 ```
+
+Kendi bilgisayarınızda çalıştırırken parola gerekmez. Sunucuyu başkalarının erişebileceği bir yere
+kurarsanız `ASTM_API_KEY` ile bir anahtar belirleyin. Tanımlamazsanız TLE güncelleme ve tarama gibi
+işlemler uzaktan başlatılamaz. Dashboard anahtarı ilk işlemde sorar.
 
 | Değişken | Varsayılan | Açıklama |
 | :--- | :--- | :--- |
-| `ASTM_API_KEY` | yok | Korumalı işlemlerin anahtarı |
+| `ASTM_API_KEY` | yok | İşlemleri uzaktan başlatmak için gereken anahtar |
 | `ASTM_ALLOWED_ORIGINS` | `http://localhost:8000,http://127.0.0.1:8000` | CORS'ta izin verilen, virgülle ayrılmış origin'ler |
 | `ASTM_DATA_DIR` | `data` | Veritabanı, SSA modeli ve UCS verisinin dizini; göreli yollar proje kökünden çözülür |
 | `ASTM_DASHBOARD_DIR` | `dashboard` | Web arayüzü dosyalarının dizini |

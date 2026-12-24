@@ -1,11 +1,12 @@
 import { apiJson } from '../api.js';
 import { downloadCdm, openManeuverModal } from '../encounter_actions.js';
-import { Ephemeris, positionOf } from '../ephemeris.js';
+import { Ephemeris, positionOf, stateOf } from '../ephemeris.js';
 import {
-    COMPANION_LABELS, formatDistance, formatOdds, formatProbability, formatSpeed, formatUtcDateTime, formatUtcTime,
+    COMPANION_LABELS, formatDistance, formatNumber, formatOdds, formatProbability, formatSpeed, formatUtcDateTime, formatUtcTime,
     html, PC_ACTION, PC_WATCH,
 } from '../format.js';
 import { onSectionShown, showSection } from '../navigation.js';
+import { heightAbove } from '../geodesy.js';
 import { drawTimeline, timeAt } from '../timeline.js';
 import { probabilityScale, showError } from '../ui.js';
 
@@ -17,6 +18,9 @@ const FLARE_MS = 5 * 60 * 1000;
 const NEAR_MS = 45 * 1000;
 const SPEEDS = [1, 60, 300];
 const SEEK_MS = 60 * 1000;
+const PICK_MS = 80;
+const CLICK_PX = 6;  // A longer movement turns the globe.
+const TYPE_NAMES = ['Uydu', 'Roket gövdesi', 'Enkaz', 'Kimliği belirsiz'];
 
 const $ = id => document.getElementById(id);
 const section = $('dashboard');
@@ -34,6 +38,11 @@ let selected = null;
 let stopAt = null;
 let group = null;
 let lastFrame = 0;
+let pointer = null;  // Position over the globe, while no button is pressed
+let pickedAt = 0;
+let hovered = null;  // NORAD ids of the object under the pointer and of the one whose orbit is drawn
+let traced = null;
+const names = new Map();
 
 export async function loadAppVersion() {
     try {
@@ -115,22 +124,20 @@ function renderTimeline() {
 }
 
 function renderGroups() {
-    $('regimes').innerHTML = html`${globeModule.REGIME_GROUPS.map(({ label }, i) => html`
+    $('regimes').innerHTML = html`${globeModule.OBJECT_GROUPS.map(({ label }, i) => html`
         <button type="button" data-group="${i}" aria-pressed="${i === group}">${label} <b></b></button>`)}`;
 }
 
-/** Objects of each regime with a recent TLE, counted in the loaded frame. */
+/** Objects of each group with a recent TLE, counted in the loaded frame. */
 function renderGroupCounts({ from }) {
-    const totals = globeModule.REGIME_GROUPS.map(() => 0);
-    for (let i = 1; i < from.values.length; i += 8) {
-        const index = globeModule.REGIME_GROUPS.findIndex(({ regimes }) => regimes.includes(from.values[i]));
-        if (index >= 0) totals[index]++;
-    }
+    const states = Array.from(from.rows.keys(), noradId => stateOf(from, noradId));
+    const totals = globeModule.OBJECT_GROUPS.map(({ includes }) => states.filter(includes).length);
     $('regimes').querySelectorAll('b').forEach((el, i) => { el.textContent = totals[i].toLocaleString('tr-TR'); });
 }
 
 async function select(event) {
     selected = event;
+    traced = null;
     stopAt = null;
     group = null;
     section.classList.toggle('has-selection', Boolean(event));
@@ -239,6 +246,51 @@ function renderLabels(interval) {
     });
 }
 
+/** Name of an object, or null until it has been read. */
+function nameOf(noradId) {
+    if (!names.has(noradId)) {
+        names.set(noradId, null);
+        apiJson(`/tle/${noradId}`).then(({ sat_name: name }) => names.set(noradId, name), () => names.delete(noradId));
+    }
+    return names.get(noradId);
+}
+
+/** Describes the object under the pointer, or else the one whose orbit is drawn. */
+function renderObjectLabel(interval, now) {
+    if (pointer && now - pickedAt > PICK_MS) {
+        pickedAt = now;
+        hovered = globe.pick(pointer.x, pointer.y, interval);
+        $('globe').classList.toggle('over-object', hovered !== null);
+    }
+    const noradId = hovered ?? traced;
+    const position = noradId && positionOf(interval, noradId);
+    const point = position && globe.project(position);
+    const label = $('label-object');
+    label.hidden = !point;
+    if (!point) return;
+    const name = nameOf(noradId) ?? `NORAD ${noradId}`;
+    const type = TYPE_NAMES[stateOf(interval.from, noradId)[8]];
+    label.innerHTML = html`<b>${name}</b><small>${type}, ${formatNumber(heightAbove(position))} km</small>`;
+    const isFlipped = point.x > $('globe').clientWidth - 240;
+    label.classList.toggle('flipped', isFlipped);
+    label.style.transform = `translate(${point.x}px, ${point.y}px)${isFlipped ? ' translateX(-100%)' : ''}`;
+}
+
+/** Draws the orbit of the clicked object; a click beside the objects removes it. */
+async function trace(noradId) {
+    traced = noradId;
+    if (noradId === null) {
+        globe.traceOrbit(null);
+        return;
+    }
+    try {
+        const orbit = await apiJson(`/orbit/current/${noradId}`);
+        if (traced === noradId) globe.traceOrbit(orbit);
+    } catch (e) {
+        showError('Yörünge çizilemedi', e);
+    }
+}
+
 let countedIndex = null;
 
 function tick(now) {
@@ -257,6 +309,7 @@ function tick(now) {
         }
         globe.render(clock, interval);
         renderLabels(interval);
+        renderObjectLabel(interval, now);
         advanceClock(elapsed);
     }
     $('clock').textContent = formatUtcDateTime(clock);
@@ -264,6 +317,27 @@ function tick(now) {
     $('playhead').style.setProperty('--at', (clock - windowStart) / (windowEnd - windowStart));
 }
 
+const pointerIn = event => {
+    const { left, top } = $('globe').getBoundingClientRect();
+    return { x: event.clientX - left, y: event.clientY - top };
+};
+let pressed = null;
+$('globe').addEventListener('pointermove', event => {
+    pointer = event.pointerType === 'mouse' && !event.buttons ? pointerIn(event) : null;
+});
+$('globe').addEventListener('pointerleave', () => { pointer = null; hovered = null; });
+$('globe').addEventListener('pointerdown', event => {
+    pressed = pointerIn(event);
+    pointer = null;
+    hovered = null;
+});
+$('globe').addEventListener('pointerup', event => {
+    const { x, y } = pointerIn(event);
+    if (selected || !pressed || Math.hypot(x - pressed.x, y - pressed.y) > CLICK_PX) return;
+    const interval = ephemeris.interval(clock);
+    const noradId = interval && globe?.pick(x, y, interval);
+    if (noradId || traced) trace(noradId || null);
+});
 $('event-list').addEventListener('click', event => {
     const row = event.target.closest('.event');
     if (row) select(events[Number(row.dataset.index)]);

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ASTM Prototip</title>
-    <link rel="icon" href="assets/img/sat.jpg" type="image/jpg">
+    <link rel="icon" href="assets/img/logo.svg" type="image/svg+xml">
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..110,400..700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
@@ -31,7 +31,7 @@
     </div>
 
     <header class="app-header">
-        <strong class="brand">ASTM</strong>
+        <strong class="brand"><img src="assets/img/logo.svg" alt="" width="32" height="32">ASTM</strong>
         <nav aria-label="Sayfalar">
             <button type="button" class="nav-item active" data-section="dashboard">Durum</button>
             <button type="button" class="nav-item" data-section="conjunctions">Yakınlaşmalar</button>
@@ -54,6 +54,7 @@
             <div id="flares"></div>
             <div id="label-first" class="map-label" hidden></div>
             <div id="label-second" class="map-label" hidden></div>
+            <div id="label-object" class="object-label" hidden></div>
             <div id="label-meeting" class="map-label meeting" hidden></div>
             <p id="globe-loading" class="globe-loading" hidden>Konumlar yükleniyor…</p>
 
@@ -62,7 +63,7 @@
                 <p id="stat-details"></p>
                 <p id="data-age" class="data-age"></p>
                 <button type="button" class="help-button" data-help="dashboard">Bu sayfa nasıl çalışır?</button>
-                <p class="accuracy">Her nokta gerçek bir nesne. Konumu SGP4 ile hesaplanır, alçak yörüngede hesaplama sapması yaklaşık 100 metredir.</p>
+                <p class="accuracy">Her nokta gerçek bir nesne, üstüne gelince adı görünür. Beyazlar uydu, maviler enkaz ve roket gövdesi. Konumu SGP4 ile hesaplanır, alçak yörüngede hesaplama sapması yaklaşık 100 metredir.</p>
                 <div id="event-list"></div>
             </section>
 

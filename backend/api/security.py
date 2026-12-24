@@ -2,31 +2,47 @@
 
 import secrets
 from typing import Optional
+from urllib.parse import urlsplit
 
-from fastapi import Depends, HTTPException, Security, status
+from fastapi import Depends, HTTPException, Request, Security, status
 from fastapi.security import APIKeyHeader
 
 from backend.config import get_settings
 
 API_KEY_ENV_VAR = "ASTM_API_KEY"
 API_KEY_HEADER = "X-API-Key"
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 _api_key_header = APIKeyHeader(name=API_KEY_HEADER, auto_error=False)
 
 
-def require_api_key(provided: Optional[str] = Security(_api_key_header)) -> None:
+def _is_local(request: Request) -> bool:
+    """Whether the request was addressed to this computer, by a page of this computer if by any.
+
+    The origin keeps other websites open in the browser from starting operations.
+    """
+    origin = request.headers.get("origin")
+    return request.url.hostname in LOCAL_HOSTS and (origin is None or urlsplit(origin).hostname in LOCAL_HOSTS)
+
+
+def require_api_key(request: Request, provided: Optional[str] = Security(_api_key_header)) -> None:
     """Reject the request unless it carries the configured API key.
 
-    Fails closed: without a configured key the protected endpoints are unavailable.
+    Without a configured key, the protected endpoints only serve the local computer.
 
     Raises:
-        HTTPException: 503 if no key is configured, 401 if the key is missing or wrong.
+        HTTPException: 403 for remote use without a configured key, 401 if the key is missing or wrong.
     """
     expected = get_settings().api_key
     if expected is None:
+        if _is_local(request):
+            return
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Bu işlem, sunucuda {API_KEY_ENV_VAR} tanımlanana kadar kapalı.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Sunucuda {API_KEY_ENV_VAR} tanımlı değil. "
+                "İşlemler yalnızca sunucunun kendi bilgisayarından başlatılabilir."
+            ),
         )
     if provided is None or not secrets.compare_digest(provided.encode(), expected.get_secret_value().encode()):
         raise HTTPException(

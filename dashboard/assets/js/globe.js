@@ -14,17 +14,24 @@ const ENCOUNTER_DISTANCE = 3;
 const TUBE_RADIUS = 0.0022;  // Orbit and marker sizes as seen from ENCOUNTER_DISTANCE
 const MARKER_RADIUS = 0.011;
 const NARROW_PX = 800;
+const PICK_RADIUS_PX = 14;
 
-/** Regime filters: the server's regime numbers and the camera distance that shows them. */
-export const REGIME_GROUPS = [
-    { label: 'LEO', regimes: [0, 1], distance: 4.1 },
-    { label: 'MEO', regimes: [2], distance: 15 },
-    { label: 'GEO', regimes: [3], distance: 20 },
-    { label: 'HEO', regimes: [4], distance: 17 },
+/** Object filters: whether a state belongs to them, and the camera distance that shows them. */
+export const OBJECT_GROUPS = [
+    { label: 'LEO', includes: state => state[1] <= 1, distance: 4.1 },
+    { label: 'MEO', includes: state => state[1] === 2, distance: 15 },
+    { label: 'GEO', includes: state => state[1] === 3, distance: 20 },
+    { label: 'HEO', includes: state => state[1] === 4, distance: 17 },
+    { label: 'Enkaz', includes: isDebris, distance: 4.1 },
 ];
 
-/** TEME kilometres to scene units: Earth radii with y towards the north pole. */
+/** Whether a state belongs to debris or a rocket body. */
+function isDebris(state) {
+    return state[8] === 1 || state[8] === 2;
+}
+
 const middleOf = path => path[(path.length - 1) / 2];
+/** TEME kilometres to scene units: Earth radii with y towards the north pole. */
 const toScene = ([x, y, z]) => new THREE.Vector3(x, z, -y).divideScalar(EARTH_RADIUS_KM);
 
 const EARTH_VERTEX = `
@@ -60,8 +67,9 @@ const AIR_FRAGMENT = `
 
 // Objects in the shadow of the Earth are drawn darker.
 const OBJECT_VERTEX = `
-    attribute vec3 velocity, nextPosition, nextVelocity; attribute float group;
-    uniform float s, h, pixelRatio, only, opacity; uniform vec3 sun; varying float vAlpha;
+    attribute vec3 velocity, nextPosition, nextVelocity; attribute float chosen, debris;
+    uniform float s, h, pixelRatio, opacity; uniform bool filtered; uniform vec3 sun;
+    varying float vAlpha; varying vec3 vColor;
     void main() {
         float r = 1. - s;
         vec3 teme = (1. + 2. * s) * r * r * position + s * r * r * h * velocity
@@ -69,18 +77,18 @@ const OBJECT_VERTEX = `
         vec3 place = vec3(teme.x, teme.z, -teme.y) / ${EARTH_RADIUS_KM};
         float along = dot(place, sun);
         bool eclipsed = along < 0. && length(place - along * sun) < 1.;
-        bool chosen = only < 0. || abs(only - group) < .5;
-        bool emphasised = chosen && only > 0.;
-        vAlpha = (chosen ? (eclipsed ? .42 : .95) : .07) * opacity;
+        bool emphasised = filtered && chosen > .5;
+        vAlpha = (chosen > .5 ? (eclipsed ? .42 : .95) : .07) * opacity;
+        vColor = debris > .5 ? vec3(.47, .64, .8) : vec3(1., .97, .9);
         vec4 view = viewMatrix * vec4(place, 1.);
         gl_Position = projectionMatrix * view;
         gl_PointSize = pixelRatio * clamp((emphasised ? 9. : 6.) / -view.z, emphasised ? 2.2 : 1.15, 4.);
     }`;
 
 const OBJECT_FRAGMENT = `
-    varying float vAlpha;
+    varying float vAlpha; varying vec3 vColor;
     void main() {
-        gl_FragColor = vec4(1., .97, .9, vAlpha * smoothstep(.5, .3, length(gl_PointCoord - .5)));
+        gl_FragColor = vec4(vColor, vAlpha * smoothstep(.5, .3, length(gl_PointCoord - .5)));
     }`;
 
 /** Sphere whose vertices lie on the WGS84 ellipsoid at the geodetic latitudes of the map images. */
@@ -149,7 +157,7 @@ export class Globe {
         this.#objects = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
             transparent: true, depthWrite: false,
             uniforms: {
-                s: { value: 0 }, h: { value: 1 }, only: { value: -1 }, opacity: { value: 1 },
+                s: { value: 0 }, h: { value: 1 }, filtered: { value: false }, opacity: { value: 1 },
                 pixelRatio: { value: this.#renderer.getPixelRatio() }, sun: { value: this.#sun },
             },
             vertexShader: OBJECT_VERTEX, fragmentShader: OBJECT_FRAGMENT,
@@ -163,7 +171,7 @@ export class Globe {
         this.#frameIndex = index;
         const names = ['position', 'velocity', 'nextPosition', 'nextVelocity'];
         const arrays = names.map(() => new Float32Array(from.count * 3));
-        const groups = new Float32Array(from.count);
+        const debris = new Float32Array(from.count);
         let i = 0;
         for (const noradId of from.rows.keys()) {
             const start = stateOf(from, noradId);
@@ -174,13 +182,22 @@ export class Globe {
                 arrays[2].set(end.subarray(2, 5), i * 3);
                 arrays[3].set(end.subarray(5, 8), i * 3);
             }
-            groups[i++] = REGIME_GROUPS.findIndex(group => group.regimes.includes(start[1]));
+            debris[i++] = isDebris(start);
         }
         const geometry = new THREE.BufferGeometry();
         names.forEach((name, k) => geometry.setAttribute(name, new THREE.BufferAttribute(arrays[k], 3)));
-        geometry.setAttribute('group', new THREE.BufferAttribute(groups, 1));
+        geometry.setAttribute('debris', new THREE.BufferAttribute(debris, 1));
+        geometry.setAttribute('chosen', new THREE.BufferAttribute(this.#chosenIn(from), 1));
         this.#objects.geometry.dispose();
         this.#objects.geometry = geometry;
+    }
+
+    #isChosen(state) {
+        return this.#group === null || OBJECT_GROUPS[this.#group].includes(state);
+    }
+
+    #chosenIn(frame) {
+        return Float32Array.from(frame.rows.keys(), noradId => this.#isChosen(stateOf(frame, noradId)));
     }
 
     #resize() {
@@ -189,7 +206,7 @@ export class Globe {
         this.#renderer.setSize(width, height);
         this.#camera.aspect = width / height;
         if (width > NARROW_PX) {  // Leave room for the list on the left and the timeline below.
-            this.#camera.setViewOffset(width, height, -width * (this.#pair ? 0.03 : 0.1), height * 0.07, width, height);
+            this.#camera.setViewOffset(width, height, -width * (this.#pair?.length === 2 ? 0.03 : 0.1), height * 0.07, width, height);
         } else {
             this.#camera.clearViewOffset();
         }
@@ -219,12 +236,12 @@ export class Globe {
         else this.#flyTo(this.#overview(time), OVERVIEW_DISTANCE);
     }
 
-    /** Emphasises one entry of `REGIME_GROUPS`. */
+    /** Emphasises one entry of `OBJECT_GROUPS`. */
     showGroup(index) {
         this.#setPair(null);
         this.#setGroup(index);
         const direction = this.#camera.position.clone();
-        this.#flyTo(direction.setY(direction.length() * 0.5), REGIME_GROUPS[index].distance);
+        this.#flyTo(direction.setY(direction.length() * 0.5), OBJECT_GROUPS[index].distance);
     }
 
     /** Draws both orbits of an encounter (TEME km over one revolution around the closest approach). */
@@ -246,6 +263,11 @@ export class Globe {
         else this.#camera.position.copy(direction.setLength(distance));
     }
 
+    /** Draws the orbit of one object without moving the camera, or none. */
+    traceOrbit(object) {
+        this.#setPair(object && [object], this.#camera.position.length() / ENCOUNTER_DISTANCE);
+    }
+
     /** Direction of the middle of a path, moved off the orbital plane by `tilt`. */
     #above(path, tilt) {
         const middle = toScene(middleOf(path)).normalize();
@@ -255,7 +277,8 @@ export class Globe {
 
     #setGroup(index) {
         this.#group = index;
-        this.#objects.material.uniforms.only.value = index ?? -1;
+        this.#objects.material.uniforms.filtered.value = index !== null;
+        this.#frameIndex = null;  // The next frame marks the chosen objects.
     }
 
     #setPair(objects, scale = 1) {
@@ -290,7 +313,7 @@ export class Globe {
     }
 
     #moveObjects(interval) {
-        if (interval.index !== this.#frameIndex || this.#objects.geometry.attributes.group.count !== interval.from.count) {
+        if (interval.index !== this.#frameIndex || this.#objects.geometry.attributes.debris.count !== interval.from.count) {
             this.#uploadInterval(interval);
         }
         const { s, h } = this.#objects.material.uniforms;
@@ -317,6 +340,24 @@ export class Globe {
         }
         this.#controls.autoRotate = !this.#reducedMotion && !this.#pair && !this.#flight;
         this.#controls.update();
+    }
+
+    /** NORAD id of the visible object closest to a pixel, or null when none is within `PICK_RADIUS_PX`. */
+    pick(x, y, interval) {
+        const { clientWidth: width, clientHeight: height } = this.#container;
+        const toClip = new THREE.Matrix4().multiplyMatrices(this.#camera.projectionMatrix, this.#camera.matrixWorldInverse);
+        const point = new THREE.Vector3();
+        const near = [];
+        for (const noradId of interval.from.rows.keys()) {
+            if (!this.#isChosen(stateOf(interval.from, noradId))) continue;
+            const position = positionOf(interval, noradId);
+            if (!position) continue;
+            point.set(position[0], position[2], -position[1]).divideScalar(EARTH_RADIUS_KM).applyMatrix4(toClip);
+            const distance = Math.hypot((point.x + 1) / 2 * width - x, (1 - point.y) / 2 * height - y);
+            if (distance < PICK_RADIUS_PX) near.push({ noradId, position, distance });
+        }
+        near.sort((a, b) => a.distance - b.distance);
+        return near.find(({ position }) => this.project(position))?.noradId ?? null;
     }
 
     /** Pixel position of a TEME point inside the container, or null behind the Earth. */

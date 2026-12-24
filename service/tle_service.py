@@ -5,17 +5,18 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tu
 from sgp4.api import Satrec
 
 from backend.models.db import connection
-from backend.repositories import satellites
+from backend.repositories import fetch_log, satellites
 from ground_scheduling_config import (
     ORBIT_FILTER_ALTITUDE_RANGE_KM,
     ORBIT_FILTER_INCLINATION_RANGE_DEG,
     REFERENCE_ORBIT_ALTITUDE_KM,
     REFERENCE_ORBIT_INCLINATION_DEG,
 )
-from ingest.tle_fetcher import IngestReport, fetch_and_store
+from ingest.tle_fetcher import CELESTRAK_GROUPS, IngestReport, fetch_and_store
 from processing.errors import InvalidTleError
 from processing.orbital_elements import MeanElements
 from processing.propagator import tle_to_satrec
+from processing.timeutil import parse_utc, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,14 @@ class TleService:
             TleIngestError: If no group could be refreshed.
         """
         return self._fetch()
+
+    def is_older_than(self, limit: timedelta) -> bool:
+        """Whether any Celestrak group was not refreshed within ``limit``."""
+        with connection() as conn:
+            refreshed = fetch_log.success_times(conn)
+        oldest_allowed = utc_now() - limit
+        times = [refreshed.get(group) for group in CELESTRAK_GROUPS]
+        return any(time is None or parse_utc(time) < oldest_allowed for time in times)
 
     def list_satellites(self, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
         """Return one page of the catalogue with orbital elements, ordered by name, and the total count."""

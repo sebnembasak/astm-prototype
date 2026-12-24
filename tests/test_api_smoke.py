@@ -25,6 +25,7 @@ MANEUVER = {"primary_norad_id": 25544, "secondary_norad_id": 90001, "tca": "2026
 REQUESTS = {
     ("GET", "/"): ("/", None, None),
     ("GET", "/health"): ("/health", None, {"status", "version"}),
+    ("GET", "/jobs"): ("/jobs", None, None),
     ("GET", "/tle/list"): ("/tle/list", None, {"items", "total"}),
     ("GET", "/tle/count"): ("/tle/count", None, {"count"}),
     ("GET", "/tle/search"): ("/tle/search?q=iss", None, {"items", "total"}),
@@ -155,10 +156,10 @@ def test_every_background_operation_returns_its_result(populated_client, run_job
 def test_catalogue_states_match_the_propagator(populated_client):
     response = populated_client.get("/orbit/states", params={"time": "2026-07-01T06:00:00Z"})
 
-    states = np.frombuffer(response.content, "<f4").reshape(-1, 8)
+    states = np.frombuffer(response.content, "<f4").reshape(-1, 9)
     (iss,) = states[states[:, 0] == 25544]
     r_km, v_km_s = propagate(tle_to_satrec(*ISS[1:]), datetime(2026, 7, 1, 6, tzinfo=timezone.utc))
-    assert iss[2:] == pytest.approx([*r_km, *v_km_s], rel=1e-6)
+    assert iss[2:] == pytest.approx([*r_km, *v_km_s, 0], rel=1e-6)
 
 
 def test_searches_accept_a_norad_id(populated_client):

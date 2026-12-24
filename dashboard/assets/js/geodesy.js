@@ -30,3 +30,9 @@ export function visibilityOutline(lat, lon, altitudeKm, minElevation) {
     }
     return outline;
 }
+
+/** Height (km) of a TEME or Earth-fixed position (km) above the WGS84 ellipsoid, to within some tens of metres. */
+export function heightAbove([x, y, z]) {
+    const radius = Math.hypot(x, y, z);
+    return radius - 6378.137 * (1 - (z / radius) ** 2 / 298.257223563);
+}

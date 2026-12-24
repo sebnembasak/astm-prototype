@@ -1,6 +1,6 @@
 import { apiFetch } from './api.js';
 
-const COLUMNS = 8;  // NORAD id, regime, position (km), velocity (km/s)
+const COLUMNS = 9;  // NORAD id, regime, position (km), velocity (km/s), object type
 const STEP_S = 180;
 const STEP_MS = STEP_S * 1000;
 const RETRY_MS = 5000;

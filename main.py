@@ -25,6 +25,7 @@ from backend.jobs import JobRunner
 from backend.logging_config import configure_logging
 from backend.models.db import init_db, is_database_ready
 from backend.services import Services, build_services
+from backend.startup import queue_startup_jobs
 
 ALLOWED_METHODS = ("GET", "POST")
 ALLOWED_HEADERS = ("Content-Type", API_KEY_HEADER)
@@ -52,9 +53,10 @@ class DashboardFiles(StaticFiles):
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(app: FastAPI):
     configure_logging()
     init_db()
+    queue_startup_jobs(app.state.services, app.state.jobs)
     yield
 
 
@@ -106,4 +108,4 @@ app = create_app()
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

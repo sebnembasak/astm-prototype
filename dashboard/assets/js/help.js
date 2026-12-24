@@ -22,6 +22,7 @@ const PAGES = {
             'Hesap üç dakikalık adımlarla yapılır. Aradaki konumlar hem yer hem hız bilgisi kullanılarak doldurulur.',
             'Dünya gerçek basıklığıyla çizilir. Dönüşü yıldız zamanından, gece ve gündüz sınırı Güneş\'in o anki yönünden gelir.',
             'Dünya\'nın gölgesine giren nesneler soluklaşır. TLE\'si 3 günden eski olanlar hiç çizilmez.',
+            'Bir noktanın üstüne gelince adı ve yüksekliği görünür, tıklayınca yörüngesi çizilir. Beyaz noktalar uydu, mavi noktalar enkaz ve roket gövdesidir.',
             'Zaman çizgisinde olasılığı en yüksek 500 yakınlaşma bulunur. Yukarıdaki noktalar daha olası çarpışmalardır.',
         ],
         terms: [
@@ -40,7 +41,7 @@ const PAGES = {
         limits: [
             'Noktalar görülebilsin diye büyütülmüştür. Gerçek boyutlarıyla hiçbiri görünmezdi.',
             'Olasılıklar varsayılan konum hatalarıyla hesaplanır. Yakınlaşmaları sıralamaya yarar, operasyon kararı için yeterli değildir.',
-            'Yüzey görüntüsü sabittir. Bulutlar ve mevsimler canlı değildir.',
+            'Yüzey ve gece ışıkları NASA\'nın uydu görüntülerinden gelir. Bunlar sabittir, bulutlar ve mevsimler canlı değildir.',
         ],
     },
     conjunctions: {

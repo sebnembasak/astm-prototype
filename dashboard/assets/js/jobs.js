@@ -1,4 +1,4 @@
-import { authorizedJson, ConnectionError } from './api.js';
+import { authorizedJson, ConnectionError, protectedJson } from './api.js';
 import { showNotice } from './ui.js';
 
 const JOBS_STORAGE = 'astm.jobs';
@@ -81,6 +81,10 @@ async function followJob(job) {
     }
 }
 
-export function resumeJobs() {
+/** Follows the jobs this page started before a reload, and those the server started itself. */
+export async function resumeJobs() {
     storedJobs().forEach(({ id, kind }) => followJob({ id, kind, status: 'queued' }));
+    // Visitors of a server that requires a key may not see its jobs.
+    const running = await protectedJson('/jobs').catch(() => []);
+    running.forEach(followJob);
 }

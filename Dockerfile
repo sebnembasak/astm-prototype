@@ -9,6 +9,8 @@ RUN python -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir -r requ
 
 FROM python:3.12-slim
 
+LABEL org.opencontainers.image.source=https://github.com/sebnembasak/astm-prototype
+
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1

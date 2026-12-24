@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any, List, Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -23,6 +23,12 @@ class JobSchema(BaseModel):
 
 # Route options shared by the endpoints that start a job.
 STARTS_JOB = {"response_model": JobSchema, "status_code": 202, "dependencies": PROTECTED}
+
+
+@router.get("", response_model=List[JobSchema], dependencies=PROTECTED)
+def list_unfinished_jobs(jobs: JobRunnerDep):
+    """Return the queued and running jobs, including those the server started itself."""
+    return jobs.list_unfinished()
 
 
 @router.get("/{job_id}", response_model=JobSchema, dependencies=PROTECTED)

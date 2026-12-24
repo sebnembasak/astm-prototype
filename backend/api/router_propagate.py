@@ -61,10 +61,11 @@ def propagate_satellite_path(
 
 @router.get("/states", response_class=Response)
 def catalogue_states(services: ServicesDep, time: datetime):
-    """States of every object with a recent TLE, as rows of eight little-endian 32-bit floats.
+    """States of every object with a recent TLE, as rows of nine little-endian 32-bit floats.
 
     Columns: NORAD id, orbit regime (VLEO, LEO, MEO, GEO, HEO, OTHER as 0-5),
-    TEME position (km) and velocity (km/s).
+    TEME position (km) and velocity (km/s), and object type (payload, rocket body,
+    debris, unidentified as 0-3).
     """
     states = services.propagation.catalogue_states(as_utc(time))
     return Response(states.astype("<f4").tobytes(), media_type="application/octet-stream")

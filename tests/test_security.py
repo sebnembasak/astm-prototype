@@ -2,7 +2,7 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from backend.api.security import API_KEY_ENV_VAR, API_KEY_HEADER, require_api_key
+from backend.api.security import API_KEY_HEADER, require_api_key
 from main import create_app
 
 PROTECTED_ROUTES = {
@@ -14,6 +14,7 @@ PROTECTED_ROUTES = {
     ("POST", "/ground-scheduling/stations"),
     ("POST", "/ground-scheduling/scenario"),
     ("POST", "/ground-scheduling/scenarios"),
+    ("GET", "/jobs"),
     ("GET", "/jobs/{job_id}"),
     ("POST", "/maintenance/analyze"),
 }
@@ -55,13 +56,13 @@ def test_valid_key_is_accepted(client):
     assert response.json()["name"] == "Ankara"
 
 
-@pytest.mark.parametrize("value", [None, "   "])
-def test_protected_routes_are_disabled_without_configured_key(temp_db, set_env, value):
-    if value is not None:
-        set_env(API_KEY_ENV_VAR, value)
-    client = TestClient(create_app(), headers={API_KEY_HEADER: "anything"})
+@pytest.mark.parametrize(("host", "origin", "status"), [
+    ("http://localhost:9000", None, 200),
+    ("http://localhost:9000", "http://localhost:9000", 200),
+    ("http://localhost:9000", "https://other-site.example", 403),
+    ("http://astm.example", "http://astm.example", 403),
+])
+def test_without_a_configured_key_only_the_local_computer_is_served(temp_db, host, origin, status):
+    client = TestClient(create_app(), base_url=host, headers={"Origin": origin} if origin else {})
 
-    response = client.post("/ground-scheduling/stations", json=STATION)
-
-    assert response.status_code == 503
-    assert API_KEY_ENV_VAR in response.json()["detail"]
+    assert client.post("/ground-scheduling/stations", json=STATION).status_code == status
