@@ -54,61 +54,46 @@ export function showTableMessage(tbodyId, text, error = null) {
         ${error ? `${text}: ${error.message}` : text}</td></tr>`;
 }
 
+/** Bar with its value next to it, as markup; `color` is a Bootstrap background class. */
+export function percentBar(percent, color) {
+    return html`
+        <div class="percent-bar">
+            <div class="progress"><div class="progress-bar ${color}" style="width: ${percent}%"></div></div>
+            <small class="font-mono">%${percent}</small>
+        </div>`;
+}
+
 /** Renders a pagination control into the given container. */
 export function renderPagination(containerId, page, pages, total, onPage) {
     const el = document.getElementById(containerId);
-    if (!el) return;
-
-    el.style.cssText = [
-        'display:flex', 'justify-content:space-between', 'align-items:center',
-        'padding:10px 2px 0', 'border-top:1px solid rgba(255,255,255,0.07)',
-        'margin-top:6px'
-    ].join(';');
-
+    el.classList.add('pagination-bar');
     el.onclick = event => {
         const button = event.target.closest('button[data-page]');
-        if (button && !button.disabled) onPage(Number(button.dataset.page));
+        if (button) onPage(Number(button.dataset.page));
     };
 
     if (pages <= 1) {
-        el.innerHTML = html`<small style="color:rgba(255,255,255,0.35);font-size:12px">${total.toLocaleString()} kayıt</small><span></span>`;
+        el.innerHTML = html`<small>${total.toLocaleString()} kayıt</small>`;
         return;
     }
 
     // Always show the first and last page plus the current page ±2.
     const visible = new Set([1, pages]);
     for (let i = Math.max(1, page - 2); i <= Math.min(pages, page + 2); i++) visible.add(i);
-    const sorted = [...visible].sort((a, b) => a - b);
 
-    const btnStyle = (active, disabled) => [
-        'min-width:30px', 'height:26px', 'padding:0 6px',
-        'border-radius:5px', 'font-size:12px', 'cursor:' + (disabled ? 'default' : 'pointer'),
-        'transition:all 0.15s', 'margin:0 2px', 'border:1px solid',
-        active
-            ? 'border-color:#00f3ff;background:rgba(0,243,255,0.15);color:#00f3ff'
-            : disabled
-                ? 'border-color:rgba(255,255,255,0.08);background:transparent;color:rgba(255,255,255,0.2)'
-                : 'border-color:rgba(255,255,255,0.12);background:transparent;color:rgba(255,255,255,0.6)',
-    ].join(';');
+    const pageButton = (label, target, disabled) => html`
+        <button data-page="${target}" class="${label === page ? 'active' : ''}" ${disabled ? html`disabled` : ''}>${label}</button>`;
 
-    const pageButton = (label, targetPage, active, disabled) =>
-        html`<button data-page="${targetPage}" ${disabled ? html`disabled` : ''}
-            style="${btnStyle(active, disabled)}">${label}</button>`;
-
-    const inner = [pageButton('‹', page - 1, false, page === 1)];
-    let prev = 0;
-    for (const p of sorted) {
-        if (prev && p - prev > 1)
-            inner.push(html`<span style="color:rgba(255,255,255,0.25);padding:0 3px;font-size:12px">…</span>`);
-        inner.push(pageButton(p, p, p === page, p === page));
-        prev = p;
+    const buttons = [pageButton('‹', page - 1, page === 1)];
+    let previous = 0;
+    for (const number of [...visible].sort((a, b) => a - b)) {
+        if (previous && number - previous > 1) buttons.push(html`<span>…</span>`);
+        buttons.push(pageButton(number, number, number === page));
+        previous = number;
     }
-    inner.push(pageButton('›', page + 1, false, page === pages));
+    buttons.push(pageButton('›', page + 1, page === pages));
 
     el.innerHTML = html`
-        <small style="color:rgba(255,255,255,0.35);font-size:12px">
-            ${total.toLocaleString()} kayıt &nbsp;·&nbsp; sayfa ${page} / ${pages}
-        </small>
-        <div style="display:flex;align-items:center">${inner}</div>
-    `;
+        <small>${total.toLocaleString()} kayıt &nbsp;·&nbsp; sayfa ${page} / ${pages}</small>
+        <div class="pagination-pages">${buttons}</div>`;
 }

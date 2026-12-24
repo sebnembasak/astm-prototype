@@ -1,8 +1,9 @@
 import { apiJson } from '../api.js';
+import { chartAxis, chartOptions } from '../charts.js';
 import { formatUtcDateTime, html } from '../format.js';
 import { registerJob, startJob } from '../jobs.js';
 import { onSectionShown } from '../navigation.js';
-import { PAGE_LIMIT, renderPagination, showError, showTableMessage } from '../ui.js';
+import { PAGE_LIMIT, percentBar, renderPagination, showError, showTableMessage } from '../ui.js';
 
 const ORBIT_REGIMES = {
     VLEO: { name: "VLEO - Çok Alçak Yörünge", color: "#ff0055", icon: "fa-meteor" },
@@ -37,36 +38,22 @@ let radarChart = null;
 
 async function checkSSAClassificationStatus() {
     const banner = document.getElementById('ssa-pending-banner');
-    if (!banner) return;
     try {
         const { pending, total } = await apiJson('/ssa/status');
+        banner.classList.toggle('d-none', pending === 0);
         if (pending > 0) {
             const pct = Math.round((pending / total) * 100);
-            banner.style.cssText = [
-                'display:flex', 'align-items:center', 'gap:12px',
-                'padding:10px 16px', 'border-radius:8px', 'margin-bottom:12px',
-                'background:rgba(255,174,0,0.1)', 'border:1px solid rgba(255,174,0,0.35)'
-            ].join(';');
-            banner.innerHTML = `
-                <i class="fas fa-exclamation-triangle" style="color:#ffae00;font-size:18px;flex-shrink:0"></i>
-                <div style="flex:1">
-                    <div style="color:#ffae00;font-weight:600;font-size:13px">
-                        ${pending.toLocaleString()} uydu sınıflandırılmadı
-                    </div>
-                    <div style="color:rgba(255,255,255,0.5);font-size:12px">
+            banner.innerHTML = html`
+                <i class="fas fa-exclamation-triangle"></i>
+                <div>
+                    <strong>${pending.toLocaleString()} uydu sınıflandırılmadı</strong>
+                    <small>
                         Toplam ${total.toLocaleString()} uydunun %${pct}'i henüz analiz edilmedi.
                         TLE güncellemesinden sonra "Kataloğu Sınıflandır" butonunu çalıştırın.
-                    </div>
+                    </small>
                 </div>
-                <button type="button" style="
-                    padding:5px 14px;border-radius:6px;border:1px solid #ffae00;
-                    background:rgba(255,174,0,0.15);color:#ffae00;font-size:12px;cursor:pointer
-                ">Şimdi Sınıflandır</button>
-            `;
+                <button type="button">Şimdi Sınıflandır</button>`;
             banner.querySelector('button').addEventListener('click', runSSAAnalysis);
-        } else {
-            banner.style.display = 'none';
-            banner.innerHTML = '';
         }
     } catch (e) {
         console.error('Sınıflandırma durumu alınamadı', e);
@@ -86,13 +73,6 @@ async function fetchAndRenderSSAResults(page = currentPage) {
         tbody.innerHTML = html`${data.map(item => {
             const regime = ORBIT_REGIMES[item.regime];
             const conf = (item.confidence * 100).toFixed(1);
-            const confidenceBar = html`
-                <div class="d-flex align-items-center">
-                    <div class="progress flex-grow-1 me-2" style="height: 4px; min-width: 40px; background: rgba(255,255,255,0.1);">
-                        <div class="progress-bar bg-info" style="width: ${conf}%"></div>
-                    </div>
-                    <small class="font-mono">%${conf}</small>
-                </div>`;
 
             return html`
                 <tr class="animate__animated animate__fadeIn">
@@ -114,8 +94,8 @@ async function fetchAndRenderSSAResults(page = currentPage) {
                         ? html`<span class="badge border border-info text-info">${item.category}</span>
                             <div class="small opacity-50">${CATEGORY_SOURCES[item.category_source]}</div>`
                         : html`<span class="small opacity-50">${OBJECT_TYPES[item.category_source]}</span>`}</td>
-                    <td><span class="badge ${DECAY_RISK_CLASSES[item.decay_risk]}" style="font-size:0.65rem">${item.decay_risk}</span></td>
-                    <td>${item.category_source === 'MODEL' ? confidenceBar : '—'}</td>
+                    <td><span class="badge badge-small ${DECAY_RISK_CLASSES[item.decay_risk]}">${item.decay_risk}</span></td>
+                    <td>${item.category_source === 'MODEL' ? percentBar(conf, 'bg-info') : '—'}</td>
                 </tr>`;
         })}`;
     } catch (e) {
@@ -125,7 +105,6 @@ async function fetchAndRenderSSAResults(page = currentPage) {
 
 async function renderSpaceRegimeHeatmap() {
     const canvas = document.getElementById('regimeHeatmapChart');
-    if (!canvas) return;
     try {
         const points = await apiJson('/ssa/heatmap');
 
@@ -142,33 +121,15 @@ async function renderSpaceRegimeHeatmap() {
             datasets[p.regime].data.push({ x: p.x, y: p.y });
         });
 
-        const ctx = canvas.getContext('2d');
         heatmapChart?.destroy();
-        heatmapChart = new Chart(ctx, {
+        heatmapChart = new Chart(canvas, {
             type: 'scatter',
             data: { datasets: Object.values(datasets) },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    x: {
-                        title: { display: true, text: 'Eğim (derece)', color: 'rgba(255,255,255,0.6)' },
-                        ticks: { color: 'rgba(255,255,255,0.5)' },
-                        grid: { color: 'rgba(255,255,255,0.05)' }
-                    },
-                    y: {
-                        // Log scale: LEO dominates the population and would collapse onto the axis.
-                        type: 'logarithmic',
-                        min: 150,
-                        title: { display: true, text: 'İrtifa (km, log ölçek)', color: 'rgba(255,255,255,0.6)' },
-                        ticks: { color: 'rgba(255,255,255,0.5)' },
-                        grid: { color: 'rgba(255,255,255,0.05)' }
-                    }
-                },
-                plugins: {
-                    legend: { labels: { color: 'rgba(255,255,255,0.7)', font: { size: 10 } } }
-                }
-            }
+            options: chartOptions(
+                chartAxis('Eğim (derece)'),
+                // Log scale: LEO dominates the population and would collapse onto the axis.
+                chartAxis('İrtifa (km, log ölçek)', { type: 'logarithmic', min: 150 }),
+            ),
         });
     } catch (e) {
         showError('Yörünge dağılımı yüklenemedi', e);
@@ -192,7 +153,7 @@ export async function loadPerformanceReport() {
                 <div class="d-flex justify-content-between mb-1"><span>Uydu Ailesi:</span><span class="text-info font-mono">${data.family_count}</span></div>
                 <div class="d-flex justify-content-between mb-1"><span>Toplam Sınıf:</span><span class="text-info font-mono">${data.classes.length} Birim</span></div>
                 <div class="d-flex justify-content-between mb-1"><span>Özellik (Features):</span><span class="text-info font-mono">${Object.keys(data.feature_importance).length} Parametre</span></div>
-                <div class="d-flex justify-content-between"><span>Eğitim Tarihi:</span><span class="text-info font-mono" style="font-size:0.6rem;">${formatUtcDateTime(data.timestamp)} UTC</span></div>
+                <div class="d-flex justify-content-between"><span>Eğitim Tarihi:</span><span class="text-info font-mono report-date">${formatUtcDateTime(data.timestamp)} UTC</span></div>
             `;
         }
 
@@ -204,7 +165,7 @@ export async function loadPerformanceReport() {
                 if (typeof metrics === 'object' && !['accuracy', 'macro avg', 'weighted avg'].includes(className)) {
                     reportBody.innerHTML += html`
                         <tr class="border-bottom border-secondary border-opacity-10">
-                            <td class="fw-bold text-info" style="max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${className}">${className}</td>
+                            <td class="fw-bold text-info text-truncate class-cell" title="${className}">${className}</td>
                             <td class="font-mono">${metrics.precision.toFixed(2)}</td>
                             <td class="font-mono text-warning">${metrics.recall.toFixed(2)}</td>
                             <td class="font-mono text-success">${metrics['f1-score'].toFixed(2)}</td>
@@ -249,30 +210,20 @@ export async function loadPerformanceReport() {
 
         const cmContainer = document.getElementById('cm-container');
         if (cmContainer) {
-            let cmHtml = '<table class="table table-bordered table-sm text-center m-0" style="border-color: #334155; font-size: 0.65rem;"><thead><tr><th></th>';
-            data.classes.forEach(c => {
-                const shortName = c.length > 5 ? c.substring(0, 5) + '.' : c;
-                cmHtml += html`<th class="p-1 text-info opacity-75" title="${c}">${shortName}</th>`;
-            });
-            cmHtml += '</tr></thead><tbody>';
-
-            data.confusion_matrix.forEach((row, i) => {
-                const rowLabel = data.classes[i].length > 5 ? data.classes[i].substring(0, 5) + '.' : data.classes[i];
-                cmHtml += html`<tr><th class="p-1 text-info opacity-75" style="text-align:left" title="${data.classes[i]}">${rowLabel}</th>`;
-                row.forEach((val, j) => {
-                    // Diagonal (correct) cells in blue, misclassifications in red.
-                    const maxInRow = Math.max(...row) || 1;
-                    const intensity = Math.min(val / maxInRow, 1);
-                    const bgColor = i === j
-                        ? `rgba(0, 243, 255, ${0.1 + intensity * 0.6})`
-                        : (val > 0 ? `rgba(255, 0, 85, ${0.1 + intensity * 0.3})` : 'transparent');
-
-                    cmHtml += html`<td style="background: ${bgColor}; color: ${val > 0 ? 'white' : 'rgba(255,255,255,0.1)'}; font-weight: ${i === j ? 'bold' : 'normal'}">${val}</td>`;
-                });
-                cmHtml += '</tr>';
-            });
-            cmHtml += '</tbody></table>';
-            cmContainer.innerHTML = cmHtml;
+            const label = name => html`<th title="${name}">${name.length > 5 ? `${name.slice(0, 5)}.` : name}</th>`;
+            const cell = (count, isCorrect, rowMax) => {
+                const strength = count / rowMax;
+                const background = isCorrect ? `rgba(0, 243, 255, ${0.1 + strength * 0.6})`
+                    : count > 0 ? `rgba(255, 0, 85, ${0.1 + strength * 0.3})` : 'transparent';
+                return html`<td class="${isCorrect ? 'correct' : ''} ${count ? '' : 'empty'}" style="background: ${background}">${count}</td>`;
+            };
+            cmContainer.innerHTML = html`
+                <table class="table table-bordered table-sm confusion-matrix">
+                    <thead><tr><th></th>${data.classes.map(label)}</tr></thead>
+                    <tbody>${data.confusion_matrix.map((row, i) => html`
+                        <tr>${label(data.classes[i])}${row.map((count, j) => cell(count, i === j, Math.max(...row, 1)))}</tr>`)}
+                    </tbody>
+                </table>`;
         }
 
         const container = document.getElementById("feature-bars");
@@ -286,8 +237,8 @@ export async function loadPerformanceReport() {
                             <span>${feat}</span>
                             <span class="text-info fw-bold">%${pct}</span>
                         </div>
-                        <div class="progress" style="height:5px; background: rgba(255,255,255,0.05)">
-                            <div class="progress-bar bg-info" style="width: ${pct}%; box-shadow: 0 0 10px rgba(0,243,255,0.5)"></div>
+                        <div class="progress feature-bar">
+                            <div class="progress-bar bg-info" style="width: ${pct}%"></div>
                         </div>
                     </div>`;
             });

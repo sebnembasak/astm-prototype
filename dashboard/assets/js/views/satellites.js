@@ -37,7 +37,7 @@ function renderSatTable(items) {
             <tr>
                 <td class="font-mono small">${s.norad_id}</td>
                 <td class="fw-bold">${s.sat_name}</td>
-                <td class="small" style="max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${s.source || ''}">${s.source || 'N/A'}</td>
+                <td class="small text-truncate source-cell" title="${s.source || ''}">${s.source || 'N/A'}</td>
                 <td>
                     <button class="btn btn-sm btn-outline-info" data-index="${i}">
                         <i class="fas fa-eye"></i> İncele

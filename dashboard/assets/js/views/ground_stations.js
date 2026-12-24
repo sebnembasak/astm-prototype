@@ -1,5 +1,6 @@
 import { apiJson } from '../api.js';
 import { createMap } from '../base_map.js';
+import { chartAxis, chartOptions } from '../charts.js';
 import { html } from '../format.js';
 import { registerJob, startJob } from '../jobs.js';
 import { onSectionShown } from '../navigation.js';
@@ -94,7 +95,7 @@ function renderGroundScenarioTable(results) {
             pathCell = html`<span class="opacity-50">—</span>`;
         } else {
             const steps = path.map((name, idx) => html`<span class="badge bg-secondary me-1 mb-1">${idx + 1}. ${name}</span>`);
-            pathCell = html`<div style="max-width: 360px; line-height: 1.9;">${steps}</div>`;
+            pathCell = html`<div class="station-steps">${steps}</div>`;
         }
 
         body.innerHTML += html`
@@ -128,26 +129,11 @@ function renderGroundScenarioChart(results) {
         borderWidth: 1
     }));
 
-    const ctx = canvas.getContext('2d');
-    if (scenarioChart) scenarioChart.destroy();
-    scenarioChart = new Chart(ctx, {
+    scenarioChart?.destroy();
+    scenarioChart = new Chart(canvas, {
         type: 'bar',
         data: { labels: satCounts.map(c => `${c} Uydu`), datasets },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                x: { ticks: { color: 'rgba(255,255,255,0.6)' }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                y: {
-                    title: { display: true, text: 'Karşılanamayan İhtiyaç (%)', color: 'rgba(255,255,255,0.6)' },
-                    ticks: { color: 'rgba(255,255,255,0.5)' },
-                    grid: { color: 'rgba(255,255,255,0.05)' }
-                }
-            },
-            plugins: {
-                legend: { labels: { color: 'rgba(255,255,255,0.7)', font: { size: 10 } } }
-            }
-        }
+        options: chartOptions(chartAxis(''), chartAxis('Karşılanamayan İhtiyaç (%)')),
     });
 }
 

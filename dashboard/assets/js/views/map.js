@@ -79,7 +79,7 @@ function startRealtimeTracking() {
             layer.marker.setPopupContent(html`<strong>${layer.meta.sat_name}</strong><br>
                 Anlık: ${lat.toFixed(3)}°, ${lon.toFixed(3)}°<br>
                 Yükseklik: ${alt.toFixed(1)} km<br>
-                <span class="text-muted" style="font-size:0.8em">${formatUtcTime(now)} UTC</span>`.toString());
+                <span class="popup-note text-muted">${formatUtcTime(now)} UTC</span>`.toString());
         });
     }, 1000);
     updateMapLiveBadge();
@@ -201,15 +201,15 @@ async function addSatelliteToMap(id, name, forcedColor = null) {
 
         const icon = L.divIcon({
             className: 'custom-icon',
-            html: `<div style="width:14px;height:14px;background:${color};border-radius:50%;box-shadow:0 0 12px ${color};border:2px solid white;animation:pulse 1.5s infinite;"></div>`,
+            html: `<div class="satellite-marker" style="color:${color}"></div>`,
             iconSize: [14, 14]
         });
-        const geoNote = isGeo ? html`<br><span style="color:#a78bfa;font-size:0.8em">♦ Jeostasyon — yer izine sabit</span>` : '';
+        const geoNote = isGeo ? html`<br><span class="popup-note geo">♦ Jeostasyon — yer izine sabit</span>` : '';
         const marker = L.marker(currentPt, {icon: icon}).addTo(map)
             .bindPopup(html`<strong>${name}</strong><br>
                 Anlık: ${currentPt[0].toFixed(3)}°, ${currentPt[1].toFixed(3)}°<br>
                 Yükseklik: ${currentData.alt_km.toFixed(1)} km${geoNote}
-                <br><span class="text-muted" style="font-size:0.8em">${formatUtcTime(currentData.time)} UTC</span>`.toString());
+                <br><span class="popup-note text-muted">${formatUtcTime(currentData.time)} UTC</span>`.toString());
 
         activeLayers[id] = { polyline, marker, color, meta, pathData, isGeo };
         updateActiveSatList();
@@ -280,7 +280,7 @@ function updateActiveSatList() {
         div.className = 'active-sat-item animate__animated animate__fadeIn';
         div.style.borderLeftColor = sat.color;
         div.innerHTML = html`
-            <div class="active-sat-select" style="cursor:pointer; flex-grow:1;">
+            <div class="active-sat-select">
                 <span class="sat-color-dot" style="color:${sat.color}"></span>
                 <span class="fw-bold small">${sat.meta.sat_name}</span>
                 <small class="ms-2">${id}</small>

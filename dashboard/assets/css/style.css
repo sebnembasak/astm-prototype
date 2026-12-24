@@ -266,3 +266,70 @@ body {
     padding: 1.1rem 1.25rem 0.9rem;
     margin-top: 0.5rem;
 }
+
+/* Pagination */
+.pagination-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 2px 0; margin-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.pagination-bar small { color: rgba(255, 255, 255, 0.35); font-size: 12px; }
+.pagination-pages { display: flex; align-items: center; }
+.pagination-pages span { color: rgba(255, 255, 255, 0.25); padding: 0 3px; font-size: 12px; }
+.pagination-pages button {
+    min-width: 30px; height: 26px; padding: 0 6px; margin: 0 2px;
+    border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 5px;
+    background: transparent; color: rgba(255, 255, 255, 0.6);
+    font-size: 12px; transition: all 0.15s;
+}
+.pagination-pages button:disabled { border-color: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.2); }
+.pagination-pages button.active {
+    border-color: var(--accent-cyan); background: rgba(0, 243, 255, 0.15); color: var(--accent-cyan);
+}
+
+/* Table contents */
+.percent-bar { display: flex; align-items: center; }
+.percent-bar .progress { flex-grow: 1; min-width: 40px; height: 4px; margin-right: 0.5rem; background: rgba(255, 255, 255, 0.1); }
+.badge-small { font-size: 0.65rem; }
+.badge-geo { background: #7c3aed; color: #fff; }
+.badge-combined { background: var(--accent-magenta); }
+.source-cell { max-width: 160px; }
+.class-cell { max-width: 120px; }
+.station-steps { max-width: 360px; line-height: 1.9; }
+.window-best { background: rgba(10, 255, 96, 0.07); }
+.window-worst { background: rgba(255, 42, 42, 0.07); }
+
+/* Map contents */
+.satellite-marker {
+    width: 14px; height: 14px;
+    background: currentColor; border: 2px solid #fff; border-radius: 50%;
+    animation: pulse 1.5s infinite;
+}
+.popup-note { font-size: 0.8em; }
+.popup-note.geo { color: #a78bfa; }
+.active-sat-select { cursor: pointer; flex-grow: 1; }
+
+/* SSA page */
+#ssa-pending-banner:not(:empty) {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px; margin-bottom: 12px;
+    background: rgba(255, 174, 0, 0.1); border: 1px solid rgba(255, 174, 0, 0.35); border-radius: 8px;
+}
+#ssa-pending-banner i { color: #ffae00; font-size: 18px; flex-shrink: 0; }
+#ssa-pending-banner div { flex: 1; }
+#ssa-pending-banner strong { display: block; color: #ffae00; font-weight: 600; font-size: 13px; }
+#ssa-pending-banner small { display: block; color: rgba(255, 255, 255, 0.5); font-size: 12px; }
+#ssa-pending-banner button {
+    padding: 5px 14px;
+    background: rgba(255, 174, 0, 0.15); border: 1px solid #ffae00; border-radius: 6px;
+    color: #ffae00; font-size: 12px;
+}
+.report-date { font-size: 0.6rem; }
+.feature-bar { height: 5px; background: rgba(255, 255, 255, 0.05); }
+.feature-bar .progress-bar { box-shadow: 0 0 10px rgba(0, 243, 255, 0.5); }
+.confusion-matrix { margin: 0; border-color: #334155; font-size: 0.65rem; text-align: center; }
+.confusion-matrix th { padding: 0.25rem; color: #0dcaf0; opacity: 0.75; }
+.confusion-matrix tbody th { text-align: left; }
+.confusion-matrix td { color: #fff; }
+.confusion-matrix td.empty { color: rgba(255, 255, 255, 0.1); }
+.confusion-matrix td.correct { font-weight: bold; }

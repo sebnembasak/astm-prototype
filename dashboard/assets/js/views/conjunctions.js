@@ -10,25 +10,20 @@ let alertCurrentPage = 1;
 let currentAlertType = "COLLISION";
 let selectedAlert = null;
 
+const ALERT_TABS = {
+    COLLISION: { color: 'danger', icon: 'fa-exclamation-triangle', title: 'Kritik Yakınlaşmalar' },
+    FORMATION: { color: 'warning', icon: 'fa-circle-nodes', title: 'Formasyon Uçuşu — Eş Yörüngeli Nesneler' },
+    DOCKING: { color: 'info', icon: 'fa-link', title: 'Tespit Edilen Kenetlenme' },
+};
+
 export function switchAlertType(type) {
     alertCurrentPage = 1;
     currentAlertType = type;
-    const card = document.getElementById('conj-card');
-    const headerText = document.getElementById('conj-header-text');
-
-    if (type === 'COLLISION') {
-        card.className = "card-glass border-danger border-opacity-25";
-        headerText.className = "card-header-glass text-danger";
-        headerText.innerHTML = '<span><i class="fas fa-exclamation-triangle me-2"></i>Kritik Yakınlaşmalar</span>';
-    } else if (type === 'FORMATION') {
-        card.className = "card-glass border-warning border-opacity-25";
-        headerText.className = "card-header-glass text-warning";
-        headerText.innerHTML = '<span><i class="fas fa-circle-nodes me-2"></i>Formasyon Uçuşu — Eş Yörüngeli Nesneler</span>';
-    } else {
-        card.className = "card-glass border-info border-opacity-25";
-        headerText.className = "card-header-glass text-info";
-        headerText.innerHTML = '<span><i class="fas fa-link me-2"></i>Tespit Edilen Kenetlenme</span>';
-    }
+    const { color, icon, title } = ALERT_TABS[type];
+    const header = document.getElementById('conj-header-text');
+    document.getElementById('conj-card').className = `card-glass border-${color} border-opacity-25`;
+    header.className = `card-header-glass text-${color}`;
+    header.innerHTML = html`<span><i class="fas ${icon} me-2"></i>${title}</span>`;
     loadAlerts();
 }
 
@@ -75,7 +70,7 @@ export async function loadAlerts(page = alertCurrentPage) {
                 distClass = 'text-info';
                 actionButtons = viewButton(i, 'btn-outline-info', ' İzle');
             } else if (a.event_type === 'GEO_NEIGHBOR') {
-                badge = html`<span class="badge text-white" style="background:#7c3aed;">GEO KOMŞU</span>`;
+                badge = html`<span class="badge badge-geo">GEO KOMŞU</span>`;
                 distClass = 'text-secondary';
                 actionButtons = viewButton(i, 'btn-outline-secondary', ' İzle');
             } else if (a.event_type === 'FORMATION') {

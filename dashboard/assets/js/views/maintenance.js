@@ -1,6 +1,6 @@
 import { html } from '../format.js';
 import { registerJob, startJob } from '../jobs.js';
-import { showNotice } from '../ui.js';
+import { showNotice, showTableMessage } from '../ui.js';
 
 function setState(state) {
     // state: 'empty' | 'loading' | 'results'
@@ -35,6 +35,28 @@ function formatWindow(startUtc, endUtc) {
     return `${dateStr} ${sTime} → ${eTime} UTC`;
 }
 
+/** Fills a table with recommended (`best`) or discouraged (`worst`) windows. */
+function renderWindows(tbodyId, windows, kind) {
+    if (!windows.length) {
+        showTableMessage(tbodyId, 'Sonuç yok');
+        return;
+    }
+    const color = kind === 'best' ? 'success' : 'danger';
+    document.getElementById(tbodyId).innerHTML = html`${windows.map(w => {
+        const lossColor = kind === 'worst' ? 'danger' : w.passes_lost === 0 ? 'success' : 'warning';
+        const noLoss = kind === 'best' && w.passes_lost === 0
+            ? html`<span class="badge bg-success bg-opacity-25 text-success ms-2">Sıfır Kayıp</span>` : '';
+        return html`
+            <tr class="window-${kind}">
+                <td class="fw-bold text-${color}">#${w.rank}</td>
+                <td class="font-mono small">${formatWindow(w.start_utc, w.end_utc)}${noLoss}</td>
+                <td class="text-center"><span class="badge bg-${lossColor} bg-opacity-25 text-${lossColor}">${w.passes_lost}</span></td>
+                <td class="text-center text-${lossColor}">${w.contact_minutes_lost.toFixed(1)} dk</td>
+                <td class="text-end font-mono fw-bold text-${color}">${w.cost_score.toFixed(0)}</td>
+            </tr>`;
+    })}`;
+}
+
 function renderResults(data) {
     document.getElementById('maint-stat-passes').textContent  = data.total_passes_in_period;
     document.getElementById('maint-stat-contact').textContent = data.total_contact_minutes.toFixed(0);
@@ -42,61 +64,13 @@ function renderResults(data) {
     document.getElementById('maint-stat-compute').textContent =
         `${data.total_satellites_analyzed} uydu · ${data.computation_time_s}s`;
 
-    const bestBody = document.getElementById('maint-best-body');
-    bestBody.innerHTML = '';
-    data.best_windows.forEach(w => {
-        const noPassBadge = w.passes_lost === 0
-            ? html`<span class="badge bg-success bg-opacity-25 text-success ms-2">Sıfır Kayıp</span>`
-            : '';
-        bestBody.innerHTML += html`
-            <tr style="background: rgba(10,255,96,0.07);">
-                <td class="fw-bold text-success">#${w.rank}</td>
-                <td class="font-mono small">
-                    ${formatWindow(w.start_utc, w.end_utc)}${noPassBadge}
-                </td>
-                <td class="text-center">
-                    <span class="badge ${w.passes_lost === 0 ? 'bg-success' : 'bg-warning text-dark'} bg-opacity-25">
-                        ${w.passes_lost}
-                    </span>
-                </td>
-                <td class="text-center">
-                    <span class="${w.contact_minutes_lost === 0 ? 'text-success' : 'text-warning'}">
-                        ${w.contact_minutes_lost.toFixed(1)} dk
-                    </span>
-                </td>
-                <td class="text-end font-mono">
-                    <span class="text-success fw-bold">${w.cost_score.toFixed(0)}</span>
-                </td>
-            </tr>`;
-    });
-    if (!data.best_windows.length) {
-        bestBody.innerHTML = '<tr><td colspan="5" class="text-center opacity-50">Sonuç yok</td></tr>';
-    }
-
-    const worstBody = document.getElementById('maint-worst-body');
-    worstBody.innerHTML = '';
-    data.worst_windows.forEach(w => {
-        worstBody.innerHTML += html`
-            <tr style="background: rgba(255,42,42,0.07);">
-                <td class="fw-bold text-danger">#${w.rank}</td>
-                <td class="font-mono small">${formatWindow(w.start_utc, w.end_utc)}</td>
-                <td class="text-center">
-                    <span class="badge bg-danger bg-opacity-25 text-danger">${w.passes_lost}</span>
-                </td>
-                <td class="text-center text-danger">${w.contact_minutes_lost.toFixed(1)} dk</td>
-                <td class="text-end font-mono">
-                    <span class="text-danger fw-bold">${w.cost_score.toFixed(0)}</span>
-                </td>
-            </tr>`;
-    });
-    if (!data.worst_windows.length) {
-        worstBody.innerHTML = '<tr><td colspan="5" class="text-center opacity-50">Sonuç yok</td></tr>';
-    }
+    renderWindows('maint-best-body', data.best_windows, 'best');
+    renderWindows('maint-worst-body', data.worst_windows, 'worst');
 
     const weightsBody = document.getElementById('maint-weights-body');
     weightsBody.innerHTML = '';
     const weightColor = { 3.0: 'text-danger', 2.0: 'text-warning', 1.0: 'text-success' };
-    (data.satellite_weight_details || []).forEach(d => {
+    data.satellite_weight_details.forEach(d => {
         const lifetimeStr = d.estimated_lifetime_days != null
             ? `${d.estimated_lifetime_days.toFixed(0)} gün`
             : html`<span class="opacity-40">—</span>`;
@@ -114,9 +88,6 @@ function renderResults(data) {
                 <td class="text-center">${srcBadge}</td>
             </tr>`;
     });
-    if (!data.satellite_weight_details || !data.satellite_weight_details.length) {
-        weightsBody.innerHTML = '<tr><td colspan="6" class="text-center opacity-50">Veri yok</td></tr>';
-    }
 }
 
 registerJob('maintenance-analysis', {
