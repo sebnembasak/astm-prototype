@@ -1,4 +1,5 @@
 import { apiJson } from '../api.js';
+import { createMap } from '../base_map.js';
 import { html } from '../format.js';
 import { registerJob, startJob } from '../jobs.js';
 import { onSectionShown } from '../navigation.js';
@@ -8,11 +9,7 @@ let gsMap;
 let scenarioChart = null;
 
 async function initGroundStationMap() {
-    gsMap = L.map('gs-map', {zoomControl: true, attributionControl: false}).setView([20, 20], 2);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        maxZoom: 19,
-        subdomains: 'abcd'
-    }).addTo(gsMap);
+    gsMap = createMap('gs-map', [20, 20]);
 
     try {
         const stations = await apiJson('/ground-scheduling/candidate-stations');

@@ -42,7 +42,7 @@ body {
 
 .brand-title {
     font-size: 1.8rem;
-    color: var(--neon-cyan);
+    color: var(--accent-cyan);
     text-shadow: 0 0 15px rgba(0, 243, 255, 0.4);
     letter-spacing: 2px;
 }
@@ -122,7 +122,11 @@ body {
     border: 1px solid var(--glass-border);
     box-shadow: 0 0 50px rgba(0,0,0,0.5);
 }
-#map { height: 100%; width: 100%; z-index: 1; background: #0b0b14; }
+#map { height: 100%; width: 100%; z-index: 1; }
+.leaflet-container { background: #0b0b14; }
+.dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.75) contrast(0.95) saturate(0.35); }
+.leaflet-container .leaflet-control-attribution { background: rgba(11, 11, 20, 0.7); color: rgba(255, 255, 255, 0.6); }
+.leaflet-container .leaflet-control-attribution a { color: var(--accent-cyan); }
 
 .map-overlay {
     position: absolute;

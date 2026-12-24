@@ -1,4 +1,5 @@
 import { apiJson } from '../api.js';
+import { createMap } from '../base_map.js';
 import { formatUtcTime, html } from '../format.js';
 import { onSectionShown, showSection } from '../navigation.js';
 import { NEON_COLORS, showError, showLoading, showNotice } from '../ui.js';
@@ -10,12 +11,7 @@ let realtimeInterval = null;
 let colorCounter = 0;
 
 export function initMap() {
-    map = L.map('map', {zoomControl: false, attributionControl: false}).setView([20, 0], 2);
-    L.control.zoom({ position: 'bottomright' }).addTo(map);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        maxZoom: 19,
-        subdomains: 'abcd'
-    }).addTo(map);
+    map = createMap('map', [20, 0]);
 
     document.getElementById('map-sat-search').addEventListener('input', (e) => {
         clearTimeout(searchTimeout);
