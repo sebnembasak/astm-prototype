@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -42,6 +42,15 @@ ROUTERS = (
 )
 
 
+class DashboardFiles(StaticFiles):
+    """Makes browsers revalidate, so that modules of different versions are never mixed."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     configure_logging()
@@ -71,11 +80,11 @@ def create_app(services: Optional[Services] = None) -> FastAPI:
     for module in ROUTERS:
         app.include_router(module.router)
 
-    app.mount("/assets", StaticFiles(directory=settings.dashboard_dir / "assets"), name="assets")
+    app.mount("/assets", DashboardFiles(directory=settings.dashboard_dir / "assets"), name="assets")
 
     @app.get("/", include_in_schema=False)
     def read_dashboard() -> FileResponse:
-        return FileResponse(settings.dashboard_dir / "index.html")
+        return FileResponse(settings.dashboard_dir / "index.html", headers={"Cache-Control": "no-cache"})
 
     @app.get("/health", tags=["Root"])
     def health_check(response: Response):

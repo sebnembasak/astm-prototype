@@ -1,0 +1,85 @@
+const API_KEY_HEADER = 'X-API-Key';
+const API_KEY_STORAGE = 'astm.apiKey';
+
+/** Error answer of the API; its message can be shown to the user. */
+class ApiError extends Error {
+    constructor(message, status) {
+        super(message);
+        this.status = status;
+    }
+}
+
+/** Calls the API and returns the response; throws an Error with a readable message on any failure. */
+export async function apiFetch(path, options) {
+    let res;
+    try {
+        res = await fetch(path, options);
+    } catch (e) {
+        throw new Error('Sunucuya ulaşılamadı.', { cause: e });
+    }
+    if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        // Validation errors carry a list instead of a message.
+        const message = typeof body.detail === 'string' ? body.detail : `Sunucu isteği reddetti (${res.status}).`;
+        throw new ApiError(message, res.status);
+    }
+    return res;
+}
+
+export async function apiJson(path, options) {
+    return (await apiFetch(path, options)).json();
+}
+
+/** Asks the operator for the API key; resolves to null when cancelled. */
+function requestApiKey(message) {
+    return new Promise(resolve => {
+        const modalEl = document.getElementById('apiKeyModal');
+        const form = document.getElementById('apiKeyForm');
+        const input = document.getElementById('apiKeyInput');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        let key = null;
+
+        const onSubmit = event => {
+            event.preventDefault();
+            key = input.value.trim() || null;
+            modal.hide();
+        };
+
+        document.getElementById('apiKeyMessage').textContent = message;
+        input.value = '';
+        form.addEventListener('submit', onSubmit);
+        modalEl.addEventListener('shown.bs.modal', () => input.focus(), { once: true });
+        modalEl.addEventListener('hidden.bs.modal', () => {
+            form.removeEventListener('submit', onSubmit);
+            resolve(key);
+        }, { once: true });
+        modal.show();
+    });
+}
+
+/**
+ * Calls a protected endpoint with the session's API key and returns the JSON body.
+ * Prompts for the key when none is stored or the server rejects it.
+ */
+export async function authorizedJson(path, options = {}) {
+    let message = 'Bu işlem için API anahtarı gerekiyor.';
+    for (;;) {
+        let key = sessionStorage.getItem(API_KEY_STORAGE);
+        if (!key) {
+            key = await requestApiKey(message);
+            if (!key) throw new Error('API anahtarı girilmedi.');
+            sessionStorage.setItem(API_KEY_STORAGE, key);
+        }
+
+        try {
+            return await apiJson(path, {
+                ...options,
+                headers: { ...options.headers, [API_KEY_HEADER]: key },
+            });
+        } catch (e) {
+            if (e.status !== 401) throw e;
+            sessionStorage.removeItem(API_KEY_STORAGE);
+            message = 'API anahtarı geçersiz, lütfen tekrar girin.';
+        }
+    }
+}

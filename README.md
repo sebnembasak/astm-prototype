@@ -237,7 +237,8 @@ Proje, Servis Katmanı Mimarisi (Service Layer Architecture) kullanılarak tasar
 | **ingest** | Harici veri kaynaklarından (Celestrak) veri çekme işlemleri (`tle_fetcher.py`).                           |
 | **backend/models** | Veritabanı şemaları ve bağlantı ayarları (`db.py`).                                                       |
 | **main.py** | FastAPI uygulamasının ana giriş noktası.                                                                  |
-| **assets/** | CSS, JS ve görsel dosyaları.                                                                              |
+| **dashboard/assets/js** | ES modülleri: `main.js` düğmeleri bağlar, `views/` her sayfanın kodunu, diğer dosyalar ortak parçaları (API istemcisi, iş takibi, bildirimler) içerir. |
+| **dashboard/assets** | Ayrıca CSS ve görsel dosyaları. |
 
 Projenin bilinen sınırlamaları ve kaynaksız varsayımları şeffafça belgelenmiştir: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 

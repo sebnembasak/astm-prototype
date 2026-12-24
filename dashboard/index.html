@@ -26,28 +26,28 @@
             <div class="brand-title"><i class="fas fa-satellite-dish me-2"></i>ASTM</div>
             <div class="small" style="letter-spacing: 3px;">SPACE TRAFFIC CONTROL</div>
         </div>
-        <div class="nav-item active" onclick="showSection('dashboard', this)">
+        <div class="nav-item active" data-section="dashboard">
             <i class="fas fa-chart-pie"></i> Dashboard
         </div>
-        <div class="nav-item" onclick="showSection('satellites', this)">
+        <div class="nav-item" data-section="satellites">
             <i class="fas fa-database"></i> Uydu Kataloğu
         </div>
-        <div class="nav-item" onclick="showSection('conjunctions', this)">
+        <div class="nav-item" data-section="conjunctions">
             <i class="fas fa-radiation-alt"></i> Çarpışma Analizi
         </div>
-        <div class="nav-item" onclick="showSection('map-view', this)">
+        <div class="nav-item" data-section="map-view">
             <i class="fas fa-globe-americas"></i> Canlı Harita
         </div>
-        <div class="nav-item" onclick="showSection('ssa-panel', this)">
+        <div class="nav-item" data-section="ssa-panel">
             <i class="fas fa-brain"></i> SSA Zekası
         </div>
-        <div class="nav-item" onclick="showSection('maneuver-detection', this)">
+        <div class="nav-item" data-section="maneuver-detection">
             <i class="fas fa-rocket"></i> Manevra Tespiti
         </div>
-        <div class="nav-item" onclick="showSection('ground-scheduling', this)">
+        <div class="nav-item" data-section="ground-scheduling">
             <i class="fas fa-satellite-dish"></i> Yer İstasyonu Planlama
         </div>
-        <div class="nav-item" onclick="showSection('maintenance-analysis', this)">
+        <div class="nav-item" data-section="maintenance-analysis">
             <i class="fas fa-wrench"></i> Bakım Etki Analizi
         </div>
 
@@ -129,10 +129,10 @@
                     <div class="card-glass h-100">
                         <div class="card-header-glass">Hızlı Komutlar</div>
                         <div class="card-body d-flex flex-column gap-3">
-                            <button class="btn btn-outline-info py-3" onclick="updateTLEs()">
+                            <button class="btn btn-outline-info py-3" data-action="refresh-tles">
                                 <i class="fas fa-sync-alt fa-lg mb-2 d-block"></i>Celestrak Güncelle
                             </button>
-                            <button class="btn btn-outline-danger py-3" onclick="runScreening()">
+                            <button class="btn btn-outline-danger py-3" data-action="run-screening">
                                 <i class="fas fa-search-location fa-lg mb-2 d-block"></i>Tarama Başlat
                             </button>
                         </div>
@@ -161,7 +161,7 @@
                     <div class="input-group mb-4">
                         <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fas fa-search"></i></span>
                         <input type="text" id="sat-list-search" class="form-control bg-dark text-white border-secondary" placeholder="Uydu Ara (Örn: TURKSAT)...">
-                        <button class="btn btn-primary" onclick="searchSatellitesForList()">Bul</button>
+                        <button class="btn btn-primary" data-action="search-satellites">Bul</button>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-space table-hover">
@@ -188,17 +188,17 @@
                 <h3 class="fw-light"><i class="fas fa-radiation-alt text-danger me-2"></i>Çarpışma Analizi (CDM)</h3>
 
                 <div class="btn-group" role="group">
-                    <input type="radio" class="btn-check" name="alertType" id="btnRadioCollision" autocomplete="off" checked onclick="switchAlertType('COLLISION')">
+                    <input type="radio" class="btn-check" name="alertType" id="btnRadioCollision" autocomplete="off" checked data-alert-type="COLLISION">
                     <label class="btn btn-outline-danger" for="btnRadioCollision"><i class="fas fa-radiation me-2"></i>Riskler</label>
 
-                    <input type="radio" class="btn-check" name="alertType" id="btnRadioFormation" autocomplete="off" onclick="switchAlertType('FORMATION')">
+                    <input type="radio" class="btn-check" name="alertType" id="btnRadioFormation" autocomplete="off" data-alert-type="FORMATION">
                     <label class="btn btn-outline-warning" for="btnRadioFormation"><i class="fas fa-circle-nodes me-2"></i>Formasyon</label>
 
-                    <input type="radio" class="btn-check" name="alertType" id="btnRadioDocking" autocomplete="off" onclick="switchAlertType('DOCKING')">
+                    <input type="radio" class="btn-check" name="alertType" id="btnRadioDocking" autocomplete="off" data-alert-type="DOCKING">
                     <label class="btn btn-outline-info" for="btnRadioDocking"><i class="fas fa-link me-2"></i>Kenetlenme</label>
                 </div>
 
-                <button class="btn btn-success btn-sm ms-2" onclick="loadAlerts()"><i class="fas fa-redo me-2"></i>Yenile</button>
+                <button class="btn btn-success btn-sm ms-2" data-action="reload-alerts"><i class="fas fa-redo me-2"></i>Yenile</button>
             </div>
 
             <button class="explainer-toggle mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#conj-explainer" aria-expanded="false">
@@ -249,7 +249,7 @@
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h3 class="fw-light m-0"><i class="fas fa-globe-asia text-info me-2"></i>Yörünge Simülasyonu</h3>
                 <div>
-                    <button class="btn btn-sm btn-outline-light me-2" onclick="clearMap()"><i class="fas fa-trash me-1"></i>Haritayı Temizle</button>
+                    <button class="btn btn-sm btn-outline-light me-2" data-action="clear-map"><i class="fas fa-trash me-1"></i>Haritayı Temizle</button>
                     <span class="badge bg-secondary" id="map-live-badge" title="Marker'lar gerçek SGP4 verisiyle, 1 saniyelik aralıklarla canlı güncellenir" data-bs-toggle="tooltip">Henüz uydu eklenmedi</span>
                 </div>
             </div>
@@ -320,10 +320,10 @@
             <div class="card-glass p-4 mb-4">
                 <h6 class="text-info border-bottom border-secondary pb-2 mb-3">Kontrol Paneli</h6>
                 <div class="d-flex gap-3">
-                    <button class="btn btn-outline-info flex-grow-1" onclick="trainSSA()">
+                    <button class="btn btn-outline-info flex-grow-1" data-action="train-ssa">
                         <i class="fas fa-microchip me-2"></i>AI Modelini Eğit
                     </button>
-                    <button class="btn btn-outline-success flex-grow-1" onclick="runSSAAnalysis()">
+                    <button class="btn btn-outline-success flex-grow-1" data-action="classify-catalogue">
                         <i class="fas fa-project-diagram me-2"></i>Kataloğu Sınıflandır
                     </button>
                 </div>
@@ -369,7 +369,7 @@
         <div class="card-glass border-info border-opacity-25">
             <div class="card-header-glass d-flex justify-content-between align-items-center">
                 <span><i class="fas fa-microchip me-2"></i>Teknik Performans Raporu</span>
-                <button class="btn btn-sm btn-link text-info" onclick="loadPerformanceReport()">
+                <button class="btn btn-sm btn-link text-info" data-action="load-model-report">
                     <i class="fas fa-sync-alt"></i> Raporu Yenile
                 </button>
             </div>
@@ -442,7 +442,7 @@
         <div id="maneuver-detection" class="content-section d-none animate__animated animate__fadeIn">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <h3 class="fw-light"><i class="fas fa-rocket text-warning me-2"></i>Manevra Tespiti</h3>
-                <button class="btn btn-outline-warning btn-sm" onclick="runManeuverDetection()">
+                <button class="btn btn-outline-warning btn-sm" data-action="detect-maneuvers">
                     <i class="fas fa-search me-2"></i>Tara
                 </button>
             </div>
@@ -569,7 +569,7 @@
                                 </label>
                                 <input type="number" id="gs-contact-minutes" class="form-control bg-dark text-white border-secondary" value="30" min="1" max="240">
                             </div>
-                            <button class="btn btn-outline-info w-100 py-2" onclick="runGroundScenario()">
+                            <button class="btn btn-outline-info w-100 py-2" data-action="run-ground-scenario">
                                 <i class="fas fa-play me-2"></i>Senaryoyu Çalıştır
                             </button>
                         </div>
@@ -627,7 +627,7 @@
             <div class="card-glass">
                 <div class="card-header-glass d-flex justify-content-between align-items-center">
                     <span><i class="fas fa-chart-bar me-2"></i>Senaryo Karşılaştırması (3/10/30/80 Uydu × 1/2/3 İstasyon)</span>
-                    <button class="btn btn-sm btn-outline-success" onclick="runGroundScenarioGrid()">
+                    <button class="btn btn-sm btn-outline-success" data-action="run-ground-scenario-grid">
                         <i class="fas fa-th me-2"></i>Tüm Senaryoları Çalıştır
                     </button>
                 </div>
@@ -726,7 +726,7 @@
                                        value="20" min="5" max="50">
                             </div>
 
-                            <button class="btn btn-warning py-3 mt-auto fw-bold" onclick="runMaintenanceAnalysis()">
+                            <button class="btn btn-warning py-3 mt-auto fw-bold" data-action="analyze-maintenance">
                                 <i class="fas fa-search-location fa-lg me-2"></i>Bakım Etkisini Analiz Et
                             </button>
                         </div>
@@ -902,7 +902,7 @@
                             <h6 class="text-info border-bottom border-secondary pb-2">Çözüm Hesapla</h6>
                             <label class="form-label small">Hedef Güvenli Mesafe (km):</label>
                             <input type="number" id="target-miss" class="form-control bg-dark text-white border-secondary mb-3" value="2.0" min="0.1" max="100" step="0.1">
-                            <button class="btn btn-warning w-100 py-2" onclick="calculateManeuver()">
+                            <button class="btn btn-warning w-100 py-2" data-action="calculate-maneuver">
                                 <i class="fas fa-calculator me-2"></i>Delta-V Hesapla
                             </button>
                         </div>
@@ -942,7 +942,7 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
-    <script src="assets/js/main.js"></script>
+    <script type="module" src="assets/js/main.js"></script>
 
 
 </body>
