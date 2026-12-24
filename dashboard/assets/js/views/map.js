@@ -4,6 +4,8 @@ import { formatUtcTime, html } from '../format.js';
 import { onSectionShown, showSection } from '../navigation.js';
 import { NEON_COLORS, showError, showLoading, showNotice } from '../ui.js';
 
+const PATH_RETRY_MS = 30000;
+
 let map;
 let activeLayers = {};
 let searchTimeout;
@@ -54,7 +56,7 @@ function startRealtimeTracking() {
             // Fetch the next track segment shortly before the current one runs out;
             // `refreshing` prevents duplicate requests.
             const lastTime = new Date(data[data.length - 1].time).getTime();
-            if (!layer.refreshing && now >= lastTime - 10000) {
+            if (!layer.refreshing && now >= lastTime - 10000 && now >= (layer.retryAt ?? 0)) {
                 refreshSatellitePath(id);
             }
 
@@ -134,7 +136,9 @@ async function refreshSatellitePath(id) {
     layer.refreshing = true;
     try {
         const pathData = await fetchOrbitPath(id);
+        if (activeLayers[id] !== layer) return;  // Removed in the meantime.
         layer.pathData = pathData;
+        if (layer.isGeo) return;  // The ring is not a track.
 
         const newPolyline = L.polyline(buildOrbitSegments(pathData), {
             color: layer.color,
@@ -145,7 +149,8 @@ async function refreshSatellitePath(id) {
         map.removeLayer(layer.polyline);
         layer.polyline = newPolyline;
     } catch (e) {
-        console.error(`Yörünge yenilenemedi (sat ${id}):`, e);
+        layer.retryAt = Date.now() + PATH_RETRY_MS;
+        showError(`${layer.meta.sat_name} yörüngesi yenilenemedi`, e);
     } finally {
         layer.refreshing = false;
     }
@@ -206,7 +211,7 @@ async function addSatelliteToMap(id, name, forcedColor = null) {
                 Yükseklik: ${currentData.alt_km.toFixed(1)} km${geoNote}
                 <br><span class="text-muted" style="font-size:0.8em">${formatUtcTime(currentData.time)} UTC</span>`.toString());
 
-        activeLayers[id] = { polyline, marker, color, meta, pathData };
+        activeLayers[id] = { polyline, marker, color, meta, pathData, isGeo };
         updateActiveSatList();
 
         if (isGeo) {

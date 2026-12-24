@@ -9,13 +9,20 @@ class ApiError extends Error {
     }
 }
 
+/** The server could not be reached. */
+export class ConnectionError extends Error {
+    constructor(cause) {
+        super('Sunucuya ulaşılamadı.', { cause });
+    }
+}
+
 /** Calls the API and returns the response; throws an Error with a readable message on any failure. */
 export async function apiFetch(path, options) {
     let res;
     try {
         res = await fetch(path, options);
     } catch (e) {
-        throw new Error('Sunucuya ulaşılamadı.', { cause: e });
+        throw new ConnectionError(e);
     }
     if (!res.ok) {
         const body = await res.json().catch(() => ({}));

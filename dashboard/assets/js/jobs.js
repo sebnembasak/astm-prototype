@@ -1,8 +1,9 @@
-import { authorizedJson } from './api.js';
+import { authorizedJson, ConnectionError } from './api.js';
 import { showNotice } from './ui.js';
 
 const JOBS_STORAGE = 'astm.jobs';
 const JOB_POLL_MS = 1000;
+const RECONNECT_MS = 5000;
 const handlers = {};
 const trackedJobs = new Set();
 
@@ -32,6 +33,21 @@ export async function startJob(path, body = {}) {
     }
 }
 
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/** Reads a job; keeps trying while the server is unreachable, because the job goes on without the page. */
+async function fetchJob(id, onDisconnected) {
+    for (;;) {
+        try {
+            return await authorizedJson(`/jobs/${id}`);
+        } catch (e) {
+            if (!(e instanceof ConnectionError)) throw e;
+            onDisconnected();
+            await sleep(RECONNECT_MS);
+        }
+    }
+}
+
 /** Polls a job without blocking the page. Its id is stored so that a reload can resume it. */
 async function followJob(job) {
     if (trackedJobs.has(job.id)) return;  // The server returned a job that is already running.
@@ -50,8 +66,8 @@ async function followJob(job) {
             } else {
                 notice.update(`${label} sırada bekliyor`, 'running');
             }
-            await new Promise(resolve => setTimeout(resolve, JOB_POLL_MS));
-            job = await authorizedJson(`/jobs/${id}`);
+            await sleep(JOB_POLL_MS);
+            job = await fetchJob(id, () => notice.update(`${label}: bağlantı koptu, yeniden deneniyor`, 'running'));
         }
         if (job.status === 'failed') throw new Error(job.error);
         notice.update(done(job.result), 'succeeded');
