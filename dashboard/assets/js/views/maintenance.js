@@ -1,102 +1,148 @@
-import { html } from '../format.js';
+import { apiJson } from '../api.js';
+import { chartAxis, chartOptions, dayAxis } from '../charts.js';
+import { formatNumber, formatUtcDay, formatUtcTime, html } from '../format.js';
 import { registerJob, startJob } from '../jobs.js';
-import { showNotice, showTableMessage } from '../ui.js';
+import { onSectionShown } from '../navigation.js';
+import { showError } from '../ui.js';
 
-function setState(state) {
-    // state: 'empty' | 'loading' | 'results'
-    document.getElementById('maint-empty').classList.toggle('d-none',   state !== 'empty');
-    document.getElementById('maint-loading').classList.toggle('d-none', state !== 'loading');
-    document.getElementById('maint-results').classList.toggle('d-none', state !== 'results');
+const COLORS = { best: '#8fc79a', worst: '#e2503f' };
+const SECONDS_PER_MINUTE = 60;
+const MAX_TLE_AGE_DAYS = 3;
+
+const $ = id => document.getElementById(id);
+const form = $('maint-form');
+let analysis = null;
+let selected = null;
+let chart = null;
+
+async function loadStations() {
+    if (form.station.options.length) return;
+    try {
+        const stations = await apiJson('/ground-scheduling/candidate-stations');
+        form.station.innerHTML = html`${stations.map(({ name }) => html`<option>${name}</option>`)}`;
+    } catch (e) {
+        showError('Yer istasyonları yüklenemedi', e);
+    }
 }
 
 export function runMaintenanceAnalysis() {
-    const stationName  = document.getElementById('maint-station').value;
-    const durationHrs  = parseFloat(document.getElementById('maint-duration').value);
-    const satLimit     = parseInt(document.getElementById('maint-sat-limit').value, 10);
-
-    if (!stationName || isNaN(durationHrs) || durationHrs <= 0) {
-        showNotice('Geçerli bir istasyon ve süre girin.', 'failed');
-        return;
-    }
+    if (!form.reportValidity()) return;
     return startJob('/maintenance/analyze', {
-        station_name: stationName,
-        duration_hours: durationHrs,
-        satellite_limit: satLimit,
+        station_name: form.station.value,
+        duration_hours: form.hours.valueAsNumber,
+        satellite_limit: form.satellites.valueAsNumber,
     });
 }
 
-function formatWindow(startUtc, endUtc) {
-    // Short form, e.g. "26 Haz 14:00 → 18:00 UTC".
-    const s = new Date(startUtc);
-    const e = new Date(endUtc);
-    const dateStr = s.toLocaleDateString('tr-TR', { day:'numeric', month:'short', timeZone:'UTC' });
-    const sTime   = s.toISOString().slice(11, 16);
-    const eTime   = e.toISOString().slice(11, 16);
-    return `${dateStr} ${sTime} → ${eTime} UTC`;
+const shortTime = value => formatUtcTime(value).slice(0, 5);
+
+/** Time span of a window; the closing day is named only when it differs. */
+function formatWindow({ start_utc: start, end_utc: end }) {
+    const [startDay, endDay] = [formatUtcDay(start), formatUtcDay(end)];
+    return `${startDay} ${shortTime(start)} - ${startDay === endDay ? '' : `${endDay} `}${shortTime(end)}`;
 }
 
-/** Fills a table with recommended (`best`) or discouraged (`worst`) windows. */
-function renderWindows(tbodyId, windows, kind) {
-    if (!windows.length) {
-        showTableMessage(tbodyId, 'Sonuç yok');
-        return;
-    }
-    const color = kind === 'best' ? 'success' : 'danger';
-    document.getElementById(tbodyId).innerHTML = html`${windows.map(w => {
-        const lossColor = kind === 'worst' ? 'danger' : w.passes_lost === 0 ? 'success' : 'warning';
-        const noLoss = kind === 'best' && w.passes_lost === 0
-            ? html`<span class="badge bg-success bg-opacity-25 text-success ms-2">Sıfır Kayıp</span>` : '';
-        return html`
-            <tr class="window-${kind}">
-                <td class="fw-bold text-${color}">#${w.rank}</td>
-                <td class="font-mono small">${formatWindow(w.start_utc, w.end_utc)}${noLoss}</td>
-                <td class="text-center"><span class="badge bg-${lossColor} bg-opacity-25 text-${lossColor}">${w.passes_lost}</span></td>
-                <td class="text-center text-${lossColor}">${w.contact_minutes_lost.toFixed(1)} dk</td>
-                <td class="text-end font-mono fw-bold text-${color}">${w.cost_score.toFixed(0)}</td>
-            </tr>`;
-    })}`;
+function describeLoss({ passes_lost: passes, contact_minutes_lost: minutes }) {
+    return passes ? `${passes} geçiş, ${formatNumber(minutes)} dk` : 'kayıp yok';
 }
 
-function renderResults(data) {
-    document.getElementById('maint-stat-passes').textContent  = data.total_passes_in_period;
-    document.getElementById('maint-stat-contact').textContent = data.total_contact_minutes.toFixed(0);
-    document.getElementById('maint-stat-windows').textContent = data.candidate_windows_evaluated;
-    document.getElementById('maint-stat-compute').textContent =
-        `${data.total_satellites_analyzed} uydu · ${data.computation_time_s}s`;
+function renderAnalysis(result) {
+    analysis = result;
+    $('maint-empty').hidden = true;
+    $('maint-results').hidden = false;
+    const [best, worst] = [result.best_windows[0], result.worst_windows[0]];
+    $('maint-summary').innerHTML = html`
+        <p class="big-number">${formatWindow(best)} <small>UTC</small></p>
+        <p>${result.station_name} istasyonunda ${formatNumber(result.duration_hours, result.duration_hours % 1 ? 1 : 0)} saatlik bakım için
+            en uygun aralık: ${describeLoss(best)}. En kötü aralıkta kayıp ${describeLoss(worst)} olurdu.</p>
+        ${result.oldest_tle_days > MAX_TLE_AGE_DAYS ? html`<p class="data-age">TLE'ler ${formatNumber(result.oldest_tle_days)}
+            güne kadar eski, bu yüzden saatlere güvenmeyin. Önce TLE'leri güncelleyin.</p>` : ''}`;
+    renderCosts(result);
+    renderWindows('best');
+    renderWindows('worst');
+    renderWeights(result.satellite_weight_details);
+    select('best', 0);
+}
 
-    renderWindows('maint-best-body', data.best_windows, 'best');
-    renderWindows('maint-worst-body', data.worst_windows, 'worst');
-
-    const weightsBody = document.getElementById('maint-weights-body');
-    weightsBody.innerHTML = '';
-    const weightColor = { 3.0: 'text-danger', 2.0: 'text-warning', 1.0: 'text-success' };
-    data.satellite_weight_details.forEach(d => {
-        const lifetimeStr = d.estimated_lifetime_days != null
-            ? `${d.estimated_lifetime_days.toFixed(0)} gün`
-            : html`<span class="opacity-40">—</span>`;
-        const srcBadge = d.bstar_source === 'regression'
-            ? html`<span class="badge bg-info bg-opacity-25 text-info">Regresyon <span class="opacity-75">${d.bstar_history_points}pt</span></span>`
-            : html`<span class="badge bg-secondary bg-opacity-25 text-secondary">Anlık TLE</span>`;
-        const wClass = weightColor[d.weight] || 'text-white';
-        weightsBody.innerHTML += html`
-            <tr>
-                <td>${d.sat_name}</td>
-                <td class="text-center font-mono">${d.altitude_km.toFixed(0)} km</td>
-                <td class="text-center font-mono">${d.bstar.toExponential(2)}</td>
-                <td class="text-center">${lifetimeStr}</td>
-                <td class="text-center fw-bold ${wClass}">${d.weight.toFixed(1)}</td>
-                <td class="text-center">${srcBadge}</td>
-            </tr>`;
+/** Weighted contact lost by a maintenance that starts at each time, with the ranked windows marked. */
+function renderCosts({ window_costs: costs, best_windows: best, worst_windows: worst }) {
+    const point = ({ start_utc: start, cost_score: cost }) => ({ x: Date.parse(start), y: cost / SECONDS_PER_MINUTE });
+    const marks = (label, windows, color) => ({
+        type: 'scatter', label, data: windows.map(point), backgroundColor: color, borderColor: '#08090a', borderWidth: 2, pointRadius: 7,
     });
+    const curve = costs.map(point);
+    chart?.destroy();
+    chart = new Chart($('maint-costs'), {
+        type: 'line',
+        data: {
+            datasets: [
+                marks('En iyi başlangıçlar', best, COLORS.best),
+                marks('En kötü başlangıçlar', worst, COLORS.worst),
+                {
+                    label: 'Bakım bu saatte başlarsa', data: curve, borderColor: '#d9d3c3', backgroundColor: '#d9d3c318',
+                    borderWidth: 1.5, pointRadius: 0, pointStyle: 'line', fill: 'origin',
+                },
+            ],
+        },
+        options: chartOptions(
+            dayAxis(curve[0].x, curve.at(-1).x),
+            chartAxis('Kaybedilen temas (ağırlıklı dk)', { beginAtZero: true }),
+        ),
+    });
+}
+
+function renderWindows(kind) {
+    $(`maint-${kind}`).innerHTML = html`${analysis[`${kind}_windows`].map((window, i) => html`
+        <button type="button" class="event" data-kind="${kind}" data-index="${i}">
+            <b>${formatWindow(window)}</b><span>${describeLoss(window)}</span>
+        </button>`)}`;
+}
+
+function select(kind, index) {
+    selected = analysis[`${kind}_windows`][index];
+    document.querySelectorAll('#maint-results .event').forEach(button => {
+        button.classList.toggle('selected', button.dataset.kind === kind && Number(button.dataset.index) === index);
+    });
+    const passes = selected.passes_lost_detail;
+    $('maint-passes').innerHTML = html`
+        <h2>${formatWindow(selected)} arasında kaybedilen geçişler</h2>
+        ${passes.length ? html`
+            <div class="table-responsive"><table class="table table-space data-table">
+                <thead><tr><th>Uydu</th><th class="number">Başlangıç (UTC)</th><th class="number">Süre</th>
+                    <th class="number">En yüksek açı</th><th class="number">Ağırlık</th></tr></thead>
+                <tbody>${passes.map(pass => html`<tr>
+                    <td><b>${pass.sat_name}</b> <small>${pass.sat_norad_id}</small></td>
+                    <td class="number">${formatUtcDay(pass.aos)} ${shortTime(pass.aos)}</td>
+                    <td class="number">${formatNumber(pass.duration_s / SECONDS_PER_MINUTE, 1)} dk</td>
+                    <td class="number">${formatNumber(pass.max_elevation_deg)}°</td>
+                    <td class="number">${formatNumber(pass.satellite_weight)}</td>
+                </tr>`)}</tbody>
+            </table></div>` : html`<p class="hint">Bu aralıkta istasyonun üzerinden hiçbir uydu geçmiyor.</p>`}`;
+}
+
+function renderWeights(details) {
+    $('maint-weights').innerHTML = html`${details.map(detail => html`
+        <tr>
+            <td><b>${detail.sat_name}</b> <small>${detail.norad_id}</small></td>
+            <td class="number">${formatNumber(detail.altitude_km)} km</td>
+            <td class="number">${detail.bstar.toExponential(1).replace('.', ',')}</td>
+            <td>${detail.bstar_source === 'regression' ? `${detail.bstar_history_points} kaydın gidişi` : 'Son TLE'}</td>
+            <td class="number">${detail.estimated_lifetime_days === null ? 'ölçülemiyor' : `${formatNumber(detail.estimated_lifetime_days)} gün`}</td>
+            <td class="number">${formatNumber(detail.weight)}</td>
+        </tr>`)}`;
 }
 
 registerJob('maintenance-analysis', {
     label: 'Bakım analizi',
-    started: () => setState('loading'),
-    done: result => {
-        renderResults(result);
-        setState('results');
-        return 'Bakım analizi hazır.';
-    },
-    failed: () => setState('empty'),
+    done: result => { renderAnalysis(result); return 'Bakım analizi hazır.'; },
 });
+
+form.addEventListener('submit', event => {
+    event.preventDefault();
+    runMaintenanceAnalysis();
+});
+$('maint-results').addEventListener('click', event => {
+    const button = event.target.closest('.event');
+    if (button) select(button.dataset.kind, Number(button.dataset.index));
+});
+onSectionShown('maintenance-analysis', loadStations);

@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
@@ -14,6 +14,7 @@ class ManeuverEventSchema(BaseModel):
     id: int
     norad_id: int
     sat_name: Optional[str]
+    sat_names: List[str]  # More than one for docked objects.
     epoch_before: str
     epoch_after: str
     dt_hours: float
@@ -24,6 +25,16 @@ class ManeuverEventSchema(BaseModel):
     confidence: float
     estimated_dv_m_s: float
     detected_at: str
+
+
+class AltitudeSchema(BaseModel):
+    time: str
+    altitude_km: float
+
+
+class AltitudeHistorySchema(BaseModel):
+    measured: List[AltitudeSchema]
+    predicted: List[AltitudeSchema]
 
 
 @router.post("/run", **STARTS_JOB)
@@ -43,3 +54,9 @@ def get_events(
     """Return a page of detected maneuvers, newest first."""
     items, total = services.maneuver_detection.get_maneuver_events(params.limit, params.offset, norad_id)
     return Page.build(items, total, params)
+
+
+@router.get("/events/{event_id}/altitude", response_model=AltitudeHistorySchema)
+def get_event_altitude(event_id: int, services: ServicesDep):
+    """Return the altitude at every archived TLE, and the course expected without the maneuver."""
+    return services.maneuver_detection.get_altitude_history(event_id)

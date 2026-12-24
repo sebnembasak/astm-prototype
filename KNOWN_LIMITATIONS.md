@@ -35,3 +35,15 @@ Aşağıdaki sabitler matematiksel/fiziksel olarak geçersiz değildir, ancak ak
 - **Yörünge rejimi sınırları** (`processing/orbital_elements.py`): 2.000 km yaygın LEO sınırıdır; 450 km (VLEO), 0,25 dış merkezlik (HEO) ve ±60 dk (GEO) seçilmiş sınırlardır.
 
 ΔV formülleri (tanjantsal/normal bileşenler, dairesel yörünge yaklaşımı) ve optimizasyon yöntemleri (scipy `minimize_scalar(method='bounded')`, `maximum_flow`) fiziksel/matematiksel olarak standart ve doğrudur. Yukarıdaki liste yalnızca kaynaksız SABİT DEĞERLERİ kapsar, yöntemlerin kendisini değil.
+
+## Doğruluk Ölçümleri
+
+Arayüzdeki doğruluk notları aşağıdaki ölçümlere dayanır. Hepsi hesaplama hatasını gösterir. TLE'nin kendi hatası bunların dışındadır ve çok daha büyüktür.
+
+| Ne ölçüldü | Neyle karşılaştırıldı | Sonuç |
+|---|---|---|
+| Küredeki ara konumlar (üç dakikalık adımlar, 2 saat) | SGP4 | 15.251 alçak yörünge nesnesinde en fazla 45 m. 16.067 nesnenin tamamında en fazla 115 m |
+| Dünya'nın dönüşü (2026 içinde 73 tarih) | Astropy, TEME'den ITRS'ye | Alçak yörünge yüksekliğinde en fazla 60 m |
+| Güneş'in yönü (aynı 73 tarih) | Astropy | 0,01°'nin altında |
+| Çarpışma olasılığı (rastgele 1.341 yakınlaşma, Pc ≥ 10⁻¹⁰) | Dairesel alanda sayısal integral | En fazla %5,4 |
+| Geçiş başlangıç ve bitişi (Ankara, 60 uydu, 12 saat, 134 geçiş) | 1 saniyelik adımla aynı hesap | %95'i 2,8 saniyenin içinde. 42 saniyelik bir geçiş bulunamadı |

@@ -34,9 +34,6 @@ document.querySelectorAll('[data-help]').forEach(button => {
     button.addEventListener('click', () => openHelp(button.dataset.help));
 });
 
-// Bootstrap does not initialise tooltips automatically.
-document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
-
 initMap();
 loadAppVersion();
 showDashboard();

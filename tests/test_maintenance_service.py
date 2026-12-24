@@ -49,7 +49,8 @@ def test_analysis_ranks_windows_by_cost(service):
 
     assert result.station_name == "Ankara"
     assert {d.norad_id for d in result.satellite_weight_details} == {25544, 90001}
-    assert result.candidate_windows_evaluated == (7 * 24 - 4) * 2 + 1
+    assert len(result.window_costs) == (7 * 24 - 4) * 2 + 1
+    assert min(window.cost_score for window in result.window_costs) == result.best_windows[0].cost_score
     assert result.total_passes_in_period > 20
     best, worst = result.best_windows, result.worst_windows
     assert [w.rank for w in best] == [w.rank for w in worst] == [1, 2, 3]

@@ -3,9 +3,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from backend.models.db import connection
 from backend.repositories import maneuvers, satellites
-from processing.maneuver_detection import detect_maneuvers
+from processing.maneuver_detection import detect_maneuvers, mean_altitude_km, predicted_altitudes
 from processing.timeutil import utc_now
-from service.errors import SatelliteNotFoundError
+from service.errors import ManeuverEventNotFoundError, SatelliteNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -49,3 +49,30 @@ class ManeuverDetectionService:
             if norad_id is not None and satellites.get(conn, norad_id) is None:
                 raise SatelliteNotFoundError(norad_id)
             return maneuvers.list_events(conn, limit, offset, norad_id)
+
+    def get_altitude_history(self, event_id: int) -> Dict[str, Any]:
+        """Return the measured altitudes of the object and the ones expected without the maneuver.
+
+        Raises:
+            ManeuverEventNotFoundError: If the event does not exist or its TLEs are no longer archived.
+        """
+        with connection() as conn:
+            event = maneuvers.get(conn, event_id)
+            if event is None:
+                raise ManeuverEventNotFoundError(event_id)
+            history = satellites.list_history(conn, event["norad_id"])
+            current = satellites.get(conn, event["norad_id"])
+        by_epoch = {tle["epoch"]: tle for tle in [*history, *([current] if current else [])]}
+        try:
+            before, after = by_epoch[event["epoch_before"]], by_epoch[event["epoch_after"]]
+        except KeyError as exc:
+            raise ManeuverEventNotFoundError(event_id) from exc
+        return {
+            "measured": [
+                {"time": epoch, "altitude_km": mean_altitude_km(tle)} for epoch, tle in sorted(by_epoch.items())
+            ],
+            "predicted": [
+                {"time": time.isoformat(), "altitude_km": altitude}
+                for time, altitude in predicted_altitudes(before, after)
+            ],
+        }

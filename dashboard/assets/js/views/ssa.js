@@ -73,11 +73,11 @@ function renderRow(item) {
     return html`
         <tr>
             <td><b>${item.sat_name}</b> <small>${item.norad_id}</small></td>
-            <td>${item.country ?? '—'}</td>
+            <td>${item.country ?? 'Bilinmiyor'}</td>
             <td>${REGIMES[item.regime].name}${item.is_anomaly ? html` <span class="unusual">sıra dışı</span>` : ''}</td>
             <td>${purposeName(item.category ?? item.category_source)}
                 <small>${item.category ? SOURCES[item.category_source] : ''}</small></td>
-            <td>${item.category_source === 'MODEL' ? percentBar(Math.round(item.confidence * 100), 'bg-info') : '—'}</td>
+            <td>${item.category_source === 'MODEL' ? percentBar(Math.round(item.confidence * 100), 'bg-info') : ''}</td>
             <td class="${item.decay_risk === 'YÜKSEK' ? 'priority' : ''}">${DECAY_RISKS[item.decay_risk]}</td>
         </tr>`;
 }
@@ -152,10 +152,10 @@ function renderReport(report) {
     $('ssa-report').innerHTML = html`
         <p>Model, eğitimde hiç görmediği uydu ailelerinin <b>${percent(report.accuracy)}</b> kadarında görevi doğru
             bildi. Hepsine en yaygın görevi söyleyen basit bir tahmin ${percent(report.baseline_accuracy)} tutardı.
-            Her aile bir kez sayılır; yoksa sonuç yalnızca Starlink'i tanımayı ölçerdi.</p>
+            Her aile bir kez sayılır. Yoksa sonuç yalnızca Starlink'i tanımayı ölçerdi.</p>
         <div class="report-parts">
             <div>
-                <h3>Gerçek görev → modelin tahmini</h3>
+                <h3>Satırda gerçek görev, sütunda modelin tahmini</h3>
                 <div class="table-responsive">${renderConfusion(report)}</div>
             </div>
             <div>
@@ -163,8 +163,8 @@ function renderReport(report) {
                 <dl class="facts">${features.map(([key, share]) => html`<dt>${FEATURES[key]}</dt><dd>${percent(share)}</dd>`)}</dl>
             </div>
         </div>
-        <p>${formatNumber(report.sample_size)} uydu ve ${formatNumber(report.family_count)} aileyle eğitildi ·
-            ${formatUtcDateTime(report.timestamp)} UTC · makro F1 ${formatNumber(report.f1_score, 2)}</p>`;
+        <p>${formatNumber(report.sample_size)} uydu ve ${formatNumber(report.family_count)} aileyle
+            ${formatUtcDateTime(report.timestamp)} UTC'de eğitildi. Makro F1 ${formatNumber(report.f1_score, 2)}.</p>`;
 }
 
 /** Share of each actual purpose (row) that was predicted as each purpose (column). */

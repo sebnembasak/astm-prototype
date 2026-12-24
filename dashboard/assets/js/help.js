@@ -1,199 +1,253 @@
 import { html } from './format.js';
+import { helpArt } from './help_art.js';
 
 const LIMITATIONS_URL = 'https://github.com/sebnembasak/astm-prototype/blob/main/KNOWN_LIMITATIONS.md';
 
-/** Explanation of every page, always with the same four parts. */
+// Measured against SGP4 and Astropy; KNOWN_LIMITATIONS.md describes how.
+const TLE_ERROR = ['1 km', 'TLE verisinin kendi hatası, üretildiği anda bile bu kadar olabilir. En büyük hata kaynağı budur.'];
+const SUN_ERROR = ['0,01°', 'Güneş\'in yönü bu kadar bile sapmıyor. 2026\'nın 73 farklı gününde Astropy ile karşılaştırıldı.'];
+const PASS_ERROR = ['3 saniye', 'Geçiş başlangıç ve bitişlerinin %95\'i bu payın içinde. Saniye saniye yapılan hesapla karşılaştırıldı.'];
+
+/**
+ * Explanation of every page: `caption` belongs to the drawing, `measured` lists [value, meaning]
+ * pairs that were checked, and `limits` says what the page cannot know.
+ */
 const PAGES = {
     dashboard: {
         title: 'Durum',
-        purpose: [
-            'Katalogdaki nesnelerin Dünya çevresindeki hareketini ve son taramada bulunan yakınlaşmaları tek ekranda gösterir.',
-            'Listeden ya da zaman çizgisinden bir yakınlaşma seçin: kamera buluşma noktasına gider, iki nesne en yakın geçişe kadar izlenir.',
-        ],
+        caption: 'Yörünge yükseklikleri bu çizimde de Dünya ile aynı ölçekte.',
+        purpose: 'Katalogdaki nesnelerin hareketini ve son taramada bulunan yakınlaşmaları tek ekranda gösterir. Bir yakınlaşma seçtiğinizde kamera buluşma noktasına gider ve iki nesneyi en yakın geçişe kadar izler.',
         method: [
-            'Konumlar, TLE verisinden SGP4 yörünge modeliyle sunucuda hesaplanır. Üç dakikada bir hesaplanan konumların arası, konum ve hız birlikte kullanılarak doldurulur; bu adım alçak yörüngede en fazla 40 metre kadar fark yaratır.',
-            'Dünya WGS84 elipsoidi olarak çizilir. Dönüşü yıldız zamanından, gece ve gündüz sınırı Güneş\'in o anki konumundan hesaplanır.',
-            'Yalnızca TLE\'si en fazla 3 günlük olan nesneler çizilir. Dünya\'nın gölgesindekiler daha soluk görünür.',
-            'Zaman çizgisinde olasılığı en yüksek 500 yakınlaşma yer alır. Yukarıdaki nokta daha olası bir çarpışmayı gösterir.',
+            'Sunucu her nesnenin konumunu TLE verisinden SGP4 modeliyle hesaplar. TLE\'ler zaten bu model için üretilir.',
+            'Hesap üç dakikalık adımlarla yapılır. Aradaki konumlar hem yer hem hız bilgisi kullanılarak doldurulur.',
+            'Dünya gerçek basıklığıyla çizilir. Dönüşü yıldız zamanından, gece ve gündüz sınırı Güneş\'in o anki yönünden gelir.',
+            'Dünya\'nın gölgesine giren nesneler soluklaşır. TLE\'si 3 günden eski olanlar hiç çizilmez.',
+            'Zaman çizgisinde olasılığı en yüksek 500 yakınlaşma bulunur. Yukarıdaki noktalar daha olası çarpışmalardır.',
         ],
         terms: [
-            ['Öncelikli', 'Tahmini çarpışma olasılığı 10⁻⁴ (on binde bir) ve üstü. Operatörler kaçınma manevrasını genelde bu sınırda değerlendirir.'],
-            ['İzleniyor', 'Olasılığı 10⁻⁷ ile 10⁻⁴ arasında olan yakınlaşma.'],
-            ['1 / 530', 'Aynı koşullar 530 kez tekrarlansa ortalama bir çarpışma beklenir.'],
-            ['Konum belirsizliği (1σ)', 'Mesafe tahmininin tipik hatası. Mesafeden büyükse gerçek geçiş çok daha yakın ya da uzak olabilir.'],
-            ['LEO, MEO, GEO, HEO', 'Alçak (2.000 km altı), orta, yer eşzamanlı ve yüksek eliptik yörünge.'],
+            ['Öncelikli', 'Çarpışma olasılığı on binde bir (10⁻⁴) ve üstü. Operatörler kaçınma manevrasını genelde bu sınırda değerlendirir.'],
+            ['İzleniyor', 'Çarpışma olasılığı on milyonda bir ile on binde bir arasında.'],
+            ['1 / 530', 'Aynı durum 530 kez yaşansa ortalama bir çarpışma beklenir.'],
+            ['Konum belirsizliği (1σ)', 'Mesafe tahmininin tipik hatası. Mesafeden büyükse nesneler çok daha yakından ya da uzaktan geçebilir.'],
+            ['LEO, MEO, GEO, HEO', 'Sırasıyla alçak (2.000 km altı), orta, yer eşzamanlı ve yüksek eliptik yörünge.'],
+        ],
+        measured: [
+            ['45 metre', 'Alçak yörüngede ara konumların SGP4\'ten en büyük sapması. 15.251 nesnede iki saat boyunca ölçüldü.'],
+            ['60 metre', 'Dünya\'nın dönüşünde Astropy ile en büyük fark. 2026\'nın 73 farklı gününde ölçüldü.'],
+            SUN_ERROR,
+            TLE_ERROR,
         ],
         limits: [
-            'Noktaların boyutu gerçek ölçekte değildir; gerçek ölçekte hiçbiri görünmezdi.',
-            'TLE\'ler hata bilgisi taşımaz. Olasılıklar varsayılan konum hatasıyla hesaplanır; sıralama içindir, operasyon kararı için yeterli değildir.',
-            'Yüzey görüntüsü sabittir; bulutlar ve mevsim canlı değildir.',
+            'Noktalar görülebilsin diye büyütülmüştür. Gerçek boyutlarıyla hiçbiri görünmezdi.',
+            'Olasılıklar varsayılan konum hatalarıyla hesaplanır. Yakınlaşmaları sıralamaya yarar, operasyon kararı için yeterli değildir.',
+            'Yüzey görüntüsü sabittir. Bulutlar ve mevsimler canlı değildir.',
         ],
     },
     conjunctions: {
         title: 'Yakınlaşmalar',
-        purpose: [
-            'Önümüzdeki iki saatte birbirine yaklaşacak nesne çiftlerini çarpışma olasılığına göre sıralar.',
-            'Her satırdan yakınlaşmayı kürede izleyebilir, kaçınma manevrası hesaplayabilir ve uyarıyı CDM dosyası olarak indirebilirsiniz.',
-        ],
+        caption: 'İki nesnenin yeri tam olarak bilinmez. Risk, olası yerlerin ne kadar örtüştüğüne bağlıdır.',
+        purpose: 'İki saatlik tarama penceresinde birbirine yaklaşan nesne çiftlerini çarpışma olasılığına göre sıralar. Her satırdan geçişi kürede izleyebilir, kaçınma manevrası hesaplayabilir ya da uyarıyı CDM dosyası olarak indirebilirsiniz.',
         method: [
-            'TLE\'si en fazla 3 günlük nesneler iki saat boyunca birbirine karşı taranır. Her çift, en yakın olduğu anla bir kez listelenir.',
-            'Çarpışma olasılığı, iki nesnenin varsayılan konum hataları bağıl hıza dik düzleme yansıtılarak hesaplanır (Chan yöntemi).',
-            'Çok yavaş yaklaşan çiftler ayrı sekmelerdedir, çünkü bunlar çoğunlukla bilerek birlikte uçan uydulardır.',
+            'TLE\'si en fazla 3 günlük olan bütün nesneler iki saat boyunca birbirine karşı taranır.',
+            'Her çift, birbirine en çok yaklaştığı anla bir kez listelenir.',
+            'İki nesnenin konum hataları, bağıl hıza dik düzlemde birleştirilir. Çarpışma olasılığı bu düzlemde Chan yöntemiyle bulunur.',
+            'Çok yavaş yaklaşan çiftler ayrı sekmelerdedir. Bunlar çoğunlukla bilerek birlikte uçan uydulardır.',
         ],
         terms: [
-            ['Çarpışma olasılığı', '1 / 530 yazıyorsa aynı koşullar 530 kez tekrarlandığında ortalama bir çarpışma beklenir. 10⁻⁴ (on binde bir) ve üstü "öncelikli" sayılır.'],
-            ['En yakın geçiş', 'İki nesnenin birbirine en çok yaklaştığı an, UTC. İngilizce kısaltması TCA.'],
+            ['Çarpışma olasılığı', '1 / 530, aynı durum 530 kez yaşansa ortalama bir çarpışma beklendiği anlamına gelir. On binde bir (10⁻⁴) ve üstü öncelikli sayılır.'],
+            ['En yakın geçiş', 'İki nesnenin birbirine en çok yaklaştığı an. İngilizce kısaltması TCA, saatler UTC.'],
             ['Mesafe', 'En yakın geçiş anında iki nesne arasındaki tahmini uzaklık.'],
             ['CDM', 'Yakınlaşma uyarılarının kurumlar arasında paylaşıldığı standart dosya (CCSDS 508.0-B-1).'],
-            ['Kenetlenme', 'Mesafe 5 km\'den, bağıl hız 100 m/s\'den az: kenetli modüller ve randevular.'],
-            ['Formasyon', 'Mesafe 5–15 km, bağıl hız 100 m/s\'den az: aynı yörüngede birlikte uçan uydular.'],
+            ['Kenetlenme', 'Mesafesi 5 km\'den, bağıl hızı 100 m/s\'den az olan çiftler. Kenetli modüller ve buluşmalar buraya girer.'],
+            ['Formasyon', 'Mesafesi 5 ile 15 km arasında, bağıl hızı 100 m/s\'den az olan çiftler. Aynı yörüngede birlikte uçarlar.'],
+        ],
+        measured: [
+            ['%6\'dan az', 'Olasılık formülünün sayısal integralden en büyük farkı. Rastgele üretilen 1.341 yakınlaşmada ölçüldü.'],
+            TLE_ERROR,
         ],
         limits: [
-            'TLE konum hatası bir kilometreyi bulabilir ve her gün büyür. Toplam yarıçap her çift için 20 m varsayılır.',
-            'Uzay istasyonu modülleri arasında birkaç kilometre varmış gibi görünebilir. Bu gerçek bir ayrılma değil, modül TLE\'lerinin farklı zamanlarda yayımlanmasının sonucudur.',
-            'İndirilen CDM bir TLE tahminidir, operatörlerin yayımladığı resmi CDM\'nin yerini tutmaz.',
+            'TLE hatası her gün büyür. Ayrıca her çiftin toplam yarıçapı 20 metre varsayılır, çünkü TLE boyut bilgisi taşımaz.',
+            'Uzay istasyonu modülleri arasında birkaç kilometre varmış gibi görünebilir. Modüller gerçekte ayrılmamıştır, TLE\'leri farklı zamanlarda yayımlanmıştır.',
+            'İndirilen CDM bir TLE tahminidir. Operatörlerin yayımladığı resmi CDM\'nin yerini tutmaz.',
         ],
     },
     satellites: {
         title: 'Katalog',
-        purpose: [
-            'Sistemdeki bütün nesneleri yörüngeleriyle listeler. Ada ya da NORAD numarasına göre aranabilir.',
-            'Bir satır seçildiğinde nesnenin bir turluk yörüngesi kürede çizilir. Oradan haritaya ya da nesnenin yakınlaşmalarına geçebilirsiniz.',
-        ],
+        caption: 'Uydu, Dünya\'ya yaklaştıkça hızlanır. Buradaki hareket Kepler denkleminden hesaplanıyor.',
+        purpose: 'Sistemdeki bütün nesneleri yörüngeleriyle listeler. Bir satır seçtiğinizde nesnenin bir turluk yörüngesi kürede çizilir. Oradan haritaya ya da yakınlaşmalarına geçebilirsiniz.',
         method: [
-            'Yörünge verileri CelesTrak\'ın herkese açık TLE gruplarından indirilir ve NORAD numarasına göre birleştirilir.',
-            'Yeni bir TLE geldiğinde eskisi silinmez, arşive taşınır. Manevra tespiti bu arşivi kullanır.',
+            'Yörünge verileri CelesTrak\'ın herkese açık listelerinden indirilir ve NORAD numarasına göre birleştirilir.',
+            'Yükseklik, eğim ve tur süresi doğrudan TLE\'deki yörünge elemanlarından hesaplanır.',
+            'Yeni bir TLE geldiğinde eskisi silinmez, arşive taşınır. Manevralar sayfası bu arşivi kullanır.',
         ],
         terms: [
-            ['NORAD ID', 'Her uzay nesnesine verilen benzersiz numara. Aynı adı taşıyan birden fazla nesne olabilir, bu yüzden kimlik numaradır.'],
-            ['TLE', 'Bir nesnenin yörüngesini iki satırda anlatan standart veri (Two-Line Element set).'],
-            ['İrtifa', 'Yörüngenin en alçak ve en yüksek noktası, km. Ekvator yarıçapına göre ölçülür.'],
+            ['NORAD numarası', 'Her uzay nesnesine verilen benzersiz numara. Aynı adı taşıyan nesneler olabildiği için kimlik olarak bu kullanılır.'],
+            ['TLE', 'Bir nesnenin yörüngesini iki satırda anlatan standart veri. Açılımı Two-Line Element set.'],
+            ['İrtifa', 'Yörüngenin en alçak ve en yüksek noktası. Ekvator yarıçapına göre ölçülür.'],
             ['Eğim', 'Yörünge düzleminin ekvatorla yaptığı açı.'],
-            ['Kaynak', 'Nesnenin indirildiği CelesTrak grubu.'],
+            ['Kaynak', 'Nesnenin indirildiği CelesTrak listesi.'],
+        ],
+        measured: [
+            ['Ölçekli', 'Küredeki yörünge ile Dünya aynı ölçekte çizilir. Dünya WGS84 elipsoididir.'],
+            TLE_ERROR,
         ],
         limits: [
-            'Katalog ağırlıkla aktif uydulardan oluşur; izlenen enkazın küçük bir bölümünü içerir.',
-            'TLE\'si 3 günden eski nesneler bugünkü yerlerinde değil, TLE\'nin ölçüldüğü andaki yerlerinde gösterilir.',
-            'Veri, son güncelleme anına aittir. Güncel sonuç için önce "TLE güncelle" düğmesini kullanın.',
+            'Katalog çoğunlukla çalışan uydulardan oluşur. İzlenen enkazın küçük bir bölümünü içerir.',
+            'TLE\'si 3 günden eski nesneler bugünkü yerlerinde değil, TLE\'nin ait olduğu andaki yerlerinde gösterilir.',
         ],
     },
     'map-view': {
         title: 'Harita',
-        purpose: ['Seçtiğiniz uyduların yeryüzündeki izini düz harita üzerinde çizer. Birden fazla uydu farklı renklerle karşılaştırılabilir.'],
+        caption: 'Bir turluk yer izi ve şu anda gece olan bölge. Dünya döndüğü için iz başladığı yerde bitmez.',
+        purpose: 'Seçtiğiniz uyduların yeryüzündeki izini düz harita üzerinde çizer. Birden fazla uydu ekleyip yollarını karşılaştırabilirsiniz.',
         method: [
-            'Çizgi, uydunun şu andan başlayarak bir tur boyunca izleyeceği yoldur ve SGP4 ile hesaplanır. İşaret saniyede bir ilerler.',
-            'Koyu bölge o anda gece olan yerlerdir. Sınırı, Güneş\'in tam ufukta göründüğü noktalardan geçer.',
-            'Konumlar Dünya\'nın basıklığını hesaba katan WGS84 enlem ve boylamıdır.',
+            'Çizgi, uydunun şu andan başlayarak bir tur boyunca üzerinden geçeceği yoldur. SGP4 ile hesaplanır.',
+            'İşaret uydunun o anki yerini gösterir ve saniyede bir yenilenir.',
+            'Koyu bölgede şu an gecedir. Sınırı, Güneş\'in tam ufukta olduğu noktalardan geçer.',
         ],
         terms: [
             ['Yer izi', 'Uydunun tam altında kalan noktaların yeryüzünde çizdiği yol.'],
-            ['Eğim', 'Yörünge düzleminin ekvatorla yaptığı açı. Uydu kabaca bu enlemden daha kuzeye ve güneye çıkmaz.'],
-            ['Jeostasyoner', 'Dünya ile aynı hızda dönen uydu; haritada neredeyse sabit durur.'],
+            ['Eğim', 'Yörünge düzleminin ekvatorla yaptığı açı. Uydu kabaca bu enlemden daha kuzeye ya da güneye çıkmaz.'],
+            ['Jeostasyoner', 'Dünya ile aynı hızda dönen uydu. Haritada neredeyse yerinde durur.'],
+        ],
+        measured: [
+            SUN_ERROR,
+            ['WGS84', 'Enlem ve boylamlar Dünya\'nın basıklığını hesaba katar. Dönüşümü Astropy yapar.'],
+            TLE_ERROR,
         ],
         limits: [
-            'Harita Mercator izdüşümü kullanır. Kutuplara yaklaştıkça ölçek büyür, bu yüzden yörüngeler orada daha dik görünür.',
-            'TLE eskidikçe konum hatası büyür. 3 günden eski TLE\'lerde uydunun yörünge üzerindeki yeri güvenilir değildir; bu durum listede belirtilir.',
+            'Mercator haritasında kutuplara yaklaştıkça ölçek büyür. Yörüngeler bu yüzden orada daha dik görünür.',
+            'TLE eskidikçe hata büyür. 3 günden eski TLE\'lerde uydunun yörünge üzerindeki yerine güvenmeyin. Listede bunun için uyarı çıkar.',
         ],
     },
     'ssa-panel': {
         title: 'Sınıflandırma',
-        purpose: ['Katalogdaki her nesnenin yörünge türünü, görevini ve olağan dışı bir yörüngede olup olmadığını belirler.'],
+        caption: 'Model, yörüngeye bakan çok sayıda karar ağacının oyunu toplar. Çizimde üç tanesi var.',
+        purpose: 'Katalogdaki her nesnenin yörünge türünü ve görevini belirler, alışılmadık yörüngeleri işaretler.',
         method: [
-            'Görev önce UCS uydu kaydına, sonra aynı adı taşıyan uydu ailesine (örneğin Starlink) bakılarak bulunur. Model yalnızca geriye kalan uydular için tahmin yapar.',
-            'Model bir Random Forest\'tır: çok sayıda karar ağacı uydunun yörüngesine bakarak oy verir. Yaklaşık 7.500 kayıtlı uyduyla eğitilir.',
-            'Yörünge rejimi öğrenilmez, sabit fiziksel kurallarla hesaplanır.',
+            'Görev önce UCS uydu kaydında aranır. Bulunamazsa Starlink gibi aynı adı taşıyan uydu ailesine bakılır.',
+            'Geriye kalan uydular için tahmini model yapar. Model bir Random Forest\'tır ve yaklaşık 7.500 kayıtlı uyduyla eğitilir.',
+            'Yörünge türü tahmin edilmez, yüksekliğe ve tur süresine bakan sabit kurallarla bulunur.',
         ],
         terms: [
-            ['Güven', 'Modelin kendi tahminine verdiği olasılık. Yalnızca model tahminlerinde görünür.'],
+            ['Model güveni', 'Modelin kendi tahminine verdiği olasılık. Yalnızca model tahminlerinde görünür.'],
             ['Sıra dışı yörünge', 'Yörüngesi katalogdan en çok ayrışan %3\'lük bölüm. Arıza ya da tehdit anlamına gelmez.'],
-            ['Sönümlenme riski', 'İrtifa 350 km\'nin altında ve sürtünme katsayısı yüksekse "yüksek" olarak işaretlenir.'],
-            ['Yörünge rejimleri', 'VLEO 450 km altı, LEO 2.000 km altı, MEO LEO ile GEO arası, GEO bir günlük periyot, HEO dış merkezliği 0,25 ve üstü.'],
+            ['Sönümlenme riski', 'İrtifası 350 km\'nin altında ve sürtünme katsayısı yüksek olan nesneler yüksek riskli sayılır.'],
+            ['VLEO ve LEO', 'Ortalama irtifası 450 km ve 2.000 km\'nin altındaki yörüngeler.'],
+            ['MEO ve GEO', 'MEO, LEO ile GEO arasında kalır. GEO uyduları bir turu yaklaşık bir günde tamamlar.'],
+            ['HEO', 'Dış merkezliği 0,25 ve üstünde olan, belirgin biçimde basık yörüngeler.'],
+        ],
+        measured: [
+            ['%52', 'Eğitimde hiç görülmemiş uydu ailelerinde doğru tahmin oranı.'],
+            ['%34', 'Hepsine en yaygın görevi söyleyen basit bir tahminin aynı sınavdaki oranı.'],
         ],
         limits: [
-            'Yörünge tek başına görevi belirlemez. Eğitimde hiç görülmemiş uydu ailelerinde doğruluk yaklaşık %52\'dir.',
+            'Yörünge tek başına görevi belirlemez. Aynı yörüngede çok farklı işler yapan uydular bulunur.',
             'Sönümlenme riski basit bir kuraldır, atmosfer modeli kullanmaz.',
             'Roket gövdesi, enkaz ve kimliği belirsiz nesnelere görev atanmaz.',
         ],
     },
     'maneuver-detection': {
         title: 'Manevralar',
-        purpose: ['Uyduların geçmişte yaptığı yörünge değişikliklerini, arşivdeki TLE\'leri karşılaştırarak bulur.'],
+        caption: 'Doğal alçalma hesaplanıp çıkarılır. Geriye kalan fark uydunun kendi yaptığıdır.',
+        purpose: 'Arşivdeki TLE\'leri karşılaştırarak uyduların geçmişte yaptığı yörünge değişikliklerini bulur.',
         method: [
             'Aynı uydunun art arda gelen iki TLE\'si karşılaştırılır.',
-            'Atmosfer sürtünmesi ile Güneş ve Ay\'ın etkisi SGP4 ile hesaplanıp çıkarılır. Geriye doğal kuvvetlerin açıklamadığı değişim kalır.',
-            'Bu değişim eşiği aşarsa manevra sayılır. Eşik, manevra yapamayan roket gövdeleri ve enkaz üzerinde ölçülmüştür.',
+            'Atmosfer sürtünmesinin, Güneş\'in ve Ay\'ın etkisi SGP4 ile hesaplanıp çıkarılır.',
+            'Kalan değişim eşiği aşarsa manevra sayılır. Eşik, manevra yapamayan roket gövdeleri ve enkaz üzerinde ölçülmüştür.',
+            'Kenetli nesneler aynı TLE\'yi paylaşır, bu yüzden tek olay olarak gösterilir.',
         ],
         terms: [
-            ['Δa', 'Yörünge yüksekliğindeki (yarı büyük eksen) değişim, km.'],
-            ['Δi', 'Yörünge eğimindeki değişim, derece.'],
-            ['Δe', 'Dış merkezlikteki değişim; yörüngenin ne kadar basıklaştığını gösterir.'],
-            ['ΔV', 'Manevra için gereken tahmini hız değişimi, m/s.'],
-            ['Güven', 'Değişimin eşiğin kaç katı olduğu; üç kat ve üstü %100. Bir olasılık değildir.'],
+            ['Δa', 'Yörünge yüksekliğindeki (yarı büyük eksen) değişim.'],
+            ['Δi', 'Yörünge eğimindeki değişim.'],
+            ['Δe', 'Dış merkezlikteki değişim. Yörüngenin ne kadar basıklaştığını gösterir.'],
+            ['ΔV', 'Manevra için gereken tahmini hız değişimi.'],
+            ['Güven', 'Değişimin eşiği kaç kat aştığını gösterir. Üç kat ve üstü %100 sayılır. Bir olasılık değildir.'],
+        ],
+        measured: [
+            ['0,06 m/s', 'Fark edilebilen en küçük yükseklik manevrası. TLE\'ler arasında bir haftadan fazla varsa bu sınır büyür.'],
+            ['0,5 m/s', 'Fark edilebilen en küçük eğim manevrası.'],
         ],
         limits: [
-            'İki TLE arasında birkaç ateşleme yapıldıysa tek olay olarak görünür.',
-            'Manevra yapamayan roket gövdesi ve enkaz (adında R/B ya da DEB geçenler) listedeyse yanlış alarmdır.',
+            'İki TLE arasında birkaç ateşleme yapıldıysa hepsi tek olay olarak görünür.',
+            'Adında R/B ya da DEB geçen nesneler manevra yapamaz. Listede görürseniz yanlış alarmdır.',
             'Güneş yelkeni gibi sürekli itki alan uydular da listeye girebilir.',
-            'Eşikler aynı veriyle ayarlandığı için bağımsız bir doğruluk oranı yoktur.',
+            'Eşikler aynı veriyle ayarlandı. Bu yüzden bağımsız bir doğruluk oranı veremiyoruz.',
         ],
     },
     'ground-scheduling': {
         title: 'İstasyonlar',
-        purpose: [
-            'Büyüyen bir uydu filosu için kaç yer istasyonu gerektiğini hesaplar.',
-            'Uyduların günlük temas ihtiyacının ne kadarının karşılandığını ve açığı yarıya indirmek için hangi istasyonların ekleneceğini gösterir.',
-        ],
+        caption: '525 km yükseklikteki bir uydunun geçişi. Çizim ölçeklidir, görüş sınırı ufkun 10 derece üstüdür.',
+        purpose: 'Uydu filonuz için kaç yer istasyonu gerektiğini hesaplar. Temas ihtiyacının ne kadarının karşılandığını ve yeni istasyonu nereye kurmanın en çok kazandıracağını gösterir.',
         method: [
-            'Katalogdan, 525 km yükseklikteki Güneş eşzamanlı yörüngeye en yakın gerçek uydular seçilir ve istasyonlardan geçişleri hesaplanır.',
-            'Bir istasyon aynı anda tek uyduyla, bir uydu da tek istasyonla konuşur. Bu kurallarla sağlanabilecek en uzun toplam temas süresi bulunur.',
-            'Ek istasyonlar, her adımda en çok temas süresi kazandıran aday seçilerek eklenir. Kutup istasyonları bu uyduları neredeyse her turda gördüğü için öne çıkar.',
+            'Katalogdan, 525 km yükseklikteki Güneş eşzamanlı yörüngeye en yakın gerçek uydular seçilir.',
+            'Bu uyduların istasyonların üzerinden geçişleri hesaplanır.',
+            'Bir istasyon aynı anda tek uyduyla, bir uydu da tek istasyonla konuşabilir. Bu kurallarla mümkün olan en uzun toplam temas bulunur.',
+            'Yeni istasyonlar tek tek eklenir. Her adımda en çok temas kazandıran aday seçilir.',
         ],
         terms: [
-            ['Geçiş', 'Uydunun istasyonun ufkunda göründüğü (AOS) andan kaybolduğu (LOS) ana kadar geçen süre.'],
-            ['Görüş yok', 'Karşılanamayan ihtiyacın, uyduyu gören istasyon olmadığı için oluşan bölümü.'],
-            ['İstasyon dolu', 'İstasyonların o sırada başka uydularla meşgul olduğu bölüm.'],
-            ['Havuz yetersiz', 'Adayların tamamı eklense bile hedefe ulaşılamıyor.'],
+            ['Geçiş', 'Uydunun ufkun 10 derece üstüne çıktığı andan tekrar altına indiği ana kadar geçen süre.'],
+            ['Uyduyu gören istasyon yok', 'İhtiyacın, uydu hiçbir istasyonun görüşünde olmadığı için karşılanamayan bölümü.'],
+            ['İstasyonlar meşgul', 'İhtiyacın, istasyonlar o sırada başka uyduyla konuştuğu için karşılanamayan bölümü.'],
+            ['Adaylar yetmiyor', 'Sıradaki en iyi 10 aday eklense bile açık yarıya inmiyor.'],
+        ],
+        measured: [
+            ['En iyi çözüm', 'Toplam temas yaklaşık bir çizelgeden değil, maksimum akış yönteminden gelir. Aynı kurallarla daha iyisi bulunamaz.'],
+            PASS_ERROR,
         ],
         limits: [
-            'Uydu başına günde 30 dakika temas bir varsayımdır, formdan değiştirilebilir.',
-            'Uydu değiştirme süresi sıfır sayılır. Sonuç, gerçek bir çizelgenin ulaşabileceği üst sınırdır.',
+            'Uydu başına günde 30 dakika temas bir varsayımdır. Formdan değiştirebilirsiniz.',
+            'Antenin bir uydudan diğerine dönme süresi sıfır sayılır. Gerçek bir çizelge bu sonucun biraz altında kalır.',
         ],
     },
     'maintenance-analysis': {
         title: 'Bakım',
-        purpose: ['Bir yer istasyonunun bakımı için en az uydu teması kaybettiren zaman aralığını önerir ve kaçınılması gereken saatleri gösterir.'],
+        caption: 'Sarı kutular uydu geçişleri. Bakım, geçişlerin en az olduğu aralığa yerleşir.',
+        purpose: 'Bir yer istasyonunun bakımı için en az uydu teması kaybettiren zamanı bulur ve kaçınılması gereken saatleri gösterir.',
         method: [
-            'Önümüzdeki 7 gün 30 dakikalık adımlarla taranır. Her olası bakım aralığı için kaybedilecek geçişler toplanır.',
-            'Maliyet puanı, kaybedilen süre ile uydunun ağırlığının çarpımıdır. Ömrü kısa kalan uyduların teması daha değerlidir.',
-            'Uydunun ömrü, yörünge yüksekliğinden ve sürtünme katsayısının arşivdeki gidişinden tahmin edilir. En az 3 eski kayıt yoksa güncel değer kullanılır.',
+            'Önümüzdeki 7 gün, 30 dakikalık adımlarla taranır.',
+            'Her olası bakım aralığında kaybedilecek geçişler toplanır.',
+            'Aralıklar, kaybedilen süre ile uydunun ağırlığının çarpımına göre sıralanır. Ömrü az kalan uyduların teması daha değerlidir.',
+            'Uydunun kalan ömrü, yüksekliğinden ve sürtünme katsayısının arşivdeki gidişinden tahmin edilir.',
         ],
         terms: [
-            ['Maliyet puanı', 'Kayıp temasın ağırlıklı toplamı; düşük olan daha iyidir.'],
-            ['Ağırlık', 'Tahmini ömür 180 günden azsa 3, 180–365 gün ise 2, daha uzunsa 1.'],
+            ['Ağırlıklı dakika', 'Kaybedilen temas süresinin uydu ağırlığıyla çarpımı. Düşük olan daha iyidir.'],
+            ['Ağırlık', 'Tahmini ömür 180 günden azsa 3, bir yıldan azsa 2, daha uzunsa 1.'],
             ['B*', 'TLE\'deki atmosfer sürtünmesi katsayısı.'],
         ],
+        measured: [
+            PASS_ERROR,
+            TLE_ERROR,
+        ],
         limits: [
-            'Ömür tahmini Güneş etkinliğini hesaba katmaz; bir tarih değil, büyüklük mertebesidir.',
-            'Öneriler birbiriyle çakışmaz; uzun bakımlarda üçten az olabilir.',
+            'TLE\'ler günlerce eskiyse geçiş saatleri kayar. Bakımı planlamadan önce TLE\'leri güncelleyin.',
+            'Bir dakikadan kısa geçişler gözden kaçabilir.',
+            'Ömür tahmini Güneş etkinliğini hesaba katmaz. Kesin bir tarih değil, kabaca bir büyüklüktür.',
+            'Öneriler birbiriyle çakışmaz. Uzun bakımlarda bu yüzden üçten az öneri çıkabilir.',
         ],
     },
 };
 
-const paragraphs = items => items.map(text => html`<p>${text}</p>`);
-const definitions = terms => html`<dl>${terms.map(([term, meaning]) => html`<dt>${term}</dt><dd>${meaning}</dd>`)}</dl>`;
-
+/** Collapsible card; opening one closes the others. */
 const card = (title, content, isOpen = false) => html`
-    <details class="help-card" ${isOpen ? html`open` : ''}><summary>${title}</summary><div>${content}</div></details>`;
+    <details class="help-card" name="help" ${isOpen ? html`open` : ''}><summary>${title}</summary><div>${content}</div></details>`;
+
+const steps = items => html`<ol class="help-steps">${items.map(item => html`<li>${item}</li>`)}</ol>`;
+const definitions = terms => html`<dl>${terms.map(([term, meaning]) => html`<dt>${term}</dt><dd>${meaning}</dd>`)}</dl>`;
+const measurements = items => html`<dl class="help-measured">${items.map(([value, meaning]) => html`<div><dt>${value}</dt><dd>${meaning}</dd></div>`)}</dl>`;
 
 /** Opens the explanation of a page. */
 export function openHelp(sectionId) {
-    const { title, purpose, method, terms, limits } = PAGES[sectionId];
+    const { title, caption, purpose, method, terms, measured, limits } = PAGES[sectionId];
     document.getElementById('help-title').textContent = title;
     document.getElementById('help-body').innerHTML = html`
-        ${card('Bu sayfa ne işe yarar?', paragraphs(purpose), true)}
-        ${card('Nasıl çalışır?', paragraphs(method))}
-        ${card('Terimler', definitions(terms))}
-        ${card('Sonuçlar ne kadar güvenilir?', html`${paragraphs(limits)}
-            <p><a href="${LIMITATIONS_URL}" target="_blank" rel="noopener">Bilinen sınırlamaların tamamı</a></p>`)}`;
+        <p class="help-purpose">${purpose}</p>
+        <figure class="help-art"><div>${helpArt(sectionId)}</div><figcaption>${caption}</figcaption></figure>
+        ${card('Nasıl hesaplanıyor?', steps(method), true)}
+        ${card('Ne kadar doğru?', html`${measurements(measured)}
+            <h3>Bilmeniz gerekenler</h3>
+            <ul>${limits.map(item => html`<li>${item}</li>`)}</ul>
+            <p><a href="${LIMITATIONS_URL}" target="_blank" rel="noopener">Bütün sınırlamalar ve ölçümler</a></p>`)}
+        ${card('Terimler', definitions(terms))}`;
     bootstrap.Modal.getOrCreateInstance(document.getElementById('helpModal')).show();
 }

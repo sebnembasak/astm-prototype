@@ -12,6 +12,7 @@ from service.errors import (
     DatasetMissingError,
     EmptyCatalogueError,
     FormationFlightError,
+    ManeuverEventNotFoundError,
     ModelNotTrainedError,
     NoReferenceSatelliteError,
     OutdatedAlertError,
@@ -25,17 +26,20 @@ from service.errors import (
 ERROR_RESPONSES: Dict[Type[Exception], Tuple[int, str]] = {
     SatelliteNotFoundError: (status.HTTP_404_NOT_FOUND, "Uydu bulunamadı. NORAD ID: {e.norad_id}"),
     AlertNotFoundError: (
-        status.HTTP_404_NOT_FOUND, "Uyarı bulunamadı; liste yeni bir taramayla değişmiş olabilir.",
+        status.HTTP_404_NOT_FOUND, "Uyarı bulunamadı. Liste yeni bir taramayla değişmiş olabilir.",
+    ),
+    ManeuverEventNotFoundError: (
+        status.HTTP_404_NOT_FOUND, "Manevra bulunamadı. Liste yeni bir taramayla değişmiş olabilir.",
     ),
     OutdatedAlertError: (
-        status.HTTP_409_CONFLICT, "TLE verileri bu taramadan sonra güncellendi; yeni tarama başlatın.",
+        status.HTTP_409_CONFLICT, "TLE verileri bu taramadan sonra güncellendi. Yeni tarama başlatın.",
     ),
     DatasetMissingError: (status.HTTP_409_CONFLICT, "UCS veri seti bulunamadı."),
     ModelNotTrainedError: (status.HTTP_409_CONFLICT, "SSA modeli hazır değil. Önce modeli eğitin."),
     UnknownStationError: (status.HTTP_422_UNPROCESSABLE_ENTITY, "Yer istasyonu bulunamadı: {e.name}"),
     TooLateToManeuverError: (
         status.HTTP_422_UNPROCESSABLE_ENTITY,
-        "Yakınlaşma geçmişte ya da manevra için çok yakın; yeni tarama başlatın.",
+        "Yakınlaşma geçmişte ya da manevra için çok yakın. Yeni tarama başlatın.",
     ),
     FormationFlightError: (
         status.HTTP_422_UNPROCESSABLE_ENTITY, "Birlikte uçan nesneler için kaçınma manevrası hesaplanamaz.",

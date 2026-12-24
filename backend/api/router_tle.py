@@ -44,7 +44,7 @@ def _refresh_catalogue(tle: TleService) -> Dict[str, Any]:
     if report.total_stored:
         message = f"{report.total_stored} TLE kaydı güncellendi."
     else:
-        message = "Yeni TLE alınmadı; Celestrak grupları en fazla iki saatte bir sorgulanır."
+        message = "Yeni TLE alınmadı. Celestrak grupları en fazla iki saatte bir sorgulanır."
     if failed:
         message += f" Alınamayan gruplar: {', '.join(failed)}."
     return {"message": message, "count": report.total_stored, "groups": report.groups}

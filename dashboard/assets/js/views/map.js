@@ -157,7 +157,7 @@ function updatePositions() {
         const { lat, lon, altitude } = interpolate(entry.points, now);
         entry.marker.setLatLng([lat, lon]);
         entry.item.querySelector('.live').textContent =
-            `${formatPosition(lat, lon)} · ${formatNumber(altitude)} km yükseklikte`;
+            `${formatPosition(lat, lon)}, ${formatNumber(altitude)} km yükseklikte`;
         const isEnding = now > entry.points.at(-1).time - REFRESH_BEFORE_MS;
         if (isEnding && !entry.isLoading && now >= (entry.retryAt ?? 0)) extendTrack(entry);
     }

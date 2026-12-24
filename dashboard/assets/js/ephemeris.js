@@ -8,7 +8,7 @@ const FRAMES_KEPT = 20;
 
 /**
  * Catalogue positions at any time. The server propagates the catalogue with SGP4 every three
- * minutes; cubic Hermite interpolation in between stays within about 40 m of SGP4 in low orbits.
+ * minutes; cubic Hermite interpolation in between stays within 45 m of SGP4 in low orbits.
  */
 export class Ephemeris {
     #frames = new Map();

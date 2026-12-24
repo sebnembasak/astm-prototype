@@ -30,7 +30,7 @@ export function html(strings, ...values) {
 
 /** Collision probability in scientific notation, as markup. */
 export function formatProbability(value) {
-    if (value === null) return '—';
+    if (value === null) return 'yok';
     if (value < 1e-10) return html`&lt;10<sup>-10</sup>`;
     const [mantissa, exponent] = value.toExponential(1).split('e');
     return html`${mantissa.replace('.', ',')}×10<sup>${exponent}</sup>`;
@@ -38,7 +38,7 @@ export function formatProbability(value) {
 
 /** Collision probability as odds with two significant digits, e.g. "1 / 530". */
 export function formatOdds(value) {
-    if (value === null) return '—';
+    if (value === null) return 'yok';
     if (value < 1e-10) return '1 / 10 milyardan az';
     return `1 / ${Number((1 / value).toPrecision(2)).toLocaleString('tr-TR')}`;
 }
@@ -80,4 +80,9 @@ export function formatUtcDateTime(value) {
 
 export function formatUtcTime(value) {
     return new Date(value).toLocaleTimeString('tr-TR', { timeZone: 'UTC' });
+}
+
+/** Day and month, e.g. "19 Haz". */
+export function formatUtcDay(value) {
+    return new Date(value).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 }

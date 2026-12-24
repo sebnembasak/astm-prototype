@@ -17,6 +17,10 @@ class AlertNotFoundError(ServiceError):
     """The conjunction alert does not exist, or a newer screening replaced it."""
 
 
+class ManeuverEventNotFoundError(ServiceError):
+    """The detected maneuver does not exist, or a newer scan replaced it."""
+
+
 class OutdatedAlertError(ServiceError):
     """The orbits changed after the alert was computed."""
 

@@ -1,7 +1,10 @@
 """Detected maneuver events."""
 
+import json
 import sqlite3
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+_SAME_TLES = "epoch_before, epoch_after, delta_semi_major_km, delta_inclination_deg, delta_eccentricity"
 
 
 def replace_all(conn: sqlite3.Connection, events: Sequence[Dict[str, Any]], detected_at: str) -> int:
@@ -38,14 +41,32 @@ def replace_all(conn: sqlite3.Connection, events: Sequence[Dict[str, Any]], dete
     return sum(row["is_new"] for row in rows)
 
 
+def get(conn: sqlite3.Connection, event_id: int) -> Optional[Dict[str, Any]]:
+    row = conn.execute("SELECT * FROM maneuver_events WHERE id = ?", (event_id,)).fetchone()
+    return dict(row) if row else None
+
+
 def list_events(
         conn: sqlite3.Connection, limit: int, offset: int, norad_id: Optional[int] = None,
 ) -> Tuple[List[Dict[str, Any]], int]:
-    """One page of events, newest first, optionally for one object, and the total."""
+    """One page of events, newest first, optionally for one object, and the total.
+
+    Docked objects share one TLE, so their identical events are returned as one
+    event of the lowest NORAD id with every name in ``sat_names``.
+    """
     where, args = ("", ()) if norad_id is None else ("WHERE norad_id = ?", (norad_id,))
-    total = conn.execute(f"SELECT COUNT(*) FROM maneuver_events {where}", args).fetchone()[0]
+    total = conn.execute(
+        f"SELECT COUNT(*) FROM (SELECT 1 FROM maneuver_events {where} GROUP BY {_SAME_TLES})", args,
+    ).fetchone()[0]
+    # SQLite takes the bare columns from the row that holds the MIN().
     rows = conn.execute(
-        f"SELECT * FROM maneuver_events {where} ORDER BY epoch_after DESC LIMIT ? OFFSET ?",
+        f"""
+        SELECT *, MIN(norad_id), json_group_array(sat_name) AS sat_names
+        FROM maneuver_events {where}
+        GROUP BY {_SAME_TLES}
+        ORDER BY epoch_after DESC, norad_id
+        LIMIT ? OFFSET ?
+        """,
         (*args, limit, offset),
     )
-    return [dict(row) for row in rows], total
+    return [{**dict(row), "sat_names": json.loads(row["sat_names"])} for row in rows], total

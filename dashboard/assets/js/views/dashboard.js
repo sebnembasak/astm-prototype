@@ -85,7 +85,7 @@ export async function loadDashboardStats() {
 
 function renderSummary({ priority, watched, total, maneuvers, isCurrent }) {
     const count = value => value.toLocaleString('tr-TR');
-    const hours = [windowStart, windowEnd].map(time => formatUtcTime(time).slice(0, 5)).join('–');
+    const hours = [windowStart, windowEnd].map(time => formatUtcTime(time).slice(0, 5)).join(' - ');
     // Alerts saved by early versions have no probability.
     const isRanked = events.some(event => event.collision_probability !== null);
     $('stat-priority').textContent = count(isRanked ? priority : total);
@@ -94,17 +94,17 @@ function renderSummary({ priority, watched, total, maneuvers, isCurrent }) {
         ? 'Kayıtlı yakınlaşma yok. Taramayı başlatın.'
         : isRanked
             ? `${hours} UTC arasında ${count(total)} geçiş, ${count(watched - priority)} tanesi izleniyor. Arşivde ${count(maneuvers)} manevra var.`
-            : `${hours} UTC arası. Bu kayıtlarda çarpışma olasılığı yok; TLE'leri güncelleyip taramayı yeniden başlatın.`;
+            : `${hours} UTC arası. Bu kayıtlarda çarpışma olasılığı yok. TLE'leri güncelleyip taramayı yeniden başlatın.`;
     const age = Math.floor((Date.now() - windowStart) / 86400000);
     $('data-age').textContent = events.length && !isCurrent
-        ? `Son tarama ${age ? `${age} gün önce` : 'bugün'} yapıldı; konumlar o ana ait.` : '';
+        ? `Son tarama ${age ? `${age} gün önce` : 'bugün'} yapıldı, konumlar o ana ait.` : '';
 }
 
 function renderEvents() {
     $('event-list').innerHTML = html`${events.slice(0, LISTED_ROWS).map((event, i) => html`
         <button type="button" class="event ${event === selected ? 'selected' : ''}" data-index="${i}">
             <span>${event.sat1_name}</span>
-            <span class="${event.collision_probability >= PC_ACTION ? 'priority' : ''}">${formatProbability(event.collision_probability)}</span>
+            <span class="${event.collision_probability >= PC_ACTION ? 'priority' : ''}">${event.collision_probability === null ? '' : formatProbability(event.collision_probability)}</span>
             <span>${event.sat2_name}</span>
             <small>${formatUtcTime(event.tca)}</small>
         </button>`)}`;

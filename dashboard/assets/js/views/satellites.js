@@ -49,7 +49,7 @@ async function loadSatellites(page = currentPage) {
 /** Lowest and highest altitude, or one value for a nearly circular orbit. */
 function formatAltitude({ perigee_km: perigee, apogee_km: apogee }) {
     const [low, high] = [formatNumber(perigee), formatNumber(apogee)];
-    return low === high ? low : `${low} – ${high}`;
+    return low === high ? low : `${low} - ${high}`;
 }
 
 function formatPeriod(minutes) {
@@ -60,7 +60,7 @@ function renderRow(satellite, index) {
     const elements = satellite.regime ? [
         satellite.regime, `${formatAltitude(satellite)} km`,
         `${formatNumber(satellite.inclination_deg, 1)}°`, formatPeriod(satellite.period_min),
-    ] : ['—', '—', '—', '—'];
+    ] : ['yok', 'yok', 'yok', 'yok'];
     return html`
         <tr data-index="${index}">
             <td><button type="button" class="row-button">${satellite.sat_name}</button></td>
@@ -98,11 +98,11 @@ function renderDetail(satellite, orbit) {
     if (orbit) {
         facts.push([orbit.is_current ? 'Şu an üzerinde' : 'TLE anında üzerinde', formatPosition(orbit.lat, orbit.lon)]);
     }
-    facts.push(['TLE zamanı', `${formatUtcDateTime(satellite.epoch)} UTC`], ['Kaynak', satellite.source ?? '—']);
+    facts.push(['TLE zamanı', `${formatUtcDateTime(satellite.epoch)} UTC`], ['Kaynak', satellite.source ?? 'Bilinmiyor']);
     detail.innerHTML = html`
         <h2>${satellite.sat_name}</h2>
         <p>NORAD ${satellite.norad_id}</p>
-        ${orbit && !orbit.is_current ? html`<p class="data-age">TLE eski; uydu, TLE'nin ölçüldüğü andaki yerinde gösteriliyor.</p>` : ''}
+        ${orbit && !orbit.is_current ? html`<p class="data-age">TLE eski. Uydu, TLE'nin ait olduğu andaki yerinde gösteriliyor.</p>` : ''}
         <dl class="facts">${facts.map(([term, value]) => html`<dt>${term}</dt><dd>${value}</dd>`)}</dl>
         <div class="row-actions">
             <button type="button" class="btn btn-primary" data-sat-action="map">Haritada izle</button>

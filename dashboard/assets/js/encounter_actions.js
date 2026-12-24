@@ -60,9 +60,9 @@ export async function calculateManeuver() {
     if (!result.success) return;
 
     const { radial, along_track: alongTrack, cross_track: crossTrack } = result.dv_rtn_m_s;
-    show('res-burn', result.burn_time ? `${formatUtcTime(result.burn_time)} UTC` : '—');
+    show('res-burn', result.burn_time ? `${formatUtcTime(result.burn_time)} UTC` : 'yok');
     show('res-dv', `${result.dv_magnitude_m_s.toFixed(3)} m/s`);
-    show('res-dv-rtn', `R ${radial.toFixed(3)} · T ${alongTrack.toFixed(3)} · N ${crossTrack.toFixed(3)}`);
+    show('res-dv-rtn', `R ${radial.toFixed(3)}, T ${alongTrack.toFixed(3)}, N ${crossTrack.toFixed(3)}`);
     show('res-dist', `${result.predicted_miss_km.toFixed(2)} km`);
-    show('res-pc', html`${formatProbability(result.probability_before)} → ${formatProbability(result.probability_after)}`);
+    show('res-pc', html`${formatProbability(result.probability_after)} <small>(önce ${formatProbability(result.probability_before)})</small>`);
 }

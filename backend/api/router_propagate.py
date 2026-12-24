@@ -50,7 +50,7 @@ def propagate_satellite_path(
     if duration_minutes * 60 // step_seconds > MAX_POINTS:
         raise HTTPException(
             status_code=422,
-            detail=f"İstenen yörünge {MAX_POINTS} noktayı aşıyor; adımı büyütün ya da süreyi kısaltın.",
+            detail=f"İstenen yörünge {MAX_POINTS} noktayı aşıyor. Adımı büyütün ya da süreyi kısaltın.",
         )
 
     now = utc_now()

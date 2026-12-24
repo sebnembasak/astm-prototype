@@ -2,13 +2,14 @@
 
 import math
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 from sgp4.api import Satrec
 
 from processing.errors import InvalidTleError
-from processing.orbital_elements import EARTH_MU_KM3_S2
+from processing.orbital_elements import EARTH_MU_KM3_S2, EARTH_RADIUS_KM
 from processing.propagator import tle_to_satrec
 
 # Smallest detectable burns, set above the differences measured on rocket bodies
@@ -21,6 +22,7 @@ DRAG_MODEL_ERROR = 0.10
 # Multiple of the satellite's own noise, as a normal standard deviation from the median.
 NOISE_FACTOR = 5 * 1.4826
 MIN_NOISE_SAMPLES = 2
+PREDICTION_POINTS = 25
 
 
 @dataclass
@@ -94,6 +96,25 @@ def _unexplained_change(before: Dict[str, Any], after: Dict[str, Any]) -> Option
         normal_m_s=float(speed_m_s * math.radians(abs(agreed[1]))),
         decay_m_s=float(m_s_per_km * abs(predicted_end[0] - start[0])),
     )
+
+
+def mean_altitude_km(tle: Dict[str, Any]) -> float:
+    """Mean altitude at the TLE epoch, from the elements that the detection compares."""
+    satrec = tle_to_satrec(tle["line1"], tle["line2"])
+    return float(_mean_elements(satrec, satrec.jdsatepoch + satrec.jdsatepochF)[0]) - EARTH_RADIUS_KM
+
+
+def predicted_altitudes(before: Dict[str, Any], after: Dict[str, Any]) -> List[Tuple[datetime, float]]:
+    """Mean altitudes (km) between two TLE epochs if only natural forces had acted on the earlier orbit."""
+    satrec = tle_to_satrec(before["line1"], before["line2"])
+    start = datetime.fromisoformat(before["epoch"])
+    span = datetime.fromisoformat(after["epoch"]) - start
+    offsets: List[timedelta] = [span * i / (PREDICTION_POINTS - 1) for i in range(PREDICTION_POINTS)]
+    epoch_jd = satrec.jdsatepoch + satrec.jdsatepochF
+    return [
+        (start + offset, float(_mean_elements(satrec, epoch_jd + offset / timedelta(days=1))[0]) - EARTH_RADIUS_KM)
+        for offset in offsets
+    ]
 
 
 def detect_maneuvers(history: Sequence[Dict[str, Any]]) -> List[ManeuverDetection]:

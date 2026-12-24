@@ -97,7 +97,7 @@ export function renderPagination(containerId, page, pages, total, onPage) {
     buttons.push(pageButton('›', page + 1, page === pages));
 
     el.innerHTML = html`
-        <small>${total.toLocaleString('tr-TR')} kayıt &nbsp;·&nbsp; sayfa ${page} / ${pages}</small>
+        <small>${total.toLocaleString('tr-TR')} kayıt, sayfa ${page} / ${pages}</small>
         <div class="pagination-pages">${buttons}</div>`;
 }
 

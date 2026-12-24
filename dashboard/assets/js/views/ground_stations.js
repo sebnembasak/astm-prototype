@@ -1,157 +1,146 @@
 import { apiJson } from '../api.js';
 import { createMap } from '../base_map.js';
-import { chartAxis, chartOptions } from '../charts.js';
-import { html } from '../format.js';
+import { formatNumber, html } from '../format.js';
+import { visibilityOutline } from '../geodesy.js';
 import { registerJob, startJob } from '../jobs.js';
 import { onSectionShown } from '../navigation.js';
-import { SERIES_COLORS, showError } from '../ui.js';
+import { showError } from '../ui.js';
 
-let gsMap;
-let scenarioChart = null;
+// Reference orbit and lowest usable elevation, as in ground_scheduling_config.py.
+const REFERENCE_ALTITUDE_KM = 525;
+const MIN_ELEVATION_DEG = 10;
+const OVERVIEW_ZOOM = 2;
+const COLORS = { used: '#ffc24d', suggested: '#8fc79a', idle: '#888888' };
 
-async function initGroundStationMap() {
-    gsMap = createMap('gs-map', [20, 20]);
+const $ = id => document.getElementById(id);
+const form = $('gs-form');
+let map = null;
+let markers = null;
+let stations = [];
 
+async function openMap() {
+    if (map) {
+        map.invalidateSize();
+        return;
+    }
+    map = createMap('gs-map', [25, 15]);
+    markers = L.layerGroup().addTo(map);
     try {
-        const stations = await apiJson('/ground-scheduling/candidate-stations');
-        stations.forEach(s => {
-            L.circleMarker([s.lat_deg, s.lon_deg], {
-                radius: 7, color: SERIES_COLORS[0], fillColor: SERIES_COLORS[0], fillOpacity: 0.6, weight: 2
-            }).addTo(gsMap).bindPopup(html`<strong>${s.name}</strong><br>Yer İstasyonu (Aday)`.toString());
-        });
+        stations = await apiJson('/ground-scheduling/candidate-stations');
+        form.stations.max = stations.length;
+        showStations();
     } catch (e) {
         showError('Yer istasyonları yüklenemedi', e);
     }
+}
 
-    try {
-        const { items: sats } = await apiJson('/tle/list?limit=15');
-        for (const sat of sats) {
-            try {
-                const [position] = await apiJson(`/orbit/propagate/${sat.norad_id}?duration_minutes=1&step_seconds=60`);
-                L.circleMarker([position.lat, position.lon], {
-                    radius: 3, color: SERIES_COLORS[2], fillColor: SERIES_COLORS[2], fillOpacity: 0.8, weight: 1
-                }).addTo(gsMap).bindPopup(html`<strong>${sat.sat_name}</strong><br>Uydu`.toString());
-            } catch (e) {
-                if (e.status !== 422) throw e;  // 422: the orbit cannot be propagated to now.
-            }
+/** Shows the first stations of the pool as in use, and the given ones as suggestions in their order. */
+function showStations(suggested = []) {
+    markers.clearLayers();
+    const shown = [];
+    stations.forEach(({ name, lat_deg: lat, lon_deg: lon }, i) => {
+        const order = suggested.indexOf(name) + 1;
+        const role = i < form.stations.valueAsNumber ? 'used' : order ? 'suggested' : 'idle';
+        const color = COLORS[role];
+        if (role !== 'idle') {
+            shown.push([lat, lon]);
+            L.polygon(visibilityOutline(lat, lon, REFERENCE_ALTITUDE_KM, MIN_ELEVATION_DEG), {
+                color, weight: 1, fillOpacity: 0.12, interactive: false, smoothFactor: 0.2,
+            }).addTo(markers);
         }
-    } catch (e) {
-        showError('Uydular haritada gösterilemedi', e);
-    }
+        L.circleMarker([lat, lon], { radius: 5, color: '#030405', weight: 2, fillColor: color, fillOpacity: 1 })
+            .bindTooltip(order ? `${order}. ${name}` : name, {
+                permanent: role !== 'idle', direction: 'right', offset: [7, 0], className: 'map-name',
+            }).addTo(markers);
+    });
+    map.fitBounds(shown, { padding: [90, 90], maxZoom: OVERVIEW_ZOOM });
 }
 
-function renderGroundScenarioStats(result) {
-    const setText = (id, text) => { document.getElementById(id).innerText = text; };
-    const minutes = value => `${Math.round(value).toLocaleString()} dk`;
-    setText('gs-demand', minutes(result.demand_minutes));
-    setText('gs-demand-note', `${result.actual_satellites_used} uydu, ${result.total_passes} geçiş`);
-    setText('gs-delivered', minutes(result.delivered_minutes));
-    setText('gs-unmet-pct', `%${result.unmet_pct.toFixed(1)}`);
-    setText('gs-unmet-note', `Görüş yok: ${minutes(result.out_of_view_minutes)} · İstasyon dolu: ${minutes(result.stations_busy_minutes)}`);
+const percent = value => `%${formatNumber(value)}`;
+const minutes = value => `${formatNumber(value)} dk`;
 
-    const unreachable = (result.additional_stations_for_target === null || result.additional_stations_for_target === undefined);
-    const extraEl = document.getElementById('gs-extra-stations');
-    extraEl.innerText = unreachable ? 'Havuz Yetersiz' : `+${result.additional_stations_for_target} İstasyon`;
-    // Green when the target is reachable, amber when the candidate pool is insufficient.
-    extraEl.className = `h3 fw-bold my-1 ${unreachable ? 'text-warning' : 'text-success'}`;
-
-    const noteEl = document.getElementById('gs-extra-stations-note');
-    const path = result.additional_stations_path;
-    if (!path || path.length === 0) {
-        noteEl.innerText = '';
-    } else if (unreachable) {
-        noteEl.innerText = `En iyi sırayla (${path.join(' → ')}) bile mevcut ${path.length} adayla ulaşılamıyor`;
-    } else {
-        noteEl.innerText = `Seçilen sıra: ${path.join(' → ')}`;
-    }
+/** Names the extra stations that halve the gap, or says why there are none. */
+function describeExtra({ additional_stations_for_target: count, additional_stations_path: path }) {
+    if (count === 0) return 'Ek istasyon gerekmiyor.';
+    if (count === null) return path ? `Sıradaki en iyi ${path.length} aday eklense bile açık yarıya inmiyor.` : 'Eklenecek aday kalmadı.';
+    return `Açığı yarıya indirmek için ${count} istasyon ekleyin:`;
 }
+
+function renderScenario(result) {
+    const share = value => value / result.demand_minutes * 100;
+    const parts = [
+        ['delivered', 'Karşılanan', result.delivered_minutes],
+        ['out-of-view', 'Uyduyu gören istasyon yok', result.out_of_view_minutes],
+        ['busy', 'İstasyonlar başka uyduyla meşgul', result.stations_busy_minutes],
+    ];
+    const reachesTarget = result.additional_stations_for_target > 0;
+    $('gs-result').innerHTML = html`
+        <p class="big-number">${percent(share(result.delivered_minutes))}</p>
+        <p>${formatNumber(result.actual_satellites_used)} uydunun toplam ${minutes(result.demand_minutes)} temas ihtiyacından
+            ${formatNumber(result.num_stations)} istasyonla karşılanabilen pay.</p>
+        <div class="share-bar" role="img" aria-label="Temas ihtiyacının dağılımı">
+            ${parts.map(([key, , value]) => html`<i class="${key}" style="width: ${share(value)}%"></i>`)}</div>
+        <dl class="facts share-legend">${parts.map(([key, label, value]) => html`
+            <dt><i class="${key}"></i>${label}</dt><dd>${minutes(value)}</dd>`)}</dl>
+        <p>${describeExtra(result)}</p>
+        ${reachesTarget ? html`<ol>${result.additional_stations_path.map(name => html`<li>${name}</li>`)}</ol>` : ''}`;
+    form.stations.value = result.num_stations;
+    showStations(reachesTarget ? result.additional_stations_path : []);
+}
+
+/** Unmet share for every fleet size (row) and number of stations (column). */
+function renderGrid(results) {
+    const values = key => [...new Set(results.map(result => result[key]))].sort((a, b) => a - b);
+    const stationCounts = values('num_stations');
+    const cell = result => {
+        const { additional_stations_for_target: count, additional_stations_path: path } = result;
+        const extra = count === 0 ? 'ek istasyon gerekmiyor'
+            : count === null ? 'adaylar yetmiyor' : `+${count}: ${path.join(', ')}`;
+        return html`<td style="--share: ${result.unmet_pct / 100}"><b>${percent(result.unmet_pct)}</b><small>${extra}</small></td>`;
+    };
+    $('gs-grid').innerHTML = html`
+        <table class="scenario-grid">
+            <thead><tr><td></td>${stationCounts.map(count => html`<th scope="col">${count} istasyon</th>`)}</tr></thead>
+            <tbody>${values('num_satellites').map(satellites => html`
+                <tr><th scope="row">${satellites} uydu</th>${stationCounts.map(count => cell(
+                    results.find(result => result.num_satellites === satellites && result.num_stations === count)))}</tr>`)}</tbody>
+        </table>`;
+}
+
+const sharedParameters = () => ({
+    duration_hours: form.hours.valueAsNumber,
+    contact_minutes_per_day: form.contact.valueAsNumber,
+});
 
 export function runGroundScenario() {
-    const intValue = id => parseInt(document.getElementById(id).value, 10);
+    if (!form.reportValidity()) return;
     return startJob('/ground-scheduling/scenario', {
-        num_satellites: intValue('gs-num-satellites'),
-        num_stations: intValue('gs-num-stations'),
-        duration_hours: intValue('gs-duration-hours'),
-        contact_minutes_per_day: intValue('gs-contact-minutes'),
+        num_satellites: form.satellites.valueAsNumber,
+        num_stations: form.stations.valueAsNumber,
+        ...sharedParameters(),
     });
 }
 
 export function runGroundScenarioGrid() {
-    return startJob('/ground-scheduling/scenarios', {
-        contact_minutes_per_day: parseInt(document.getElementById('gs-contact-minutes').value, 10),
-    });
-}
-
-function renderGroundScenarioTable(results) {
-    const body = document.getElementById('gs-scenario-table-body');
-    body.innerHTML = "";
-    results.forEach((r, i) => {
-        const unreachable = (r.additional_stations_for_target === null || r.additional_stations_for_target === undefined);
-        const extra = unreachable ? html`<span class="text-secondary">Havuz Yetersiz</span>` : `+${r.additional_stations_for_target}`;
-        const path = r.additional_stations_path;
-
-        let pathCell;
-        if (!path || path.length === 0) {
-            pathCell = html`<span class="opacity-50">—</span>`;
-        } else {
-            const steps = path.map((name, idx) => html`<span class="badge bg-secondary me-1 mb-1">${idx + 1}. ${name}</span>`);
-            pathCell = html`<div class="station-steps">${steps}</div>`;
-        }
-
-        body.innerHTML += html`
-            <tr>
-                <td>${r.num_satellites}</td>
-                <td>${r.num_stations}</td>
-                <td>${Math.round(r.demand_minutes).toLocaleString()}</td>
-                <td class="text-info">${Math.round(r.delivered_minutes).toLocaleString()}</td>
-                <td class="text-warning">%${r.unmet_pct.toFixed(1)}</td>
-                <td>${extra}</td>
-                <td>${pathCell}</td>
-            </tr>`;
-    });
-}
-
-function renderGroundScenarioChart(results) {
-    const canvas = document.getElementById('gsScenarioChart');
-    if (!canvas) return;
-
-    const satCounts = [...new Set(results.map(r => r.num_satellites))].sort((a, b) => a - b);
-    const stationCounts = [...new Set(results.map(r => r.num_stations))].sort((a, b) => a - b);
-
-    const datasets = stationCounts.map((stationCount, idx) => ({
-        label: `${stationCount} İstasyon`,
-        data: satCounts.map(satCount => {
-            const match = results.find(r => r.num_satellites === satCount && r.num_stations === stationCount);
-            return match ? match.unmet_pct : null;
-        }),
-        backgroundColor: SERIES_COLORS[idx % SERIES_COLORS.length],
-        borderColor: SERIES_COLORS[idx % SERIES_COLORS.length],
-        borderWidth: 1
-    }));
-
-    scenarioChart?.destroy();
-    scenarioChart = new Chart(canvas, {
-        type: 'bar',
-        data: { labels: satCounts.map(c => `${c} Uydu`), datasets },
-        options: chartOptions(chartAxis(''), chartAxis('Karşılanamayan İhtiyaç (%)')),
-    });
+    if (!form.reportValidity()) return;
+    return startJob('/ground-scheduling/scenarios', sharedParameters());
 }
 
 registerJob('ground-scenario', {
-    label: 'Yer istasyonu senaryosu',
-    done: result => { renderGroundScenarioStats(result); return 'Yer istasyonu senaryosu hazır.'; },
+    label: 'İstasyon hesabı',
+    done: result => { renderScenario(result); return 'İstasyon hesabı hazır.'; },
 });
 
 registerJob('ground-scenario-grid', {
-    label: 'Senaryo karşılaştırması',
-    done: results => {
-        renderGroundScenarioTable(results);
-        renderGroundScenarioChart(results);
-        return 'Senaryo karşılaştırması hazır.';
-    },
+    label: 'Büyüme karşılaştırması',
+    done: results => { renderGrid(results); return 'Büyüme karşılaştırması hazır.'; },
 });
 
-onSectionShown('ground-scheduling', () => {
-    if (gsMap) setTimeout(() => gsMap.invalidateSize(), 200);
-    else initGroundStationMap();
+form.addEventListener('submit', event => {
+    event.preventDefault();
+    runGroundScenario();
 });
+form.stations.addEventListener('input', () => {
+    if (form.stations.validity.valid) showStations();
+});
+onSectionShown('ground-scheduling', openMap);

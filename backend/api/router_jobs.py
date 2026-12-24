@@ -30,5 +30,5 @@ def get_job(job_id: str, jobs: JobRunnerDep):
     """Return the state of a job, with its result or error once it has finished."""
     job = jobs.get(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="İş bulunamadı; sunucu yeniden başlatılmış olabilir.")
+        raise HTTPException(status_code=404, detail="İş bulunamadı. Sunucu yeniden başlatılmış olabilir.")
     return job

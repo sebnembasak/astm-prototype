@@ -12,6 +12,7 @@ from ground_scheduling_config import CANDIDATE_GROUND_STATIONS, DEFAULT_MIN_ELEV
 from processing.ground_station import GroundStation, PassWindow, compute_all_pass_windows
 from processing.orbital_elements import MeanElements
 from processing.orbital_lifetime import estimate_lifetime_days, project_bstar
+from processing.propagator import tle_age_days
 from processing.timeutil import utc_now
 from service.errors import EmptyCatalogueError, UnknownStationError
 from service.tle_service import CatalogueSatellite, TleService
@@ -85,6 +86,12 @@ class WindowRecommendation:
 
 
 @dataclass
+class WindowCost:
+    start_utc: datetime
+    cost_score: float
+
+
+@dataclass
 class MaintenanceAnalysisResult:
     station_name: str
     station_lat: float
@@ -93,9 +100,10 @@ class MaintenanceAnalysisResult:
     analysis_start_utc: datetime
     analysis_end_utc: datetime
     total_satellites_analyzed: int
+    oldest_tle_days: float  # Pass times drift as the TLEs age.
     total_passes_in_period: int
     total_contact_minutes: float
-    candidate_windows_evaluated: int
+    window_costs: List[WindowCost]  # Every candidate window in time order.
     satellite_weight_details: List[SatelliteWeightDetail]
     best_windows: List[WindowRecommendation]
     worst_windows: List[WindowRecommendation]
@@ -230,6 +238,7 @@ class MaintenanceService:
             cost, lost = self._score_window(win_start, win_start + duration, all_passes, weights)
             scored.append((cost, win_start, lost))
 
+        window_costs = [WindowCost(start, round(cost, 1)) for cost, start, _ in scored]
         scored.sort(key=lambda x: x[0])
 
         def _rec(rank, cost, start, lost) -> WindowRecommendation:
@@ -251,9 +260,10 @@ class MaintenanceService:
             analysis_start_utc=now_utc,
             analysis_end_utc=analysis_end,
             total_satellites_analyzed=len(satellites),
+            oldest_tle_days=round(max(tle_age_days(satellite.satrec, now_utc) for satellite in satellites), 1),
             total_passes_in_period=len(all_passes),
             total_contact_minutes=round(total_contact_minutes, 1),
-            candidate_windows_evaluated=len(candidates),
+            window_costs=window_costs,
             satellite_weight_details=weight_details,
             best_windows=best,
             worst_windows=worst,

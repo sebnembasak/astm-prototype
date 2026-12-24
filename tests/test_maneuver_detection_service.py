@@ -3,7 +3,7 @@ import pytest
 from backend.models.db import connection
 from ingest.tle_fetcher import save_tles
 from processing.propagator import tle_to_satrec
-from tests.tle_samples import GOES_16, ISS, with_elements
+from tests.tle_samples import GOES_16, ISS, with_elements, with_norad_id
 
 ISS_INCLINATION, ISS_MEAN_MOTION = 51.6311, 15.49499881
 BEFORE = with_elements(ISS, epoch=26180.5)
@@ -25,6 +25,20 @@ def test_orbit_raise_is_stored_with_its_delta_v(services):
     # Circular orbit: dv = v / 3 * dn / n with v = 7.66 km/s.
     expected_dv = 7660 / 3 * (ISS_MEAN_MOTION - 15.48) / ISS_MEAN_MOTION
     assert event["estimated_dv_m_s"] == pytest.approx(expected_dv, rel=0.01)
+
+    altitudes = services.maneuver_detection.get_altitude_history(event["id"])
+    raised_by = altitudes["measured"][-1]["altitude_km"] - altitudes["predicted"][-1]["altitude_km"]
+    assert raised_by == pytest.approx(event["delta_semi_major_km"], rel=0.05)
+
+
+def test_docked_objects_are_one_event(services):
+    save_tles([BEFORE, with_norad_id(BEFORE, 90002, "DOCKED")])
+    save_tles([RAISED, with_norad_id(RAISED, 90002, "DOCKED")])
+    services.maneuver_detection.detect_all_satellites()
+
+    (event,), total = services.maneuver_detection.get_maneuver_events(10, 0)
+
+    assert (total, event["norad_id"], set(event["sat_names"])) == (1, 25544, {ISS[0], "DOCKED"})
 
 
 def test_repeated_scan_adds_no_duplicates(services):

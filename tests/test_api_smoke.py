@@ -53,6 +53,9 @@ REQUESTS = {
     ("GET", "/ssa/status"): ("/ssa/status", None, {"pending", "total", "purposes", "anomalies"}),
     ("GET", "/ssa/heatmap"): ("/ssa/heatmap", None, {"x", "y", "regime"}),
     ("GET", "/ssa/performance-report"): ("/ssa/performance-report", None, {"accuracy"}),
+    ("GET", "/maneuver-detection/events/{event_id}/altitude"): (
+        "/maneuver-detection/events/1/altitude", None, {"measured", "predicted"},
+    ),
     ("GET", "/ground-scheduling/stations"): ("/ground-scheduling/stations", None, {"id", "name"}),
     ("POST", "/ground-scheduling/stations"): ("/ground-scheduling/stations", STATION, {"id", "created_at"}),
     ("GET", "/ground-scheduling/candidate-stations"): (
@@ -73,7 +76,7 @@ JOB_REQUESTS = {
     ),
     "/maintenance/analyze": (
         {"station_name": "Ankara", "duration_hours": 4},
-        {"best_windows", "worst_windows", "satellite_weight_details"},
+        {"best_windows", "worst_windows", "window_costs", "satellite_weight_details"},
     ),
 }
 # These need the network or a trained model and are covered with stand-ins elsewhere.

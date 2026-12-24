@@ -41,19 +41,23 @@ async function loadAlerts(page = currentPage) {
     }
 }
 
+function renderProbability(probability) {
+    if (probability === null) return html`<small>Hesaplanmadı</small>`;
+    return html`
+        <div class="probability-cell">
+            <b class="${probability >= PC_ACTION ? 'priority' : ''}">${formatOdds(probability)}</b>
+            <small>${formatProbability(probability)}</small>
+            ${probabilityScale(probability)}
+        </div>`;
+}
+
 function renderRow(alert, index) {
     const isRisk = alert.event_type === 'COLLISION';
-    const probability = alert.collision_probability;
     const action = (name, label) =>
         html`<button type="button" class="btn btn-sm btn-secondary" data-row-action="${name}">${label}</button>`;
     return html`
         <tr data-index="${index}">
-            <td>${isRisk ? html`
-                <div class="probability-cell">
-                    <b class="${probability >= PC_ACTION ? 'priority' : ''}">${formatOdds(probability)}</b>
-                    <small>${formatProbability(probability)}</small>
-                    ${probabilityScale(probability)}
-                </div>` : COMPANION_LABELS[alert.event_type]}</td>
+            <td>${isRisk ? renderProbability(alert.collision_probability) : COMPANION_LABELS[alert.event_type]}</td>
             <td class="pair">${alert.sat1_name} <small>${alert.sat1_norad_id}</small><br>${alert.sat2_name} <small>${alert.sat2_norad_id}</small></td>
             <td class="number">${formatUtcTime(alert.tca)}</td>
             <td class="number">${formatDistance(alert.miss_distance_km)}</td>

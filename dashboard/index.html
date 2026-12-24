@@ -7,7 +7,6 @@
     <link rel="icon" href="assets/img/sat.jpg" type="image/jpg">
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..110,400..700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
     <link rel="stylesheet" href="assets/css/style.css">
     <script type="importmap">
@@ -28,7 +27,7 @@
 
     <div id="loadingOverlay">
         <div class="loader-ring mb-3"></div>
-        <h5 class="text-white fw-light" id="loadingText">Sistem Başlatılıyor...</h5>
+        <h5 class="text-white fw-light" id="loadingText">Yükleniyor</h5>
     </div>
 
     <header class="app-header">
@@ -59,10 +58,11 @@
             <p id="globe-loading" class="globe-loading" hidden>Konumlar yükleniyor…</p>
 
             <section class="overview-events">
-                <h1><b id="stat-priority">—</b> <span id="stat-label">öncelikli yakınlaşma</span></h1>
+                <h1><b id="stat-priority"></b> <span id="stat-label">öncelikli yakınlaşma</span></h1>
                 <p id="stat-details"></p>
                 <p id="data-age" class="data-age"></p>
                 <button type="button" class="help-button" data-help="dashboard">Bu sayfa nasıl çalışır?</button>
+                <p class="accuracy">Her nokta gerçek bir nesne. Konumu SGP4 ile hesaplanır, alçak yörüngede hesaplama sapması yaklaşık 100 metredir.</p>
                 <div id="event-list"></div>
             </section>
 
@@ -76,7 +76,7 @@
                     <div id="regimes" class="regimes"></div>
                 </div>
                 <div class="timeline">
-                    <canvas id="timeline" tabindex="0" aria-label="Yakınlaşmaların zaman çizgisi; sol ve sağ ok tuşları saati bir dakika oynatır"></canvas>
+                    <canvas id="timeline" tabindex="0" aria-label="Yakınlaşmaların zaman çizgisi. Sol ve sağ ok tuşları saati bir dakika oynatır"></canvas>
                     <i id="playhead"></i>
                 </div>
             </section>
@@ -110,6 +110,7 @@
                 </div>
                 <aside class="catalogue-detail">
                     <div id="sat-globe"></div>
+                    <p class="accuracy">Yörünge ve Dünya aynı ölçekte.</p>
                     <div id="sat-detail"></div>
                 </aside>
             </div>
@@ -150,6 +151,7 @@
                 </table>
             </div>
             <div id="conj-pagination"></div>
+            <p class="accuracy">Olasılık Chan yöntemiyle hesaplanır. 1.341 örnekte sayısal integralden farkı %6'nın altında kaldı.</p>
         </div>
 
         <div id="map-view" class="content-section full-page map-page d-none">
@@ -164,6 +166,7 @@
                 </div>
                 <p id="map-empty">Uydu adı ya da NORAD numarası yazın. Seçtiğiniz uydunun önündeki bir tur çizilir, yeri canlı izlenir.</p>
                 <ul id="map-satellites"></ul>
+                <p class="accuracy">Gece sınırı Güneş'in o anki yönünden hesaplanır. Astropy ile farkı 0,01 dereceyi geçmiyor.</p>
                 <button type="button" class="btn btn-secondary" data-action="clear-map">Haritayı temizle</button>
             </section>
         </div>
@@ -224,32 +227,26 @@
             <div class="page-head">
                 <h1>Manevralar</h1>
                 <button type="button" class="help-button" data-help="maneuver-detection">Bu sayfa nasıl çalışır?</button>
-                <div class="page-actions"><button type="button" class="btn btn-primary" data-action="detect-maneuvers">Manevraları tara</button></div>
+                <div class="page-actions"><button type="button" class="btn btn-secondary" data-action="detect-maneuvers">Manevraları tara</button></div>
             </div>
-            <div class="panel">
-                <div class="panel-head">
-                    <span>Tespit Edilen Manevralar</span>
-                </div>
-                <div class="card-body p-0">
+            <div class="catalogue maneuvers">
+                <div>
                     <div class="table-responsive">
-                        <table class="table table-space table-hover align-middle mb-0">
+                        <table class="table table-space table-hover data-table">
                             <thead>
-                                <tr>
-                                    <th>Uydu</th>
-                                    <th title="İrtifa (Δa), eğim (Δi) veya ikisi birden (Kombine)" data-bs-toggle="tooltip">Tip</th>
-                                    <th>Epoch Önce → Sonra (UTC)</th>
-                                    <th title="Sürtünme çıkarıldıktan sonra kalan yarı-büyük eksen farkı" data-bs-toggle="tooltip">Δa (km)</th>
-                                    <th title="Eğim (inklinasyon) farkı" data-bs-toggle="tooltip">Δi (°)</th>
-                                    <th title="Dış merkezlik (eccentricity) farkı" data-bs-toggle="tooltip">Δe</th>
-                                    <th title="Tanjantsal + normal ΔV bileşenlerinin vektörel toplamı" data-bs-toggle="tooltip">Tahmini ΔV (m/s)</th>
-                                    <th>Güven</th>
-                                </tr>
+                                <tr><th>Uydu</th><th>Yörüngesi</th><th class="number">Hız değişimi</th><th class="number">Tarih aralığı</th><th class="number">Güven</th></tr>
                             </thead>
                             <tbody id="maneuver-events-body"></tbody>
                         </table>
-                        <div id="maneuver-pagination"></div>
                     </div>
+                    <div id="maneuver-pagination"></div>
+                    <p class="accuracy">Atmosfer, Güneş ve Ay etkisi SGP4 ile hesaplanıp çıkarıldı.</p>
                 </div>
+                <aside id="maneuver-detail" class="catalogue-detail" hidden>
+                    <h2 id="maneuver-name"></h2>
+                    <div class="chart"><canvas id="maneuver-altitude" role="img" aria-label="Uydunun TLE'lerden ölçülen yüksekliği ve manevra olmasaydı beklenen yüksekliği"></canvas></div>
+                    <div id="maneuver-facts"></div>
+                </aside>
             </div>
         </div>
 
@@ -257,327 +254,74 @@
             <div class="page-head">
                 <h1>İstasyonlar</h1>
                 <button type="button" class="help-button" data-help="ground-scheduling">Bu sayfa nasıl çalışır?</button>
-                <div class="page-actions"></div>
             </div>
-            <div class="row g-4 mb-4">
-                <div class="col-lg-7">
-                    <div class="panel h-100">
-                        <div class="panel-head">
-                            <span>İstasyon &amp; Uydu Görselleştirme</span>
-                        </div>
-                        <div class="card-body p-0">
-                            <div id="gs-map" style="height: 360px;"></div>
-                        </div>
-                        <div class="card-body py-3 border-top border-secondary border-opacity-25">
-                            <span class="small opacity-75 me-4"><i class="fas fa-circle me-1" style="color:var(--accent);"></i>Aday yer istasyonu (henüz kurulmamış, temsili konum)</span>
-                            <span class="small opacity-75"><i class="fas fa-circle me-1" style="color:var(--ok);"></i>Katalogdaki bir uydunun anlık konumu</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-lg-5">
-                    <div class="panel h-100">
-                        <div class="panel-head">Senaryo Parametreleri</div>
-                        <div class="card-body">
-                            <p class="small opacity-75 mb-4">
-                                Bir kombinasyon seçip çalıştırın: kaç uydu, kaç istasyon, kaç saatlik bir pencerede simüle edilsin.
-                            </p>
-                            <div class="mb-3">
-                                <label class="form-label small">
-                                    Uydu Sayısı
-                                    <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                                       title="Senaryoda kullanılacak uydu sayısı. 525km/97.5° SSO referans profiline en yakın gerçek Celestrak nesneleri seçilir"></i>
-                                </label>
-                                <input type="number" id="gs-num-satellites" class="form-control bg-dark text-white border-secondary" value="10" min="1" max="200">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label small">
-                                    İstasyon Sayısı
-                                    <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                                       title="Aday istasyon havuzundan (Ankara dahil, 12 lokasyon) ilk N tanesi kullanılır."></i>
-                                </label>
-                                <input type="number" id="gs-num-stations" class="form-control bg-dark text-white border-secondary" value="1" min="1" max="13">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label small">
-                                    Süre (saat)
-                                    <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                                       title="Geçişlerin hesaplanacağı zaman penceresi. Varsayılan 24 saat, günlük operasyon döngüsünü temsil eder."></i>
-                                </label>
-                                <input type="number" id="gs-duration-hours" class="form-control bg-dark text-white border-secondary" value="24" min="1" max="72">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label small" for="gs-contact-minutes">
-                                    Uydu Başına Günlük Temas (dakika)
-                                    <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                                       title="Her uydunun günde ihtiyaç duyduğu bağlantı süresi. Aşağıdaki karşılaştırmada da kullanılır."></i>
-                                </label>
-                                <input type="number" id="gs-contact-minutes" class="form-control bg-dark text-white border-secondary" value="30" min="1" max="240">
-                            </div>
-                            <button class="btn btn-outline-info w-100 py-2" data-action="run-ground-scenario">
-                                Senaryoyu Çalıştır
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <h6 class="small opacity-50 mb-3">Senaryo Sonuçları</h6>
-            <div class="row g-4">
-                <div class="col-md-3">
-                    <div class="panel p-3 text-center h-100">
-                        <div class="small ls-1">
-                            Temas İhtiyacı
-                            <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                               title="Uydu sayısı × uydu başına günlük temas, seçilen süreye göre."></i>
-                        </div>
-                        <div class="h3 fw-bold text-white my-1" id="gs-demand">--</div>
-                        <div class="small opacity-75" id="gs-demand-note"></div>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="panel p-3 text-center h-100">
-                        <div class="small ls-1">
-                            Karşılanan
-                            <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                               title="İstasyonların sağlayabileceği en yüksek toplam temas süresi."></i>
-                        </div>
-                        <div class="h3 fw-bold text-info my-1" id="gs-delivered">--</div>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="panel p-3 text-center h-100">
-                        <div class="small ls-1">
-                            Karşılanamayan
-                            <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                               title="İhtiyacın sağlanamayan yüzdesi ve nedeni."></i>
-                        </div>
-                        <div class="h3 fw-bold text-warning my-1" id="gs-unmet-pct">--</div>
-                        <div class="small opacity-75" id="gs-unmet-note"></div>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="panel p-3 text-center h-100">
-                        <div class="small ls-1">
-                            Açığı Yarılamak İçin
-                            <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                               title="Karşılanamayan ihtiyacı yarıya indirmek için eklenmesi gereken istasyon sayısı."></i>
-                        </div>
-                        <div class="h3 fw-bold text-success my-1" id="gs-extra-stations">--</div>
-                    </div>
-                </div>
-            </div>
-            <div class="small opacity-75 mb-4 mt-2" id="gs-extra-stations-note"></div>
-
-            <div class="panel">
-                <div class="panel-head d-flex justify-content-between align-items-center">
-                    <span>Senaryo Karşılaştırması (3/10/30/80 Uydu × 1/2/3 İstasyon)</span>
-                    <button class="btn btn-sm btn-outline-success" data-action="run-ground-scenario-grid">
-                        Tüm Senaryoları Çalıştır
-                    </button>
-                </div>
-                <div class="card-body">
-                    <p class="small opacity-50 mb-3">
-                        Büyüme hedefine paralel uydu sayıları (3 → 10 → 30 → 80) ile 1, 2 ve 3 istasyonlu
-                        kurulumların tamamını tarar; bu sayede "büyürken kaç istasyon yeterli olur?" sorusuna tek bakışta cevap verir.
+            <form id="gs-form" class="parameters">
+                <label>Uydu sayısı<input type="number" name="satellites" class="form-control" value="10" min="1" max="200" required></label>
+                <label>İstasyon sayısı<input type="number" name="stations" class="form-control" value="1" min="1" max="13" required></label>
+                <label>Süre (saat)<input type="number" name="hours" class="form-control" value="24" min="1" max="72" required></label>
+                <label>Uydu başına günlük temas (dk)<input type="number" name="contact" class="form-control" value="30" min="1" max="240" required></label>
+                <button type="button" class="btn btn-primary" data-action="run-ground-scenario">Hesapla</button>
+            </form>
+            <div class="stations">
+                <section>
+                    <div id="gs-map"></div>
+                    <p class="map-legend">
+                        <span><i class="used"></i>Kullanılan</span><span><i class="suggested"></i>Önerilen, sırasıyla</span><span><i></i>Diğer adaylar</span>
+                        <span>Çember, 525 km yükseklikteki bir uydunun ufkun 10° üstünde göründüğü alan. Dünya'nın eğriliğiyle hesaplandı.</span>
                     </p>
-                    <canvas id="gsScenarioChart" style="max-height: 320px;"></canvas>
-                    <div class="table-responsive mt-4">
-                        <table class="table table-space table-hover align-middle mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Uydu Sayısı</th>
-                                    <th>İstasyon Sayısı</th>
-                                    <th>İhtiyaç (dk)</th>
-                                    <th>Karşılanan (dk)</th>
-                                    <th>Karşılanamayan</th>
-                                    <th title="En iyi sırayla eklenmesi gereken ek istasyon sayısı" data-bs-toggle="tooltip">Açığı Yarılamak İçin Ek İstasyon</th>
-                                    <th title="Her adımda en çok temas süresi kazandıran aday" data-bs-toggle="tooltip">Hangi İstasyonlar, Hangi Sırayla?</th>
-                                </tr>
-                            </thead>
-                            <tbody id="gs-scenario-table-body">
-                                <tr><td colspan="7" class="text-center opacity-50">Henüz bir senaryo çalıştırılmadı.</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                </section>
+                <section id="gs-result"><p class="hint">Filonuzu girip hesaplayın. Sonuç, istasyonların temas ihtiyacının ne kadarını karşılayabileceğini ve nereye istasyon eklemenin en çok kazandıracağını gösterir.</p></section>
             </div>
+            <section class="page-section">
+                <div class="page-head">
+                    <h2>Filo büyüdükçe karşılanamayan temas</h2>
+                    <div class="page-actions"><button type="button" class="btn btn-secondary" data-action="run-ground-scenario-grid">Karşılaştır</button></div>
+                </div>
+                <div id="gs-grid" class="table-responsive"><p class="hint">3, 10, 30 ve 80 uydulu filolar 1, 2 ve 3 istasyonla karşılaştırılır. Yukarıdaki süre ve günlük temas kullanılır.</p></div>
+            </section>
         </div>
 
         <div id="maintenance-analysis" class="content-section d-none">
             <div class="page-head">
                 <h1>Bakım</h1>
                 <button type="button" class="help-button" data-help="maintenance-analysis">Bu sayfa nasıl çalışır?</button>
-                <div class="page-actions"></div>
             </div>
-            <div class="row g-4">
-
-                <div class="col-lg-4">
-                    <div class="panel h-100">
-                        <div class="panel-head">
-                            <span>Analiz Parametreleri</span>
-                        </div>
-                        <div class="card-body d-flex flex-column gap-3">
-
-                            <div>
-                                <label class="form-label small opacity-75">İstasyon</label>
-                                <select id="maint-station" class="form-select bg-dark text-white border-secondary">
-                                    <option value="Ankara">Ankara (39.93°N, 32.86°E · 900 m)</option>
-                                    <option value="Konya">Konya (37.87°N, 32.49°E · 1000 m)</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label class="form-label small opacity-75">
-                                    Bakım Süresi (Saat)
-                                    <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                                       title="Antenin çevrimdışı olacağı süre. Maksimum 72 saat."></i>
-                                </label>
-                                <input type="number" id="maint-duration" class="form-control bg-dark text-white border-secondary"
-                                       value="4" min="1" max="72" step="0.5">
-                            </div>
-
-                            <div>
-                                <label class="form-label small opacity-75">İş Emri Türü</label>
-                                <input type="text" id="maint-work-order" class="form-control bg-dark text-white border-secondary"
-                                       value="ANTENNA_MAINTENANCE" placeholder="Örn: LNB_REPLACEMENT">
-                            </div>
-
-                            <div>
-                                <label class="form-label small opacity-75">
-                                    Analiz Edilecek Uydu Sayısı
-                                    <i class="fas fa-circle-info ms-1 opacity-50" data-bs-toggle="tooltip"
-                                       title="Daha fazla uydu → daha kapsamlı analiz, fakat hesaplama süresi artar (~20 uydu için ≈10 sn)."></i>
-                                </label>
-                                <input type="number" id="maint-sat-limit" class="form-control bg-dark text-white border-secondary"
-                                       value="20" min="5" max="50">
-                            </div>
-
-                            <button class="btn btn-warning py-3 mt-auto fw-bold" data-action="analyze-maintenance">
-                                Bakım Etkisini Analiz Et
-                            </button>
-                        </div>
+            <form id="maint-form" class="parameters">
+                <label>İstasyon<select name="station" class="form-select" required></select></label>
+                <label>Bakım süresi (saat)<input type="number" name="hours" class="form-control" value="4" min="0.5" max="72" step="0.5" required></label>
+                <label>Uydu sayısı<input type="number" name="satellites" class="form-control" value="20" min="5" max="80" required></label>
+                <button type="button" class="btn btn-primary" data-action="analyze-maintenance">En uygun zamanı bul</button>
+            </form>
+            <p id="maint-empty" class="hint">Önümüzdeki 7 gün taranır ve bakımın en az temas kaybettireceği aralıklar bulunur.</p>
+            <div id="maint-results" hidden>
+                <div id="maint-summary"></div>
+                <div class="chart"><canvas id="maint-costs" role="img" aria-label="Bakımın başlangıç saatine göre kaybedilen temas"></canvas></div>
+                <p class="accuracy">Geçişlerin başlangıç ve bitişi, saniye saniye yapılan hesapla karşılaştırıldı. Güncel TLE ile %95'i 3 saniyenin içinde kalıyor.</p>
+                <div class="windows">
+                    <div>
+                        <h2>Bakım için en iyi</h2>
+                        <div id="maint-best"></div>
+                        <h2>Kaçınılması gereken</h2>
+                        <div id="maint-worst"></div>
                     </div>
+                    <section id="maint-passes"></section>
                 </div>
-
-                <div class="col-lg-8">
-
-                    <div id="maint-empty" class="panel p-5 text-center">
-                                                <p class="opacity-50 mb-0">Analizi başlatmak için sol taraftaki formu doldurun ve <strong>"Bakım Etkisini Analiz Et"</strong> butonuna tıklayın.</p>
+                <details class="help-card">
+                    <summary>Uyduların ağırlığı nasıl belirlendi?</summary>
+                    <div class="table-responsive">
+                        <table class="table table-space data-table">
+                            <thead>
+                                <tr><th>Uydu</th><th class="number">Yükseklik</th><th class="number">B*</th><th>B* kaynağı</th><th class="number">Tahmini ömür</th><th class="number">Ağırlık</th></tr>
+                            </thead>
+                            <tbody id="maint-weights"></tbody>
+                        </table>
                     </div>
-
-                    <div id="maint-loading" class="panel p-5 text-center d-none">
-                        <div class="spinner-border text-warning mb-3" style="width:3rem;height:3rem;" role="status"></div>
-                        <h5 class="text-warning fw-light mb-1">7 günlük geçiş pencereleri hesaplanıyor…</h5>
-                        <p class="small opacity-50 mb-0">SGP4 propagasyonu + B* ağırlık analizi + 300+ aday pencere puanlaması</p>
-                    </div>
-
-                    <div id="maint-results" class="d-none">
-
-                        <div class="row g-3 mb-4">
-                            <div class="col-sm-4">
-                                <div class="panel p-3 text-center">
-                                    <div class="small opacity-60">Toplam Geçiş</div>
-                                    <div class="h3 fw-bold text-white my-1" id="maint-stat-passes">--</div>
-                                    <div class="small opacity-50">7 günlük periyot</div>
-                                </div>
-                            </div>
-                            <div class="col-sm-4">
-                                <div class="panel p-3 text-center">
-                                    <div class="small opacity-60">Toplam Temas</div>
-                                    <div class="h3 fw-bold text-info my-1" id="maint-stat-contact">--</div>
-                                    <div class="small opacity-50">dakika</div>
-                                </div>
-                            </div>
-                            <div class="col-sm-4">
-                                <div class="panel p-3 text-center">
-                                    <div class="small opacity-60">Değerlendirilen Aralık</div>
-                                    <div class="h3 fw-bold text-warning my-1" id="maint-stat-windows">--</div>
-                                    <div class="small opacity-50" id="maint-stat-compute">--</div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="panel mb-4">
-                            <div class="panel-head">
-                                <span>En İyi Zaman Aralıkları — Bakımı Burada Planlayın</span>
-                            </div>
-                            <div class="card-body p-0">
-                                <div class="table-responsive">
-                                    <table class="table table-space table-hover align-middle mb-0">
-                                        <thead>
-                                            <tr>
-                                                <th style="width:40px;">#</th>
-                                                <th>Zaman Aralığı (UTC)</th>
-                                                <th class="text-center">Kayıp Geçiş</th>
-                                                <th class="text-center">Kayıp Temas</th>
-                                                <th class="text-end">Maliyet Puanı</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="maint-best-body"></tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="panel">
-                            <div class="panel-head text-danger">
-                                <span>En Kötü Zaman Aralıkları — Bu Saatlerde Bakım Yapmayın</span>
-                            </div>
-                            <div class="card-body p-0">
-                                <div class="table-responsive">
-                                    <table class="table table-space table-hover align-middle mb-0">
-                                        <thead>
-                                            <tr>
-                                                <th style="width:40px;">#</th>
-                                                <th>Zaman Aralığı (UTC)</th>
-                                                <th class="text-center">Kayıp Geçiş</th>
-                                                <th class="text-center">Kayıp Temas</th>
-                                                <th class="text-end">Maliyet Puanı</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="maint-worst-body"></tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="mt-3">
-                            <button class="fold-toggle mb-2" type="button" data-bs-toggle="collapse"
-                                    data-bs-target="#maint-weights-collapse" aria-expanded="false">
-                                <span>Uydu Ağırlık Detayları</span>
-                                <i class="fas fa-chevron-down chevron"></i>
-                            </button>
-                            <div class="collapse" id="maint-weights-collapse">
-                                <div class="panel">
-                                    <div class="card-body p-0">
-                                        <div class="table-responsive">
-                                            <table class="table table-space table-hover align-middle mb-0 small">
-                                                <thead>
-                                                    <tr>
-                                                        <th>Uydu</th>
-                                                        <th class="text-center">İrtifa</th>
-                                                        <th class="text-center">B* (etkin)</th>
-                                                        <th class="text-center">Tahmini Ömür</th>
-                                                        <th class="text-center">Ağırlık</th>
-                                                        <th class="text-center">B* Kaynağı</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody id="maint-weights-body"></tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                    </div>
-                </div>
-
+                </details>
             </div>
         </div>
 
         <footer class="app-footer">
-            <span>© 2025–2026 ASTM Prototip</span>
+            <span>© 2025-2026 ASTM Prototip</span>
             <span id="app-version"></span>
             <a href="https://github.com/sebnembasak/astm-prototype" target="_blank" rel="noopener">GitHub</a>
             <a href="https://www.linkedin.com/in/sebnembasak1" target="_blank" rel="noopener">Şebnem Başak</a>
@@ -588,7 +332,7 @@
         <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="help-title"></h5>
+                    <h2 class="modal-title" id="help-title"></h2>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
                 </div>
                 <div class="modal-body" id="help-body"></div>
@@ -600,33 +344,33 @@
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header border-secondary">
-                    <h5 class="modal-title">Kaçınma Manevrası</h5>
+                    <h5 class="modal-title">Kaçınma manevrası</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-md-6 border-end border-secondary">
-                            <h6 class="text-info border-bottom border-secondary pb-2">Olay Parametreleri</h6>
-                            <div class="mb-2"><span class="small d-block">Birincil Uydu</span><span id="m-sat1" class="fw-bold"></span></div>
-                            <div class="mb-2"><span class="small d-block">İkincil Uydu</span><span id="m-sat2" class="fw-bold"></span></div>
-                            <div class="mb-2"><span class="small d-block">Zaman (TCA)</span><span id="m-tca" class="text-warning font-mono"></span></div>
-                            <div class="mb-2"><span class="small d-block">Mevcut Mesafe</span><span id="m-miss" class="text-danger fw-bold fs-4"></span></div>
+                            <h6 class="text-info border-bottom border-secondary pb-2">Yakınlaşma</h6>
+                            <div class="mb-2"><span class="small d-block">Birinci uydu</span><span id="m-sat1" class="fw-bold"></span></div>
+                            <div class="mb-2"><span class="small d-block">İkinci uydu</span><span id="m-sat2" class="fw-bold"></span></div>
+                            <div class="mb-2"><span class="small d-block">En yakın geçiş</span><span id="m-tca" class="text-warning font-mono"></span></div>
+                            <div class="mb-2"><span class="small d-block">Tahmini mesafe</span><span id="m-miss" class="text-danger fw-bold fs-4"></span></div>
                         </div>
                         <div class="col-md-6">
-                            <h6 class="text-info border-bottom border-secondary pb-2">Çözüm Hesapla</h6>
-                            <label class="form-label small">Hedef Güvenli Mesafe (km):</label>
+                            <h6 class="text-info border-bottom border-secondary pb-2">Manevra</h6>
+                            <label class="form-label small">Hedef mesafe (km)</label>
                             <input type="number" id="target-miss" class="form-control bg-dark text-white border-secondary mb-3" value="2.0" min="0.1" max="100" step="0.1">
                             <button class="btn btn-warning w-100 py-2" data-action="calculate-maneuver">
-                                Delta-V Hesapla
+                                Manevrayı hesapla
                             </button>
                         </div>
                     </div>
                     <div id="maneuver-result" class="alert bg-dark text-white border-success mt-4 d-none">
                         <div id="res-details" class="d-flex flex-wrap justify-content-between gap-3 text-center mb-3">
-                            <div><div class="small">Ateşleme Zamanı</div><div class="fw-bold text-white font-mono" id="res-burn"></div></div>
-                            <div><div class="small">Delta-V</div><div class="fw-bold text-warning font-mono" id="res-dv"></div><div class="small font-mono" id="res-dv-rtn"></div></div>
-                            <div><div class="small">Yeni Mesafe</div><div class="fw-bold text-success font-mono" id="res-dist"></div></div>
-                            <div><div class="small">Çarpışma Olasılığı</div><div class="fw-bold text-white font-mono" id="res-pc"></div></div>
+                            <div><div class="small">Ateşleme zamanı</div><div class="fw-bold text-white font-mono" id="res-burn"></div></div>
+                            <div><div class="small">Hız değişimi (ΔV)</div><div class="fw-bold text-warning font-mono" id="res-dv"></div><div class="small font-mono" id="res-dv-rtn"></div></div>
+                            <div><div class="small">Yeni mesafe</div><div class="fw-bold text-success font-mono" id="res-dist"></div></div>
+                            <div><div class="small">Çarpışma olasılığı</div><div class="fw-bold text-white font-mono" id="res-pc"></div></div>
                         </div>
                         <div id="res-msg" class="text-center small"></div>
                     </div>
@@ -639,7 +383,7 @@
         <div class="modal-dialog modal-dialog-centered">
             <form class="modal-content" id="apiKeyForm">
                 <div class="modal-header border-secondary">
-                    <h5 class="modal-title">API Anahtarı</h5>
+                    <h5 class="modal-title">API anahtarı</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
