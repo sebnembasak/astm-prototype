@@ -69,10 +69,11 @@ def get_latest_alerts(
         services: ServicesDep,
         event_types: List[str] = Depends(event_types_param),
         min_probability: Optional[float] = Query(None, ge=0, le=1, description="Lowest collision probability."),
+        q: Optional[str] = Query(None, max_length=100, description="Part of a satellite name, or a NORAD id."),
         params: PageParams = Depends(page_params),
 ):
     """Return a page of stored alerts for the requested event types."""
-    items, total = services.conjunction.get_alerts(event_types, params.limit, params.offset, min_probability)
+    items, total = services.conjunction.get_alerts(event_types, params.limit, params.offset, min_probability, q)
     return Page.build(items, total, params)
 
 

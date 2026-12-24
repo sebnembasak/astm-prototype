@@ -7,6 +7,7 @@ from backend.api.dependencies import JobRunnerDep, ServicesDep
 from backend.api.pagination import Page, PageParams, page_params
 from backend.api.router_jobs import STARTS_JOB
 from ingest.tle_fetcher import GroupStatus
+from processing.orbital_elements import OrbitRegime
 from service.errors import SatelliteNotFoundError
 from service.tle_service import TleService
 
@@ -18,6 +19,12 @@ class SatelliteSchema(BaseModel):
     sat_name: str
     epoch: Optional[str]
     source: Optional[str]
+    # Missing when the stored TLE cannot be parsed.
+    regime: Optional[OrbitRegime] = None
+    perigee_km: Optional[float] = None
+    apogee_km: Optional[float] = None
+    inclination_deg: Optional[float] = None
+    period_min: Optional[float] = None
 
 
 class TLEHistoryEntrySchema(BaseModel):
@@ -69,7 +76,7 @@ def search_satellites(
         q: str = Query(..., min_length=2, max_length=100),
         params: PageParams = Depends(page_params),
 ):
-    """Search satellites by name."""
+    """Search satellites by part of the name or by NORAD id."""
     items, total = services.tle.search_satellites(q, params.limit, params.offset)
     return Page.build(items, total, params)
 

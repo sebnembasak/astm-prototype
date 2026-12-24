@@ -1,6 +1,6 @@
 """SGP4 propagation. States are TEME positions in km and velocities in km/s."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Sequence, Tuple
 
 import numpy as np
@@ -8,6 +8,8 @@ from sgp4.api import Satrec, SatrecArray, jday
 
 from processing.errors import InvalidTleError, PropagationError
 from processing.timeutil import as_utc
+
+ORBIT_PATH_POINTS = 181
 
 
 def tle_to_satrec(line1: str, line2: str) -> Satrec:
@@ -73,3 +75,11 @@ def propagate_grid(satrecs: Sequence[Satrec], times_utc: Sequence[datetime]) -> 
         sat_idx, time_idx = np.argwhere(errors)[0]
         raise PropagationError(times_utc[time_idx], errors[sat_idx, time_idx])
     return r, v
+
+
+def orbit_path(satrec: Satrec, time_utc: datetime) -> np.ndarray:
+    """TEME positions (km) at ``ORBIT_PATH_POINTS`` times over one revolution centred on ``time_utc``."""
+    period = timedelta(minutes=2 * np.pi / satrec.no_kozai)
+    times = [time_utc + period * fraction for fraction in np.linspace(-0.5, 0.5, ORBIT_PATH_POINTS)]
+    (positions,), _ = propagate_grid([satrec], times)
+    return positions

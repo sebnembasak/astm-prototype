@@ -2,11 +2,12 @@ import { apiJson } from '../api.js';
 import { downloadCdm, openManeuverModal } from '../encounter_actions.js';
 import { Ephemeris, positionOf } from '../ephemeris.js';
 import {
-    formatDistance, formatOdds, formatProbability, formatUtcDateTime, formatUtcTime, html, PC_ACTION, PC_WATCH,
+    COMPANION_LABELS, formatDistance, formatOdds, formatProbability, formatSpeed, formatUtcDateTime, formatUtcTime,
+    html, PC_ACTION, PC_WATCH,
 } from '../format.js';
-import { onSectionShown } from '../navigation.js';
+import { onSectionShown, showSection } from '../navigation.js';
 import { drawTimeline, timeAt } from '../timeline.js';
-import { showError } from '../ui.js';
+import { probabilityScale, showError } from '../ui.js';
 
 const LISTED_EVENTS = 500;
 const LISTED_ROWS = 60;
@@ -155,40 +156,42 @@ async function select(event) {
     }
 }
 
-/** Position on the scale from 10⁻¹⁰ to 10⁻², in percent. */
-const scalePosition = probability => Math.min(100, Math.max(0, (Math.log10(probability || 1e-10) + 10) / 8 * 100));
+/** Opens the overview with an alert from another page. */
+export function watchEncounter(alert) {
+    showSection('dashboard');
+    select(events.find(({ id }) => id === alert.id) ?? { ...alert, time: Date.parse(alert.tca) });
+}
 
-function probabilityLevel(probability) {
-    if (probability === null) return 'Olasılık hesaplanmadı';
-    return probability >= PC_ACTION ? 'Öncelikli' : probability >= PC_WATCH ? 'İzleniyor' : 'Düşük olasılık';
+function renderRisk(probability) {
+    return html`
+        <div class="odds">${formatOdds(probability)}</div>
+        <p>${probability === null
+            ? 'çarpışma olasılığı hesaplanmadı' : html`tahmini çarpışma olasılığı (${formatProbability(probability)})`}</p>
+        ${probabilityScale(probability)}
+        <div class="scale-labels"><span>düşük</span><span>izlenir</span><span>öncelikli</span></div>`;
 }
 
 function renderEncounter(event, encounter) {
     const probability = event.collision_probability;
     const range = values => values[0] === values[1] ? values[0] : values.join(' / ');
     const pending = '…';
+    const companion = COMPANION_LABELS[event.event_type];
     $('encounter').innerHTML = html`
         <button type="button" class="close-encounter" data-encounter="close" aria-label="Kapat">×</button>
         <h2><i class="first"></i>${event.sat1_name}<br><i class="second"></i>${event.sat2_name}</h2>
-        <div class="odds">${formatOdds(probability)}</div>
-        <p>${probability === null
-            ? 'çarpışma olasılığı hesaplanmadı' : html`tahmini çarpışma olasılığı (${formatProbability(probability)})`}</p>
-        <div class="probability-scale" role="img" aria-label="${probabilityLevel(probability)}">
-            ${probability === null ? '' : html`<i style="left: ${scalePosition(probability)}%"></i>`}
-        </div>
-        <div class="scale-labels"><span>düşük</span><span>izlenir</span><span>öncelikli</span></div>
-        <dl>
+        ${companion ? html`<p>${companion}: birlikte uçan çift, çarpışma riski hesaplanmaz.</p>` : renderRisk(probability)}
+        <dl class="facts">
             <dt>Tahmini mesafe</dt><dd>${formatDistance(event.miss_distance_km)}</dd>
             <dt>Konum belirsizliği (1σ)</dt><dd>${encounter ? `± ${formatDistance(encounter.miss_sigma_km)}` : pending}</dd>
             <dt>En yakın geçiş</dt><dd>${formatUtcTime(event.tca)} UTC</dd>
-            <dt>Bağıl hız</dt><dd>${event.rel_velocity_km_s.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} km/s</dd>
+            <dt>Bağıl hız</dt><dd>${formatSpeed(event.rel_velocity_km_s)}</dd>
             <dt>İrtifa</dt><dd>${encounter ? `${range(encounter.objects.map(o => Math.round(o.altitude_km).toLocaleString('tr-TR')))} km` : pending}</dd>
             <dt>TLE yaşı</dt><dd>${encounter ? `${range(encounter.objects.map(o => Math.round(o.tle_age_days * 24)))} saat` : pending}</dd>
         </dl>
-        <div class="encounter-actions">
+        ${companion ? '' : html`<div class="encounter-actions">
             <button type="button" class="btn btn-primary" data-encounter="maneuver">Manevra hesapla</button>
             <button type="button" class="btn btn-secondary" data-encounter="cdm">CDM indir</button>
-        </div>`;
+        </div>`}`;
 }
 
 function seek(time) {

@@ -23,6 +23,22 @@ class PositionPoint(BaseModel):
     velocity_km_s: List[float]
 
 
+class CurrentOrbit(BaseModel):
+    norad_id: int
+    time: str
+    is_current: bool  # False when the TLE is too old for the present; ``time`` is its epoch then.
+    lat: float
+    lon: float
+    altitude_km: float
+    orbit_km: List[List[float]]
+
+
+@router.get("/current/{norad_id}", response_model=CurrentOrbit)
+def current_orbit(norad_id: int, services: ServicesDep):
+    """One revolution of a satellite in TEME, centred on the position that is also given in geodetic coordinates."""
+    return services.propagation.current_orbit(norad_id)
+
+
 @router.get("/propagate/{norad_id}", response_model=List[PositionPoint])
 def propagate_satellite_path(
         services: ServicesDep,

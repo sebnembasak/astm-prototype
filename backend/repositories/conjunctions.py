@@ -3,14 +3,16 @@
 import sqlite3
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from backend.repositories.satellites import contains_pattern
+
 AlertRow = Tuple[int, int, str, float, float, Optional[float], str, str]
 
-_SELECT_ALERTS = """
-    SELECT a.*, s1.sat_name AS sat1_name, s2.sat_name AS sat2_name
-    FROM conjunction_alerts a
+_ALERTS = """
+    conjunction_alerts a
     JOIN raw_tles s1 ON a.sat1_norad_id = s1.norad_id
     JOIN raw_tles s2 ON a.sat2_norad_id = s2.norad_id
 """
+_SELECT_ALERTS = f"SELECT a.*, s1.sat_name AS sat1_name, s2.sat_name AS sat2_name FROM {_ALERTS}"
 
 
 def replace_alerts(conn: sqlite3.Connection, alerts: Sequence[AlertRow], archived_at: str) -> None:
@@ -40,16 +42,25 @@ def replace_alerts(conn: sqlite3.Connection, alerts: Sequence[AlertRow], archive
 
 def list_alerts(
         conn: sqlite3.Connection, event_types: Sequence[str], limit: int, offset: int,
-        min_probability: Optional[float] = None,
+        min_probability: Optional[float] = None, query: Optional[str] = None,
 ) -> Tuple[List[Dict[str, Any]], int]:
-    """One page of alerts of the given types, most likely collision first, and the total."""
+    """One page of alerts of the given types, most likely collision first, and the total.
+
+    ``query`` keeps the alerts where one object has it in its name or as its NORAD id.
+    """
     condition = f"event_type IN ({','.join('?' * len(event_types))})"
     params: Tuple[Any, ...] = tuple(event_types)
     if min_probability is not None:
         condition += " AND collision_probability >= ?"
         params += (min_probability,)
+    if query:
+        condition += (
+            " AND (s1.sat_name LIKE ? ESCAPE '\\' OR s2.sat_name LIKE ? ESCAPE '\\'"
+            " OR ? IN (CAST(s1.norad_id AS TEXT), CAST(s2.norad_id AS TEXT)))"
+        )
+        params += (contains_pattern(query), contains_pattern(query), query)
 
-    total = conn.execute(f"SELECT COUNT(*) FROM conjunction_alerts WHERE {condition}", params).fetchone()[0]
+    total = conn.execute(f"SELECT COUNT(*) FROM {_ALERTS} WHERE {condition}", params).fetchone()[0]
     rows = conn.execute(
         f"""
         {_SELECT_ALERTS}

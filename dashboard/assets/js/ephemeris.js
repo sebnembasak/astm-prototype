@@ -13,6 +13,7 @@ const FRAMES_KEPT = 20;
 export class Ephemeris {
     #frames = new Map();
     #onError;
+    #isFailing = false;
 
     constructor(onError) {
         this.#onError = onError;
@@ -41,8 +42,12 @@ export class Ephemeris {
 
     #load(index) {
         const frame = { data: null };
-        this.#fetch(index).then(data => { frame.data = data; }, error => {
-            this.#onError(error);
+        this.#fetch(index).then(data => {
+            frame.data = data;
+            this.#isFailing = false;
+        }, error => {
+            if (!this.#isFailing) this.#onError(error);  // Retries stay silent.
+            this.#isFailing = true;
             setTimeout(() => this.#frames.delete(index), RETRY_MS);
         });
         return frame;

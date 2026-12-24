@@ -1,4 +1,4 @@
-import { html } from './format.js';
+import { html, PC_ACTION, PC_WATCH } from './format.js';
 
 export const PAGE_LIMIT = 50;
 /** Primary and secondary object of an encounter. */
@@ -12,6 +12,7 @@ export const SERIES_COLORS = [
     '#d9d3c3',
 ];
 const NOTICE_MS = 10000;
+const SEARCH_DELAY_MS = 250;
 
 export function showLoading(show, text="İşleniyor...") {
     const el = document.getElementById('loadingOverlay');
@@ -75,7 +76,7 @@ export function renderPagination(containerId, page, pages, total, onPage) {
     };
 
     if (pages <= 1) {
-        el.innerHTML = html`<small>${total.toLocaleString()} kayıt</small>`;
+        el.innerHTML = html`<small>${total.toLocaleString('tr-TR')} kayıt</small>`;
         return;
     }
 
@@ -96,6 +97,27 @@ export function renderPagination(containerId, page, pages, total, onPage) {
     buttons.push(pageButton('›', page + 1, page === pages));
 
     el.innerHTML = html`
-        <small>${total.toLocaleString()} kayıt &nbsp;·&nbsp; sayfa ${page} / ${pages}</small>
+        <small>${total.toLocaleString('tr-TR')} kayıt &nbsp;·&nbsp; sayfa ${page} / ${pages}</small>
         <div class="pagination-pages">${buttons}</div>`;
+}
+
+/** Runs `listener` with the trimmed text once the user pauses typing in a search field. */
+export function onSearch(inputId, listener) {
+    let timer = null;
+    document.getElementById(inputId).addEventListener('input', event => {
+        clearTimeout(timer);
+        timer = setTimeout(() => listener(event.target.value.trim()), SEARCH_DELAY_MS);
+    });
+}
+
+export function probabilityLevel(probability) {
+    if (probability === null) return 'Olasılık hesaplanmadı';
+    return probability >= PC_ACTION ? 'Öncelikli' : probability >= PC_WATCH ? 'İzleniyor' : 'Düşük olasılık';
+}
+
+/** Bar from 10⁻¹⁰ to 10⁻² on a log scale, divided at the watch and action levels. */
+export function probabilityScale(probability) {
+    const percent = Math.min(100, Math.max(0, (Math.log10(probability || 1e-10) + 10) / 8 * 100));
+    return html`<div class="probability-scale" role="img" aria-label="${probabilityLevel(probability)}">
+        ${probability === null ? '' : html`<i style="left: ${percent}%"></i>`}</div>`;
 }

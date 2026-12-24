@@ -7,7 +7,16 @@ from sgp4.api import SatrecArray
 from processing.coord_utils import teme_to_geodetic
 from processing.errors import InvalidTleError
 from processing.orbital_elements import MeanElements, OrbitRegime
-from processing.propagator import propagate_catalogue, propagate_grid, tle_to_satrec, utc_dt_to_jd
+from processing.propagator import (
+    orbit_path,
+    propagate,
+    propagate_catalogue,
+    propagate_grid,
+    tle_age_days,
+    tle_to_satrec,
+    utc_dt_to_jd,
+)
+from processing.timeutil import utc_now
 from service.errors import SatelliteNotFoundError
 from service.tle_service import MAX_TLE_AGE, TleService
 
@@ -42,6 +51,34 @@ class PropagationService:
         age_days = np.abs(sum(utc_dt_to_jd(time)) - catalogue.epochs_jd)
         usable = (errors == 0) & (age_days <= MAX_TLE_AGE / timedelta(days=1))
         return np.column_stack([catalogue.norad_ids, catalogue.regimes, r_km, v_km_s])[usable]
+
+    def current_orbit(self, norad_id: int) -> Dict[str, Any]:
+        """One revolution of a satellite around the present, or around its TLE epoch when the TLE is old.
+
+        Raises:
+            SatelliteNotFoundError: If the satellite does not exist.
+            PropagationError: If the satellite cannot be propagated.
+        """
+        satrec = self._tle.get_satrec(norad_id)
+        if not satrec:
+            raise SatelliteNotFoundError(norad_id)
+
+        time = utc_now()
+        age = timedelta(days=tle_age_days(satrec, time))
+        is_current = abs(age) <= MAX_TLE_AGE
+        if not is_current:
+            time -= age
+        r_km, _ = propagate(satrec, time)
+        (lat,), (lon,), (altitude_km,) = teme_to_geodetic(r_km[np.newaxis], [time])
+        return {
+            "norad_id": norad_id,
+            "time": time.isoformat(),
+            "is_current": is_current,
+            "lat": lat,
+            "lon": lon,
+            "altitude_km": altitude_km,
+            "orbit_km": orbit_path(satrec, time).round(1).tolist(),
+        }
 
     def _catalogue(self) -> _Catalogue:
         """Parse the TLEs once per catalogue refresh."""

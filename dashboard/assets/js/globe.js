@@ -11,6 +11,8 @@ const MAX_PIXEL_RATIO = 1.5;
 const FLIGHT_MS = 2200;
 const OVERVIEW_DISTANCE = 4.1;
 const ENCOUNTER_DISTANCE = 3;
+const TUBE_RADIUS = 0.0022;  // Orbit and marker sizes as seen from ENCOUNTER_DISTANCE
+const MARKER_RADIUS = 0.011;
 const NARROW_PX = 800;
 
 /** Regime filters: the server's regime numbers and the camera distance that shows them. */
@@ -22,6 +24,7 @@ export const REGIME_GROUPS = [
 ];
 
 /** TEME kilometres to scene units: Earth radii with y towards the north pole. */
+const middleOf = path => path[(path.length - 1) / 2];
 const toScene = ([x, y, z]) => new THREE.Vector3(x, z, -y).divideScalar(EARTH_RADIUS_KM);
 
 const EARTH_VERTEX = `
@@ -228,11 +231,26 @@ export class Globe {
     showEncounter(objects) {
         this.#setGroup(null);
         this.#setPair(objects);
-        const path = objects[0].orbit_km;
-        const middle = (path.length - 1) / 2;
-        const meeting = toScene(path[middle]).normalize();
-        const side = toScene(path[middle - 12]).cross(meeting).normalize();
-        this.#flyTo(meeting.addScaledVector(side, 0.16), ENCOUNTER_DISTANCE);
+        this.#flyTo(this.#above(objects[0].orbit_km, 0.16), ENCOUNTER_DISTANCE);
+    }
+
+    /** Draws one orbit (TEME km over one revolution) with the satellite at its middle, all of it in view at `time` (ms). */
+    showOrbit(object, time) {
+        const highest = Math.max(...object.orbit_km.map(point => toScene(point).length()));
+        const distance = Math.min(highest * 3.6, this.#controls.maxDistance);
+        this.#setPair([object], distance / ENCOUNTER_DISTANCE);
+        const sun = toScene(sunDirection(time));
+        const [direction] = [0.9, -0.9].map(tilt => this.#above(object.orbit_km, tilt))
+            .sort((a, b) => b.dot(sun) - a.dot(sun));  // From the sunlit side of the orbit
+        if (this.#camera.position.lengthSq()) this.#flyTo(direction, distance);
+        else this.#camera.position.copy(direction.setLength(distance));
+    }
+
+    /** Direction of the middle of a path, moved off the orbital plane by `tilt`. */
+    #above(path, tilt) {
+        const middle = toScene(middleOf(path)).normalize();
+        const normal = toScene(path[(path.length - 1) / 2 - 12]).cross(middle).normalize();
+        return middle.addScaledVector(normal, tilt);
     }
 
     #setGroup(index) {
@@ -240,17 +258,20 @@ export class Globe {
         this.#objects.material.uniforms.only.value = index ?? -1;
     }
 
-    #setPair(objects) {
+    #setPair(objects, scale = 1) {
         this.#orbits.traverse(item => { item.geometry?.dispose(); item.material?.dispose(); });
         this.#orbits.clear();
         this.#pair = objects?.map((object, i) => {
             const color = PAIR_COLORS[i];
             const curve = new THREE.CatmullRomCurve3(object.orbit_km.map(toScene));
             const orbit = new THREE.Mesh(
-                new THREE.TubeGeometry(curve, 400, 0.0022, 6),
+                new THREE.TubeGeometry(curve, 400, TUBE_RADIUS * scale, 6),
                 new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75 }),
             );
-            const marker = new THREE.Mesh(new THREE.SphereGeometry(0.011, 20, 14), new THREE.MeshBasicMaterial({ color }));
+            const marker = new THREE.Mesh(
+                new THREE.SphereGeometry(MARKER_RADIUS * scale, 20, 14), new THREE.MeshBasicMaterial({ color }),
+            );
+            marker.position.copy(toScene(middleOf(object.orbit_km)));
             this.#orbits.add(orbit, marker);
             return { noradId: object.norad_id, marker };
         }) ?? null;
@@ -258,23 +279,27 @@ export class Globe {
         this.#resize();
     }
 
-    /** Draws the catalogue at `time` (ms), inside an interval of the ephemeris. */
-    render(time, interval) {
+    /** Draws the Earth at `time` (ms) and, given an interval of the ephemeris, every object in it. */
+    render(time, interval = null) {
+        if (interval) this.#moveObjects(interval);
+        const [x, y, z] = sunDirection(time);
+        this.#sun.set(x, z, -y);
+        this.#earth.rotation.y = siderealAngle(time);
+        this.#moveCamera();
+        this.#renderer.render(this.#scene, this.#camera);
+    }
+
+    #moveObjects(interval) {
         if (interval.index !== this.#frameIndex || this.#objects.geometry.attributes.group.count !== interval.from.count) {
             this.#uploadInterval(interval);
         }
         const { s, h } = this.#objects.material.uniforms;
         s.value = interval.fraction;
         h.value = interval.stepSeconds;
-        const [x, y, z] = sunDirection(time);
-        this.#sun.set(x, z, -y);
-        this.#earth.rotation.y = siderealAngle(time);
         this.#pair?.forEach(({ noradId, marker }) => {
             const position = positionOf(interval, noradId);
             if (position) marker.position.copy(toScene(position));
         });
-        this.#moveCamera();
-        this.#renderer.render(this.#scene, this.#camera);
     }
 
     #moveCamera() {

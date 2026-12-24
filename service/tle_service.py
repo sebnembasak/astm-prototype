@@ -30,6 +30,22 @@ class CatalogueSatellite(NamedTuple):
     satrec: Satrec
 
 
+def _with_elements(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Add the orbital elements of its TLE to a catalogue row, unless the TLE is invalid."""
+    try:
+        elements = MeanElements.from_satrec(tle_to_satrec(row["line1"], row["line2"]))
+    except InvalidTleError:
+        return row
+    return {
+        **row,
+        "regime": elements.regime,
+        "perigee_km": elements.perigee_km,
+        "apogee_km": elements.apogee_km,
+        "inclination_deg": elements.inclination_deg,
+        "period_min": elements.period_min,
+    }
+
+
 class TleService:
     """Read and refresh access to the TLE catalogue."""
 
@@ -46,9 +62,10 @@ class TleService:
         return self._fetch()
 
     def list_satellites(self, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
-        """Return one page of the catalogue ordered by name, together with the total count."""
+        """Return one page of the catalogue with orbital elements, ordered by name, and the total count."""
         with connection() as conn:
-            return satellites.list_page(conn, limit, offset), satellites.count(conn)
+            rows, total = satellites.list_page(conn, limit, offset), satellites.count(conn)
+        return [_with_elements(row) for row in rows], total
 
     def get_all_tles(self) -> List[Dict[str, Any]]:
         """Return every catalogued TLE without pagination, ordered by NORAD id."""
@@ -115,9 +132,10 @@ class TleService:
             return satellites.revision(conn)
 
     def search_satellites(self, query: str, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
-        """Case-insensitive substring search on satellite names."""
+        """Search by part of the name or by NORAD id; same rows as ``list_satellites``."""
         with connection() as conn:
-            return satellites.search(conn, query, limit, offset)
+            rows, total = satellites.search(conn, query, limit, offset)
+        return [_with_elements(row) for row in rows], total
 
     def get_satellite(self, norad_id: int) -> Optional[Dict[str, Any]]:
         """Return the catalogue row for ``norad_id``, or ``None``."""

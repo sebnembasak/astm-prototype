@@ -86,32 +86,32 @@
             <div class="page-head">
                 <h1>Katalog</h1>
                 <button type="button" class="help-button" data-help="satellites">Bu sayfa nasıl çalışır?</button>
-                <div class="page-actions"></div>
             </div>
-            <div class="panel">
-                <div class="card-body">
-                    <div class="input-group mb-4">
-                        <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fas fa-search"></i></span>
-                        <input type="text" id="sat-list-search" class="form-control bg-dark text-white border-secondary" placeholder="Uydu Ara (Örn: TURKSAT)...">
-                        <button class="btn btn-primary" data-action="search-satellites">Bul</button>
-                    </div>
+            <div class="catalogue">
+                <div>
+                    <input type="search" id="sat-list-search" class="form-control search-field" placeholder="Uydu adı ya da NORAD numarası" aria-label="Uydu ara">
                     <div class="table-responsive">
-                        <table class="table table-space table-hover">
+                        <table class="table table-space table-hover data-table">
                             <thead>
                                 <tr>
-                                    <th title="Küresel benzersiz takip numarası" data-bs-toggle="tooltip">NORAD ID</th>
-                                    <th>Uydu Adı</th>
-                                    <th title="Hangi Celestrak grubundan geldiği" data-bs-toggle="tooltip">Kaynak</th>
-                                    <th>İşlem</th>
+                                    <th>Uydu</th>
+                                    <th class="number">NORAD</th>
+                                    <th>Yörünge</th>
+                                    <th class="number">İrtifa</th>
+                                    <th class="number">Eğim</th>
+                                    <th class="number">Bir tur</th>
+                                    <th class="number">TLE yaşı</th>
                                 </tr>
                             </thead>
-                            <tbody id="sat-table-body">
-                                <tr><td colspan="4" class="text-center">Yükleniyor...</td></tr>
-                            </tbody>
+                            <tbody id="sat-table-body"></tbody>
                         </table>
-                        <div id="sat-pagination"></div>
                     </div>
+                    <div id="sat-pagination"></div>
                 </div>
+                <aside class="catalogue-detail">
+                    <div id="sat-globe"></div>
+                    <div id="sat-detail"></div>
+                </aside>
             </div>
         </div>
 
@@ -119,39 +119,37 @@
             <div class="page-head">
                 <h1>Yakınlaşmalar</h1>
                 <button type="button" class="help-button" data-help="conjunctions">Bu sayfa nasıl çalışır?</button>
-                <div class="page-actions"><div class="btn-group" role="group">
-                    <input type="radio" class="btn-check" name="alertType" id="btnRadioCollision" autocomplete="off" checked data-alert-type="COLLISION">
-                    <label class="btn btn-secondary" for="btnRadioCollision">Riskler</label>
-                    <input type="radio" class="btn-check" name="alertType" id="btnRadioFormation" autocomplete="off" data-alert-type="FORMATION">
-                    <label class="btn btn-secondary" for="btnRadioFormation">Formasyon</label>
-                    <input type="radio" class="btn-check" name="alertType" id="btnRadioDocking" autocomplete="off" data-alert-type="DOCKING">
-                    <label class="btn btn-secondary" for="btnRadioDocking">Kenetlenme</label>
-                </div>
-                <button type="button" class="btn btn-secondary" data-action="reload-alerts">Yenile</button></div>
+                <span id="conj-screened-at" class="page-note"></span>
             </div>
-            <div id="conj-card" class="panel border-danger border-opacity-25">
-                <div class="panel-head text-danger" id="conj-header-text">
-                    <span>Kritik Yakınlaşmalar</span>
+            <div id="conj-filters" class="filter-bar">
+                <div class="segments" role="radiogroup" aria-label="Yakınlaşma türü">
+                    <label><input type="radio" name="types" value="COLLISION" checked>Çarpışma riski</label>
+                    <label><input type="radio" name="types" value="FORMATION,GEO_NEIGHBOR">Formasyon</label>
+                    <label><input type="radio" name="types" value="DOCKING">Kenetlenme</label>
                 </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-space table-hover align-middle mb-0">
-                            <thead>
-                                <tr>
-                                    <th title="Varsayılan TLE hatasına göre tahmini çarpışma olasılığı" data-bs-toggle="tooltip" class="text-capitalize">Pc</th>
-                                    <th>Birincil</th>
-                                    <th>İkincil</th>
-                                    <th title="Time of Closest Approach — en yakın geçiş zamanı" data-bs-toggle="tooltip">TCA (UTC)</th>
-                                    <th title="Tahmini en kısa mesafe" data-bs-toggle="tooltip">Mesafe</th>
-                                    <th>Aksiyonlar</th>
-                                </tr>
-                            </thead>
-                            <tbody id="conj-table-body"></tbody>
-                        </table>
-                        <div id="conj-pagination"></div>
-                    </div>
+                <div class="segments" id="conj-levels" role="radiogroup" aria-label="Olasılık düzeyi">
+                    <label><input type="radio" name="level" value="all" checked>Tümü</label>
+                    <label><input type="radio" name="level" value="watched">10<sup>-7</sup> ve üstü</label>
+                    <label><input type="radio" name="level" value="priority">Öncelikli</label>
                 </div>
+                <input type="search" id="conj-search" class="form-control search-field" placeholder="Uydu adı ya da NORAD numarası" aria-label="Yakınlaşmalarda uydu ara">
             </div>
+            <div class="table-responsive">
+                <table class="table table-space table-hover data-table">
+                    <thead>
+                        <tr>
+                            <th id="conj-first-column">Çarpışma olasılığı</th>
+                            <th>Nesneler</th>
+                            <th class="number">En yakın geçiş (UTC)</th>
+                            <th class="number">Mesafe</th>
+                            <th class="number">Bağıl hız</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="conj-table-body"></tbody>
+                </table>
+            </div>
+            <div id="conj-pagination"></div>
         </div>
 
         <div id="map-view" class="content-section d-none">

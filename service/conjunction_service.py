@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -11,7 +11,7 @@ from processing.cdm import CdmObject, format_cdm, message_id
 from processing.collision_probability import COMBINED_RADIUS_KM, miss_distance_sigma, tle_position_covariance
 from processing.conjunction import MONITORING_THRESHOLD_KM, Conjunction, assess_pair
 from processing.coord_utils import teme_to_geodetic
-from processing.propagator import propagate, propagate_grid, tle_age_days, tle_to_satrec
+from processing.propagator import orbit_path, propagate, tle_age_days, tle_to_satrec
 from processing.pruner import find_candidates
 from processing.timeutil import parse_utc, utc_now
 from service.errors import AlertNotFoundError, OutdatedAlertError, StaleCatalogueError
@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 
 # The stored TCA has microsecond precision, which is centimetres of relative motion.
 MISS_TOLERANCE_KM = 0.001
-ORBIT_PATH_POINTS = 181
 ALWAYS_SAVED_EVENT_TYPES = frozenset({"DOCKING", "FORMATION", "GEO_NEIGHBOR"})
 
 
@@ -119,10 +118,11 @@ class ConjunctionService:
 
     def get_alerts(
             self, event_types: Sequence[str], limit: int, offset: int, min_probability: Optional[float] = None,
+            query: Optional[str] = None,
     ) -> Tuple[List[Dict[str, Any]], int]:
         """Return one page of alerts of the given event types, most likely collision first."""
         with connection() as conn:
-            return conjunctions.list_alerts(conn, event_types, limit, offset, min_probability)
+            return conjunctions.list_alerts(conn, event_types, limit, offset, min_probability, query)
 
     def export_cdm(self, alert_id: int) -> Tuple[str, str]:
         """Write a stored alert as a CCSDS Conjunction Data Message.
@@ -162,19 +162,11 @@ class ConjunctionService:
                     "name": item.name,
                     "altitude_km": float(altitude_km),
                     "tle_age_days": abs(age),
-                    "orbit_km": self._orbit_path(satrec, tca),
+                    "orbit_km": orbit_path(satrec, tca).round(1).tolist(),
                 }
                 for item, satrec, age, (altitude_km,) in zip(objects, satrecs, ages, altitudes_km)
             ],
         }
-
-    @staticmethod
-    def _orbit_path(satrec: Satrec, time: datetime) -> List[List[float]]:
-        """TEME positions (km) over one revolution centred on ``time``."""
-        period = timedelta(minutes=2 * np.pi / satrec.no_kozai)
-        times = [time + period * (i / (ORBIT_PATH_POINTS - 1) - 0.5) for i in range(ORBIT_PATH_POINTS)]
-        (positions,), _ = propagate_grid([satrec], times)
-        return positions.round(1).tolist()
 
     def _reproduce(self, alert_id: int) -> Tuple[Dict[str, Any], datetime, List[CdmObject], List[Satrec]]:
         """Load an alert and recompute both states at its closest approach.

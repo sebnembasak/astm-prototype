@@ -33,7 +33,7 @@ const PAGES = {
         title: 'Yakınlaşmalar',
         purpose: [
             'Önümüzdeki iki saatte birbirine yaklaşacak nesne çiftlerini çarpışma olasılığına göre sıralar.',
-            'Her satırdan yakınlaşmayı haritada izleyebilir, kaçınma manevrası hesaplayabilir ve uyarıyı CDM dosyası olarak indirebilirsiniz.',
+            'Her satırdan yakınlaşmayı kürede izleyebilir, kaçınma manevrası hesaplayabilir ve uyarıyı CDM dosyası olarak indirebilirsiniz.',
         ],
         method: [
             'TLE\'si en fazla 3 günlük nesneler iki saat boyunca birbirine karşı taranır. Her çift, en yakın olduğu anla bir kez listelenir.',
@@ -41,9 +41,9 @@ const PAGES = {
             'Çok yavaş yaklaşan çiftler ayrı sekmelerdedir, çünkü bunlar çoğunlukla bilerek birlikte uçan uydulardır.',
         ],
         terms: [
-            ['Pc', 'Çarpışma olasılığı. Kırmızı 10⁻⁴ ve üstü, sarı izlenmesi gereken, yeşil 10⁻⁷ altı.'],
-            ['TCA', 'En yakın geçiş anı (Time of Closest Approach), UTC.'],
-            ['Mesafe', 'TCA anında iki nesne arasındaki tahmini uzaklık.'],
+            ['Çarpışma olasılığı', '1 / 530 yazıyorsa aynı koşullar 530 kez tekrarlandığında ortalama bir çarpışma beklenir. 10⁻⁴ (on binde bir) ve üstü "öncelikli" sayılır.'],
+            ['En yakın geçiş', 'İki nesnenin birbirine en çok yaklaştığı an, UTC. İngilizce kısaltması TCA.'],
+            ['Mesafe', 'En yakın geçiş anında iki nesne arasındaki tahmini uzaklık.'],
             ['CDM', 'Yakınlaşma uyarılarının kurumlar arasında paylaşıldığı standart dosya (CCSDS 508.0-B-1).'],
             ['Kenetlenme', 'Mesafe 5 km\'den, bağıl hız 100 m/s\'den az: kenetli modüller ve randevular.'],
             ['Formasyon', 'Mesafe 5–15 km, bağıl hız 100 m/s\'den az: aynı yörüngede birlikte uçan uydular.'],
@@ -57,8 +57,8 @@ const PAGES = {
     satellites: {
         title: 'Katalog',
         purpose: [
-            'Sistemdeki bütün nesneleri listeler ve ada göre arar.',
-            '"İncele" düğmesi nesnenin yörüngesini haritada açar.',
+            'Sistemdeki bütün nesneleri yörüngeleriyle listeler. Ada ya da NORAD numarasına göre aranabilir.',
+            'Bir satır seçildiğinde nesnenin bir turluk yörüngesi kürede çizilir. Oradan haritaya ya da nesnenin yakınlaşmalarına geçebilirsiniz.',
         ],
         method: [
             'Yörünge verileri CelesTrak\'ın herkese açık TLE gruplarından indirilir ve NORAD numarasına göre birleştirilir.',
@@ -67,10 +67,13 @@ const PAGES = {
         terms: [
             ['NORAD ID', 'Her uzay nesnesine verilen benzersiz numara. Aynı adı taşıyan birden fazla nesne olabilir, bu yüzden kimlik numaradır.'],
             ['TLE', 'Bir nesnenin yörüngesini iki satırda anlatan standart veri (Two-Line Element set).'],
+            ['İrtifa', 'Yörüngenin en alçak ve en yüksek noktası, km. Ekvator yarıçapına göre ölçülür.'],
+            ['Eğim', 'Yörünge düzleminin ekvatorla yaptığı açı.'],
             ['Kaynak', 'Nesnenin indirildiği CelesTrak grubu.'],
         ],
         limits: [
             'Katalog ağırlıkla aktif uydulardan oluşur; izlenen enkazın küçük bir bölümünü içerir.',
+            'TLE\'si 3 günden eski nesneler bugünkü yerlerinde değil, TLE\'nin ölçüldüğü andaki yerlerinde gösterilir.',
             'Veri, son güncelleme anına aittir. Güncel sonuç için önce "TLE güncelle" düğmesini kullanın.',
         ],
     },

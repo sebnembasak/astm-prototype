@@ -1,112 +1,76 @@
 import { apiJson } from '../api.js';
 import { downloadCdm, openManeuverModal } from '../encounter_actions.js';
-import { formatProbability, formatUtcDateTime, html, PC_ACTION, PC_WATCH } from '../format.js';
+import {
+    COMPANION_LABELS, formatDistance, formatOdds, formatProbability, formatSpeed, formatUtcDateTime, formatUtcTime,
+    html, PC_ACTION, PC_WATCH,
+} from '../format.js';
 import { registerJob, startJob } from '../jobs.js';
-import { onSectionShown } from '../navigation.js';
-import { PAGE_LIMIT, renderPagination, showTableMessage } from '../ui.js';
-import { loadDashboardStats } from './dashboard.js';
-import { visualizeConjunction } from './map.js';
+import { onSectionShown, showSection } from '../navigation.js';
+import { onSearch, PAGE_LIMIT, probabilityScale, renderPagination, showTableMessage } from '../ui.js';
+import { loadDashboardStats, watchEncounter } from './dashboard.js';
 
-let alertCurrentPage = 1;
-let currentAlertType = "COLLISION";
+const TABLE = 'conj-table-body';
+const LEVELS = { all: null, watched: PC_WATCH, priority: PC_ACTION };
 
-const ALERT_TABS = {
-    COLLISION: { color: 'danger', icon: 'fa-exclamation-triangle', title: 'Kritik Yakınlaşmalar' },
-    FORMATION: { color: 'warning', icon: 'fa-circle-nodes', title: 'Formasyon Uçuşu — Eş Yörüngeli Nesneler' },
-    DOCKING: { color: 'info', icon: 'fa-link', title: 'Tespit Edilen Kenetlenme' },
-};
+const filters = { types: 'COLLISION', level: 'all', query: '' };
+let currentPage = 1;
+let latestRequest = 0;
+let alerts = [];
 
-export function switchAlertType(type) {
-    alertCurrentPage = 1;
-    currentAlertType = type;
-    const { color, icon, title } = ALERT_TABS[type];
-    const header = document.getElementById('conj-header-text');
-    document.getElementById('conj-card').className = `panel border-${color} border-opacity-25`;
-    header.className = `panel-head text-${color}`;
-    header.innerHTML = html`<span><i class="fas ${icon} me-2"></i>${title}</span>`;
-    loadAlerts();
+async function loadAlerts(page = currentPage) {
+    currentPage = page;
+    const request = ++latestRequest;
+    const params = new URLSearchParams({ limit: PAGE_LIMIT, page, type: filters.types });
+    const isRisk = filters.types === 'COLLISION';
+    if (filters.query) params.set('q', filters.query);
+    if (isRisk && LEVELS[filters.level]) params.set('min_probability', LEVELS[filters.level]);
+
+    document.getElementById('conj-levels').hidden = !isRisk;
+    document.getElementById('conj-first-column').textContent = isRisk ? 'Çarpışma olasılığı' : 'Tür';
+    try {
+        const data = await apiJson(`/conjunctions/alerts?${params}`);
+        if (request !== latestRequest) return;
+        alerts = data.items;
+        renderPagination('conj-pagination', data.page, data.pages, data.total, loadAlerts);
+        document.getElementById('conj-screened-at').textContent = alerts.length
+            ? `Son tarama: ${formatUtcDateTime(alerts[0].created_at)} UTC` : '';
+        if (alerts.length) document.getElementById(TABLE).innerHTML = html`${alerts.map(renderRow)}`;
+        else showTableMessage(TABLE, filters.query ? `"${filters.query}" için kayıt bulunamadı.` : 'Bu türde kayıt yok.');
+    } catch (e) {
+        if (request === latestRequest) showTableMessage(TABLE, 'Yakınlaşmalar yüklenemedi', e);
+    }
 }
 
-export async function loadAlerts(page = alertCurrentPage) {
-    alertCurrentPage = page;
-    try {
-        // The formation tab lists both FORMATION and GEO_NEIGHBOR events.
-        const fetchType = currentAlertType === 'FORMATION'
-            ? 'FORMATION,GEO_NEIGHBOR'
-            : currentAlertType;
-        const resp = await apiJson(`/conjunctions/alerts?limit=${PAGE_LIMIT}&page=${page}&type=${encodeURIComponent(fetchType)}`);
-        const data = resp.items;
-        renderPagination('conj-pagination', resp.page, resp.pages, resp.total,
-            function(p) { loadAlerts(p); });
-        const tbody = document.getElementById('conj-table-body');
-        tbody.innerHTML = "";
+function renderRow(alert, index) {
+    const isRisk = alert.event_type === 'COLLISION';
+    const probability = alert.collision_probability;
+    const action = (name, label) =>
+        html`<button type="button" class="btn btn-sm btn-secondary" data-row-action="${name}">${label}</button>`;
+    return html`
+        <tr data-index="${index}">
+            <td>${isRisk ? html`
+                <div class="probability-cell">
+                    <b class="${probability >= PC_ACTION ? 'priority' : ''}">${formatOdds(probability)}</b>
+                    <small>${formatProbability(probability)}</small>
+                    ${probabilityScale(probability)}
+                </div>` : COMPANION_LABELS[alert.event_type]}</td>
+            <td class="pair">${alert.sat1_name} <small>${alert.sat1_norad_id}</small><br>${alert.sat2_name} <small>${alert.sat2_norad_id}</small></td>
+            <td class="number">${formatUtcTime(alert.tca)}</td>
+            <td class="number">${formatDistance(alert.miss_distance_km)}</td>
+            <td class="number">${formatSpeed(alert.rel_velocity_km_s)}</td>
+            <td><div class="row-actions">
+                ${action('watch', 'Kürede izle')}
+                ${isRisk ? html`${action('maneuver', 'Manevra')}${action('cdm', 'CDM')}` : ''}
+            </div></td>
+        </tr>`;
+}
 
-        if (!data || data.length === 0) {
-            showTableMessage('conj-table-body', 'Bu kategoride kayıt bulunamadı.');
-            return;
-        }
-
-        const viewButton = (i, style, label) =>
-            html`<button class="btn btn-sm ${style}" data-action="view" data-index="${i}"><i class="fas fa-eye${label ? html` me-1` : ''}"></i>${label}</button>`;
-
-        tbody.innerHTML = html`${data.map((a, i) => {
-            let badge, distClass, actionButtons;
-
-            if (a.event_type === 'DOCKING') {
-                badge = html`<span class="badge bg-info text-dark">KENETLENME</span>`;
-                distClass = 'text-info';
-                actionButtons = viewButton(i, 'btn-outline-info', ' İzle');
-            } else if (a.event_type === 'GEO_NEIGHBOR') {
-                badge = html`<span class="badge badge-geo">GEO KOMŞU</span>`;
-                distClass = 'text-secondary';
-                actionButtons = viewButton(i, 'btn-outline-secondary', ' İzle');
-            } else if (a.event_type === 'FORMATION') {
-                badge = html`<span class="badge bg-warning text-dark">FORMASYON</span>`;
-                distClass = 'text-warning';
-                actionButtons = viewButton(i, 'btn-outline-warning', ' İzle');
-            } else {
-                const pc = a.collision_probability;
-                const bc = pc === null ? 'bg-secondary'
-                    : pc >= PC_ACTION ? 'bg-danger'
-                    : pc >= PC_WATCH ? 'bg-warning text-dark' : 'bg-success';
-                badge = html`<span class="badge fs-6 fw-normal ${bc}">${formatProbability(pc)}</span>`;
-                distClass = 'text-danger';
-                actionButtons = html`<div class="btn-group">
-                        ${viewButton(i, 'btn-outline-info', '')}
-                        <button class="btn btn-sm btn-outline-warning" data-action="maneuver" data-index="${i}"><i class="fas fa-tools"></i></button>
-                        <button class="btn btn-sm btn-outline-light" data-action="cdm" data-index="${i}" title="CDM dosyasını indir"><i class="fas fa-file-download"></i></button>
-                   </div>`;
-            }
-
-            return html`
-                <tr>
-                    <td>${badge}</td>
-                    <td>
-                        <div class="fw-bold">${a.sat1_name}</div>
-                        <div class="small font-mono">${a.sat1_norad_id}</div>
-                    </td>
-                    <td>
-                        <div class="fw-bold">${a.sat2_name}</div>
-                        <div class="small font-mono">${a.sat2_norad_id}</div>
-                    </td>
-                    <td class="font-mono small">${formatUtcDateTime(a.tca)}</td>
-                    <td class="fw-bold ${distClass} font-mono">${a.miss_distance_km.toFixed(4)} km</td>
-                    <td>${actionButtons}</td>
-                </tr>
-            `;
-        })}`;
-
-        tbody.onclick = event => {
-            const button = event.target.closest('button[data-action]');
-            if (!button) return;
-            const a = data[Number(button.dataset.index)];
-            if (button.dataset.action === 'maneuver') openManeuverModal(a);
-            else if (button.dataset.action === 'cdm') downloadCdm(a.id);
-            else visualizeConjunction(a.sat1_norad_id, a.sat1_name, a.sat2_norad_id, a.sat2_name, a.tca);
-        };
-    } catch (e) {
-        showTableMessage('conj-table-body', 'Yakınlaşmalar yüklenemedi', e);
-    }
+/** Opens the page with the encounters of one satellite. */
+export function showEncountersOf(noradId) {
+    document.getElementById('conj-search').value = noradId;
+    filters.query = String(noradId);
+    currentPage = 1;
+    showSection('conjunctions');
 }
 
 export function runScreening() {
@@ -116,7 +80,7 @@ export function runScreening() {
 registerJob('conjunction-screening', {
     label: 'Çarpışma taraması',
     done: result => {
-        loadAlerts();
+        loadAlerts(1);
         loadDashboardStats();
         const skipped = result.stale_objects
             ? ` TLE'si 3 günden eski ${result.stale_objects} nesne atlandı.` : '';
@@ -124,4 +88,21 @@ registerJob('conjunction-screening', {
     },
 });
 
+document.getElementById('conj-filters').addEventListener('change', ({ target }) => {
+    if (!(target.name in filters)) return;
+    filters[target.name] = target.value;
+    loadAlerts(1);
+});
+onSearch('conj-search', query => {
+    filters.query = query;
+    loadAlerts(1);
+});
+document.getElementById(TABLE).addEventListener('click', event => {
+    const action = event.target.closest('[data-row-action]')?.dataset.rowAction;
+    if (!action) return;
+    const alert = alerts[Number(event.target.closest('tr').dataset.index)];
+    if (action === 'watch') watchEncounter(alert);
+    else if (action === 'maneuver') openManeuverModal(alert);
+    else downloadCdm(alert.id);
+});
 onSectionShown('conjunctions', () => loadAlerts());

@@ -14,24 +14,27 @@ def revision(conn: sqlite3.Connection) -> Tuple[int, Optional[str]]:
     return tuple(conn.execute("SELECT COUNT(*), MAX(fetched_at) FROM raw_tles").fetchone())
 
 
+def contains_pattern(text: str) -> str:
+    """LIKE pattern (with ``\\`` as escape character) that matches values containing ``text``."""
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
 def list_page(conn: sqlite3.Connection, limit: int, offset: int) -> List[Dict[str, Any]]:
     rows = conn.execute(
-        "SELECT norad_id, sat_name, epoch, source FROM raw_tles ORDER BY sat_name, norad_id LIMIT ? OFFSET ?",
+        "SELECT * FROM raw_tles ORDER BY sat_name, norad_id LIMIT ? OFFSET ?",
         (limit, offset),
     )
     return [dict(row) for row in rows]
 
 
 def search(conn: sqlite3.Connection, query: str, limit: int, offset: int) -> Tuple[List[Dict[str, Any]], int]:
-    """Case-insensitive substring search on names; returns one page and the total."""
-    pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-    total = conn.execute(
-        "SELECT COUNT(*) FROM raw_tles WHERE sat_name LIKE ? ESCAPE '\\'", (pattern,)
-    ).fetchone()[0]
+    """Entries whose name contains ``query`` or whose NORAD id equals it; returns one page and the total."""
+    condition = "sat_name LIKE ? ESCAPE '\\' OR CAST(norad_id AS TEXT) = ?"
+    params = (contains_pattern(query), query)
+    total = conn.execute(f"SELECT COUNT(*) FROM raw_tles WHERE {condition}", params).fetchone()[0]
     rows = conn.execute(
-        "SELECT norad_id, sat_name, epoch, source FROM raw_tles WHERE sat_name LIKE ? ESCAPE '\\' "
-        "ORDER BY sat_name, norad_id LIMIT ? OFFSET ?",
-        (pattern, limit, offset),
+        f"SELECT * FROM raw_tles WHERE {condition} ORDER BY sat_name, norad_id LIMIT ? OFFSET ?",
+        (*params, limit, offset),
     )
     return [dict(row) for row in rows], total
 

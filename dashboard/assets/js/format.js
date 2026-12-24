@@ -1,6 +1,8 @@
 // Collision probabilities at which operators usually act on, or keep watching, an encounter.
 export const PC_ACTION = 1e-4;
 export const PC_WATCH = 1e-7;
+/** Pairs that fly together on purpose; no collision probability is computed for them. */
+export const COMPANION_LABELS = { DOCKING: 'Kenetlenme', FORMATION: 'Formasyon', GEO_NEIGHBOR: 'GEO komşu' };
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 /** Escapes a value for HTML text or a quoted attribute; null and undefined become ''. */
@@ -46,6 +48,13 @@ export function formatDistance(km) {
     return km < 1
         ? `${Math.round(km * 1000)} m`
         : `${km.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km`;
+}
+
+/** Speed in km/s, or in m/s below 0.1 km/s. */
+export function formatSpeed(kmPerSecond) {
+    return kmPerSecond < 0.1
+        ? `${(kmPerSecond * 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} m/s`
+        : `${kmPerSecond.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} km/s`;
 }
 
 /** Timestamps are shown in UTC everywhere; the caller labels them as such. */

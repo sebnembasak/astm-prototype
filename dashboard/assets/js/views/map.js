@@ -2,7 +2,7 @@ import { apiJson } from '../api.js';
 import { createMap } from '../base_map.js';
 import { formatUtcTime, html } from '../format.js';
 import { onSectionShown, showSection } from '../navigation.js';
-import { PAIR_COLORS, SERIES_COLORS, showError, showLoading, showNotice } from '../ui.js';
+import { SERIES_COLORS, showError, showLoading, showNotice } from '../ui.js';
 
 const PATH_RETRY_MS = 30000;
 
@@ -304,51 +304,6 @@ function showSatDetails(id) {
     document.getElementById('detail-name').style.color = sat.color;
     document.getElementById('detail-id').innerText = sat.meta.norad_id;
     document.getElementById('detail-tle').innerText = `${sat.meta.line1}\n${sat.meta.line2}`;
-}
-
-export async function visualizeConjunction(sat1Id, sat1Name, sat2Id, sat2Name, tcaStr) {
-    showSection('map-view');
-
-    clearMap();
-    showLoading(true, "Çarpışma Senaryosu Oluşturuluyor...");
-
-    try {
-        await addSatelliteToMap(sat1Id, sat1Name, PAIR_COLORS[0]);
-        await addSatelliteToMap(sat2Id, sat2Name, PAIR_COLORS[1]);
-        if (!activeLayers[sat1Id] || !activeLayers[sat2Id]) return;  // The failure is already shown.
-        const tcaTime = new Date(tcaStr).getTime();
-
-        const sat1Data = activeLayers[sat1Id].pathData;
-        let closestPoint = null;
-        let minDiff = Infinity;
-
-        sat1Data.forEach(p => {
-            const pTime = new Date(p.time).getTime();
-            const diff = Math.abs(pTime - tcaTime);
-            if(diff < minDiff) {
-                minDiff = diff;
-                closestPoint = p;
-            }
-        });
-
-        if(closestPoint) {
-            const dangerIcon = L.divIcon({
-                className: 'pulsating-marker',
-                iconSize: [20, 20]
-            });
-
-            L.marker([closestPoint.lat, closestPoint.lon], {icon: dangerIcon}).addTo(map)
-                .bindPopup(`<strong class="text-danger">En yakın geçiş</strong><br>TCA: ${formatUtcTime(tcaStr)} UTC`)
-                .openPopup();
-
-            map.setView([closestPoint.lat, closestPoint.lon], 4);
-        }
-
-    } catch (e) {
-        showError('Yakınlaşma haritada gösterilemedi', e);
-    } finally {
-        showLoading(false);
-    }
 }
 
 export function goToMapWithSat(id, name) {
