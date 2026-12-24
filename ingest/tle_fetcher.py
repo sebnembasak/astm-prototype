@@ -1,4 +1,4 @@
-"""Celestrak TLE ingestion with request throttling and record validation.
+"""Celestrak ingestion with request throttling.
 
 Run as a module to refresh the catalogue from the command line::
 
@@ -7,10 +7,10 @@ Run as a module to refresh the catalogue from the command line::
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from email.utils import format_datetime
 from enum import Enum
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import Dict, List, Mapping, Optional
 
 import httpx
 
@@ -18,18 +18,21 @@ from backend import __version__
 from backend.logging_config import configure_logging
 from backend.models.db import connection, init_db
 from backend.repositories import fetch_log, satellites
+from ingest.gp_csv import TleRecord, decode_catalogue_number, parse_gp_csv, tle_epoch
 from processing.timeutil import parse_utc, utc_now
 
 logger = logging.getLogger(__name__)
 
 USER_AGENT = f"ASTM-Prototype/{__version__} (+https://github.com/sebnembasak/astm-prototype)"
 REQUEST_TIMEOUT_S = 20.0
+MAX_ERROR_LENGTH = 200
 # Celestrak publishes new GP data every two hours and blocks clients that poll faster.
 MIN_FETCH_INTERVAL = timedelta(hours=2)
 RETRY_AFTER_FAILURE = timedelta(minutes=15)
-TLE_LINE_LENGTH = 69
+# Part of Celestrak's 403 answer when the client already downloaded the current data.
+UP_TO_DATE_NOTICE = "has not updated since your last successful download"
 
-CELESTRAK_GP_URL = "https://celestrak.org/NORAD/elements/gp.php?GROUP={group}&FORMAT=tle"
+CELESTRAK_GP_URL = "https://celestrak.org/NORAD/elements/gp.php?GROUP={group}&FORMAT=csv"
 
 CELESTRAK_GROUPS = {
     group: CELESTRAK_GP_URL.format(group=group)
@@ -46,14 +49,18 @@ CELESTRAK_GROUPS = {
     )
 }
 
-TleRecord = Tuple[str, str, str]
-
 
 class GroupStatus(str, Enum):
     FETCHED = "fetched"
     NOT_MODIFIED = "not_modified"
     SKIPPED = "skipped"
     FAILED = "failed"
+    # Celestrak answered but declined; asking again soon can get the address blocked.
+    REFUSED = "refused"
+
+    @property
+    def is_failure(self) -> bool:
+        return self in (GroupStatus.FAILED, GroupStatus.REFUSED)
 
 
 @dataclass
@@ -80,7 +87,7 @@ class IngestReport:
 
     @property
     def all_failed(self) -> bool:
-        return bool(self.groups) and all(g.status is GroupStatus.FAILED for g in self.groups)
+        return bool(self.groups) and all(g.status.is_failure for g in self.groups)
 
 
 class TleIngestError(RuntimeError):
@@ -90,70 +97,6 @@ class TleIngestError(RuntimeError):
         self.failures = "; ".join(f"{g.group}: {g.error}" for g in report.groups)
         super().__init__(f"No Celestrak group could be fetched ({self.failures})")
         self.report = report
-
-
-def tle_checksum_valid(line: str) -> bool:
-    """Check the modulo-10 checksum in column 69 of a TLE line."""
-    if len(line) != TLE_LINE_LENGTH or not line[-1].isdigit():
-        return False
-    total = sum(int(c) if c.isdigit() else 1 if c == "-" else 0 for c in line[:-1])
-    return total % 10 == int(line[-1])
-
-
-def parse_epoch(line1: str) -> Optional[str]:
-    """ISO-8601 UTC epoch of a TLE line 1, or ``None`` if it cannot be parsed."""
-    try:
-        yy = int(line1[18:20])
-        day_of_year = float(line1[20:32])
-    except ValueError:
-        return None
-    year = 2000 + yy if yy < 57 else 1900 + yy
-    return (datetime(year, 1, 1, tzinfo=timezone.utc) + timedelta(days=day_of_year - 1)).isoformat()
-
-
-def validate_tle(line1: str, line2: str) -> Optional[str]:
-    """Return why a TLE pair is invalid, or ``None`` if it is well formed."""
-    if not (line1.startswith("1 ") and line2.startswith("2 ")):
-        return "unexpected line numbers"
-    if len(line1) != TLE_LINE_LENGTH or len(line2) != TLE_LINE_LENGTH:
-        return "unexpected line length"
-    if not (tle_checksum_valid(line1) and tle_checksum_valid(line2)):
-        return "checksum mismatch"
-    if line1[2:7] != line2[2:7] or not line1[2:7].strip().isdigit():
-        return "catalogue number mismatch"
-    if parse_epoch(line1) is None:
-        return "unparseable epoch"
-    return None
-
-
-def parse_tle_text(text: str) -> Tuple[List[TleRecord], int]:
-    """Extract valid three-line TLE records from Celestrak text.
-
-    Malformed records are skipped and the parser resynchronises on the next
-    name/line-1/line-2 triplet, so one broken entry does not shift the rest.
-
-    Returns:
-        The valid ``(name, line1, line2)`` records and the number of rejected ones.
-    """
-    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    records: List[TleRecord] = []
-    rejected = 0
-    i = 0
-    while i + 2 < len(lines):
-        name, line1, line2 = lines[i], lines[i + 1], lines[i + 2]
-        if line1.startswith("1 ") and line2.startswith("2 "):
-            reason = validate_tle(line1, line2)
-            if reason is None:
-                records.append((name, line1, line2))
-            else:
-                rejected += 1
-                logger.debug("Rejected TLE for %s: %s", name, reason)
-            i += 3
-        else:
-            if lines[i].startswith(("1 ", "2 ")):
-                rejected += 1
-            i += 1
-    return records, rejected
 
 
 def save_tles(records: List[TleRecord], source: str = "celestrak") -> int:
@@ -169,16 +112,16 @@ def save_tles(records: List[TleRecord], source: str = "celestrak") -> int:
     now = utc_now().isoformat()
     with connection() as conn:
         for name, line1, line2 in records:
-            norad_id = int(line1[2:7])
-            epoch = parse_epoch(line1)
+            norad_id = decode_catalogue_number(line1[2:7])
+            new_epoch = tle_epoch(line1)
             existing = satellites.get(conn, norad_id)
             if existing and existing["epoch"]:
-                current_epoch, new_epoch = parse_utc(existing["epoch"]), parse_utc(epoch)
+                current_epoch = parse_utc(existing["epoch"])
                 if new_epoch < current_epoch:
                     continue
                 if new_epoch > current_epoch:
                     satellites.archive(conn, existing, archived_at=now)
-            satellites.upsert(conn, norad_id, name, line1, line2, epoch, source, fetched_at=now)
+            satellites.upsert(conn, norad_id, name, line1, line2, new_epoch.isoformat(), source, fetched_at=now)
             written += 1
     return written
 
@@ -201,6 +144,11 @@ def _next_allowed_fetch(state: Optional[Dict[str, Optional[str]]]) -> Optional[d
     return parse_utc(state["last_attempt_at"]) + interval
 
 
+def _refusal(response: httpx.Response) -> str:
+    explanation = " ".join(response.text.split())[:MAX_ERROR_LENGTH]
+    return f"HTTP {response.status_code}: {explanation}"
+
+
 def fetch_group(group: str, url: str, client: httpx.Client, now: datetime) -> GroupResult:
     """Refresh one group unless it was fetched too recently."""
     with connection() as conn:
@@ -216,21 +164,39 @@ def fetch_group(group: str, url: str, client: httpx.Client, now: datetime) -> Gr
 
     try:
         response = client.get(url, headers=headers)
-        if response.status_code == httpx.codes.NOT_MODIFIED:
+        is_up_to_date = response.status_code == httpx.codes.FORBIDDEN and UP_TO_DATE_NOTICE in response.text
+        if response.status_code == httpx.codes.NOT_MODIFIED or (is_up_to_date and "If-Modified-Since" in headers):
             result = GroupResult(group, GroupStatus.NOT_MODIFIED)
+        elif response.is_redirect or response.is_client_error:
+            result = GroupResult(group, GroupStatus.REFUSED, error=_refusal(response))
+            logger.warning("Celestrak refused group %s: %s", group, result.error)
         else:
             response.raise_for_status()
-            records, rejected = parse_tle_text(response.text)
+            records, rejected = parse_gp_csv(response.text)
             if not records:
-                raise ValueError("response contained no valid TLE records")
+                raise ValueError("response contained no valid records")
             stored = save_tles(records, source=group)
             result = GroupResult(group, GroupStatus.FETCHED, len(records) + rejected, stored, rejected)
     except (httpx.HTTPError, ValueError) as exc:
-        logger.warning("Fetching TLE group %s failed: %s", group, exc)
+        logger.warning("Fetching group %s failed: %s", group, exc)
         result = GroupResult(group, GroupStatus.FAILED, error=str(exc))
 
     _record_fetch(result, now)
     return result
+
+
+def _fetch_groups(groups: Mapping[str, str], client: httpx.Client, now: datetime) -> List[GroupResult]:
+    """Refresh the groups in order, stopping at the first unexpected answer as Celestrak's usage policy asks."""
+    results: List[GroupResult] = []
+    stopped = False
+    for name, url in groups.items():
+        if stopped:
+            results.append(GroupResult(name, GroupStatus.FAILED, error="not requested after the previous error"))
+            continue
+        result = fetch_group(name, url, client, now)
+        results.append(result)
+        stopped = result.status.is_failure and UP_TO_DATE_NOTICE not in result.error
+    return results
 
 
 def fetch_and_store(
@@ -247,7 +213,7 @@ def fetch_and_store(
     owns_client = client is None
     client = client or httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT_S)
     try:
-        report = IngestReport([fetch_group(name, url, client, now) for name, url in groups.items()])
+        report = IngestReport(_fetch_groups(groups, client, now))
     finally:
         if owns_client:
             client.close()
@@ -263,7 +229,7 @@ def main() -> None:
     report = fetch_and_store()
     for g in report.groups:
         logger.info("%-10s %-12s stored=%d rejected=%d", g.group, g.status.value, g.stored, g.rejected)
-    logger.info("%d TLE records stored.", report.total_stored)
+    logger.info("%d records stored.", report.total_stored)
 
 
 if __name__ == "__main__":

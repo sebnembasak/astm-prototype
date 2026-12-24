@@ -1,4 +1,5 @@
-from ingest.tle_fetcher import parse_epoch, save_tles
+from ingest.gp_csv import tle_epoch
+from ingest.tle_fetcher import save_tles
 from tests.tle_samples import GOES_16, ISS, with_elements, with_norad_id
 
 
@@ -10,7 +11,7 @@ def test_history_ends_with_the_current_tle(services):
 
     history = services.tle.get_tle_history(25544)
 
-    assert [entry["epoch"] for entry in history] == [parse_epoch(line1) for _, line1, _ in versions]
+    assert [entry["epoch"] for entry in history] == [tle_epoch(line1).isoformat() for _, line1, _ in versions]
     assert [entry["archived_at"] is None for entry in history] == [False, False, True]
 
 

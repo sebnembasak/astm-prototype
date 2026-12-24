@@ -103,12 +103,12 @@ const PAGES = {
         caption: 'Uydu, Dünya\'ya yaklaştıkça hızlanır. Buradaki hareket Kepler denkleminden hesaplanıyor.',
         purpose: 'Sistemdeki bütün nesneleri yörüngeleriyle listeler. Bir satır seçtiğinizde nesnenin bir turluk yörüngesi kürede çizilir. Oradan haritaya ya da yakınlaşmalarına geçebilirsiniz.',
         method: [
-            'Yörünge verileri CelesTrak\'ın herkese açık listelerinden indirilir ve NORAD numarasına göre birleştirilir.',
+            'Yörünge verileri CelesTrak\'ın herkese açık listelerinden CSV olarak indirilir ve NORAD numarasına göre birleştirilir.',
             'Yükseklik, eğim ve tur süresi doğrudan TLE\'deki yörünge elemanlarından hesaplanır.',
             'Yeni bir TLE geldiğinde eskisi silinmez, arşive taşınır. Manevralar sayfası bu arşivi kullanır.',
         ],
         terms: [
-            ['NORAD numarası', 'Her uzay nesnesine verilen benzersiz numara. Aynı adı taşıyan nesneler olabildiği için kimlik olarak bu kullanılır.'],
+            ['NORAD numarası', 'Her uzay nesnesine verilen benzersiz numara. Aynı adı taşıyan nesneler olabildiği için kimlik olarak bu kullanılır. Temmuz 2026\'dan beri yeni nesneler altı haneli numara alıyor.'],
             ['TLE', 'Bir nesnenin yörüngesini iki satırda anlatan standart veri. Açılımı Two-Line Element set.'],
             ['İrtifa', 'Yörüngenin en alçak ve en yüksek noktası. Ekvator yarıçapına göre ölçülür.'],
             ['Eğim', 'Yörünge düzleminin ekvatorla yaptığı açı.'],

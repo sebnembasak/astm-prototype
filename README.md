@@ -58,7 +58,7 @@ Bir istasyonlu ve iki istasyonlu senaryoların hepsinde aramanın seçtiği ilk 
 #### Veri ve Varsayımlar Şeffaflığı
 | Parametre | Etiket |
 |---|---|
-| TLE verisi | **Gerçek** (Celestrak `stations`/`active`/`resource` ve dört parçalanma enkazı grubu, canlı fetch; grup başına en fazla iki saatte bir) |
+| TLE verisi | **Gerçek** (Celestrak `stations`/`active`/`resource` ve dört parçalanma enkazı grubu, CSV olarak canlı indirme, grup başına en fazla iki saatte bir) |
 | Senaryo uydu seçimi | **Gerçek veri**, referans SSO profiline en yakın nesneler — operatörün kendi constellation'ı değil, benzer yörünge fiziğine sahip gerçek nesneler |
 | İstasyon koordinatları | **Gerçek koordinat**, varsayımsal aday havuzu (fiilen kurulu istasyon iddiası yok) |
 | Uydu başına 30 dk/gün temas | **Mühendislik varsayımı**, dashboard'dan ve API'den değiştirilebilir |
@@ -107,6 +107,24 @@ Hesapların doğruluğu ölçüldü:
 Asıl hata payı TLE verisinin kendisindedir. Üretildiği anda bile 1 km kadar olabilir ve her gün büyür. Gerçek ölçekte olmayan tek şey noktaların boyutudur, yoksa hiçbiri görünmezdi. Ölçümlerin ayrıntısı [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) içindedir.
 
 Kod: `dashboard/assets/js/globe.js`, `astronomy.js` ve `ephemeris.js`. Çizim için [three.js](https://threejs.org) kullanılır.
+
+### TLE'den CSV'ye Geçiş
+
+CelesTrak'ın [duyurusuna](https://celestrak.org/usage-policy.php) göre beş haneli uydu numaraları 11 Temmuz 2026'da tükendi. Yeni nesneler 100000'den başlayan altı haneli numaralar alıyor ve klasik TLE biçiminde yayımlanmıyor. Bu yüzden veriler artık CSV olarak indirilir.
+
+24 Aralık 2026'da yapılan kontrolde, son 30 günde kataloğa giren 183 nesnenin tamamı altı haneliydi. TLE indiren bir program bunların hiçbirini göremez.
+
+* **İndirme:** `ingest/gp_csv.py` CSV satırlarını okur. Bozuk bir satır atlanır, diğerlerini etkilemez.
+* **Saklama:** Kayıtlar veritabanında yine iki satırlık TLE olarak durur. Eski arşiv ve manevra tespiti aynen çalışır, veritabanını yenilemek gerekmez.
+* **Altı haneli numaralar:** TLE satırında beş karakterlik yer vardır. Alpha-5 yazımında ilk iki hane bir harfle gösterilir, örneğin 101460 satırda `A1460` olur. Arayüzde ve API'de numara her zaman tam haliyle görünür.
+* **Nazik kullanım:** Her liste en fazla iki saatte bir istenir. CelesTrak bir isteği reddederse o liste iki saat beklenir, beklenmeyen bir hatada kalan listeler de istenmez.
+
+| Kontrol | Sonuç |
+| :--- | :--- |
+| CelesTrak'ın aynı anda yayımladığı TLE ile karşılaştırma (109 nesne) | 70'i birebir aynı, 39'unda yalnızca dış merkezliğin son basamağı farklı |
+| CSV'yi doğrudan kullanmaya göre konum farkı (183 yeni nesne) | O anda en çok 0,7 m, bir gün sonra ortanca 0,3 m |
+
+Bir gün sonraki en büyük fark 57 metredir ve atmosfere girmek üzere olan bir roket gövdesine aittir. TLE verisinin kendi hatası yaklaşık 1 km'dir.
 
 ### ASTM-Demo Örneği
 [![ASTM Demo Video](docs/Screenshots/dashboard.png)](https://vimeo.com/1145363572)
@@ -261,7 +279,7 @@ Proje, Servis Katmanı Mimarisi (Service Layer Architecture) kullanılarak tasar
 | **service** | İş mantığı katmanı. API ile çekirdek hesaplama (`processing`, `planner`) modüllerini bağlar               |
 | **processing** | Çekirdek uzay mekaniği ve matematiksel hesaplamalar (SGP4, koordinat dönüşümü, budama, çarpışma analizi). |
 | **planner** | Optimizasyon motorunu ve manevra hesaplama algoritmalarını içerir.                                        |
-| **ingest** | Harici veri kaynaklarından (Celestrak) veri çekme işlemleri (`tle_fetcher.py`).                           |
+| **ingest** | Harici veri kaynaklarından (Celestrak) veri çekme işlemleri (`tle_fetcher.py`) ve CSV'yi TLE'ye çevirme (`gp_csv.py`). |
 | **backend/models** | Veritabanı şemaları ve bağlantı ayarları (`db.py`).                                                       |
 | **main.py** | FastAPI uygulamasının ana giriş noktası.                                                                  |
 | **dashboard/assets/js** | ES modülleri: `main.js` düğmeleri bağlar, `views/` her sayfanın kodunu, diğer dosyalar ortak parçaları (API istemcisi, iş takibi, bildirimler) içerir. |

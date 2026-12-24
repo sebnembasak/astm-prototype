@@ -8,18 +8,12 @@ from ingest.tle_fetcher import (
     GroupStatus,
     TleIngestError,
     fetch_and_store,
-    parse_tle_text,
     save_tles,
-    tle_checksum_valid,
 )
-from tests.tle_samples import GOES_16, ISS, tle_checksum, with_norad_id
+from tests.tle_samples import GOES_16, ISS, as_csv, tle_checksum
 
 T0 = datetime(2026, 7, 1, 12, 0, tzinfo=timezone.utc)
 GROUPS = {"stations": "https://celestrak.test/stations", "geo": "https://celestrak.test/geo"}
-
-
-def _text(*records):
-    return "\n".join("\n".join(record) for record in records) + "\n"
 
 
 def _with_epoch_day(tle, day: str):
@@ -50,32 +44,6 @@ def _stored_rows(db):
         return {row["norad_id"]: dict(row) for row in conn.execute("SELECT * FROM raw_tles")}
     finally:
         conn.close()
-
-
-def test_checksum_detects_corruption():
-    _, line1, _ = ISS
-    corrupted = line1[:20] + ("7" if line1[20] != "7" else "8") + line1[21:]
-
-    assert tle_checksum_valid(line1)
-    assert not tle_checksum_valid(corrupted)
-    assert not tle_checksum_valid(line1[:-1])
-
-
-def test_parser_skips_invalid_records_and_resynchronises():
-    name, line1, line2 = ISS
-    bad_checksum = (name, line1, line2[:-1] + str((int(line2[-1]) + 1) % 10))
-    text = "\n".join([
-        "CELESTRAK BANNER",
-        *GOES_16,
-        *bad_checksum,
-        "TRUNCATED SAT", line1,
-        *with_norad_id(ISS, 99001, "ISS CLONE"),
-    ])
-
-    records, rejected = parse_tle_text(text)
-
-    assert [r[0] for r in records] == ["GOES 16", "ISS CLONE"]
-    assert rejected == 2
 
 
 def test_save_updates_source_and_archives_superseded_epoch(temp_db):
@@ -117,8 +85,8 @@ def test_same_epoch_updates_the_record_without_archiving(temp_db, services):
 
 def test_successful_fetch_stores_records_and_reports_per_group(temp_db):
     celestrak = FakeCelestrak({
-        GROUPS["stations"]: (200, _text(ISS)),
-        GROUPS["geo"]: (200, _text(GOES_16)),
+        GROUPS["stations"]: (200, as_csv(ISS)),
+        GROUPS["geo"]: (200, as_csv(GOES_16)),
     })
 
     report = fetch_and_store(GROUPS, client=celestrak.client(), now=T0)
@@ -133,7 +101,7 @@ def test_successful_fetch_stores_records_and_reports_per_group(temp_db):
 
 
 def test_groups_are_not_requested_again_within_minimum_interval(temp_db):
-    celestrak = FakeCelestrak({GROUPS["stations"]: (200, _text(ISS))})
+    celestrak = FakeCelestrak({GROUPS["stations"]: (200, as_csv(ISS))})
     groups = {"stations": GROUPS["stations"]}
     fetch_and_store(groups, client=celestrak.client(), now=T0)
 
@@ -145,7 +113,7 @@ def test_groups_are_not_requested_again_within_minimum_interval(temp_db):
 
 def test_conditional_request_after_interval_handles_not_modified(temp_db):
     groups = {"stations": GROUPS["stations"]}
-    fetch_and_store(groups, client=FakeCelestrak({GROUPS["stations"]: (200, _text(ISS))}).client(), now=T0)
+    fetch_and_store(groups, client=FakeCelestrak({GROUPS["stations"]: (200, as_csv(ISS))}).client(), now=T0)
     celestrak = FakeCelestrak({GROUPS["stations"]: (304, "")})
 
     report = fetch_and_store(groups, client=celestrak.client(), now=T0 + MIN_FETCH_INTERVAL)
@@ -154,25 +122,37 @@ def test_conditional_request_after_interval_handles_not_modified(temp_db):
     assert celestrak.requests[0].headers["If-Modified-Since"] == "Wed, 01 Jul 2026 12:00:00 GMT"
 
 
-def test_partial_failure_is_reported_without_raising(temp_db):
+def test_unexpected_answer_stops_the_remaining_requests(temp_db):
     celestrak = FakeCelestrak({
-        GROUPS["stations"]: (200, _text(ISS)),
+        GROUPS["stations"]: (200, as_csv(ISS)),
         GROUPS["geo"]: (503, "Service Unavailable"),
     })
 
-    report = fetch_and_store(GROUPS, client=celestrak.client(), now=T0)
+    report = fetch_and_store({**GROUPS, "active": "https://celestrak.test/active"}, client=celestrak.client(), now=T0)
 
-    failed = report.groups[1]
-    assert failed.status is GroupStatus.FAILED
-    assert "503" in failed.error
+    assert [g.status for g in report.groups] == [GroupStatus.FETCHED, GroupStatus.FAILED, GroupStatus.FAILED]
+    assert "503" in report.groups[1].error
     assert report.total_stored == 1
+    assert len(celestrak.requests) == 2
+
+
+def test_refused_group_waits_for_the_next_update_without_blocking_the_others(temp_db):
+    notice = "GP data has not updated since your last successful download of GROUP=stations."
+    celestrak = FakeCelestrak({GROUPS["stations"]: (403, notice), GROUPS["geo"]: (200, as_csv(GOES_16))})
+
+    first = fetch_and_store(GROUPS, client=celestrak.client(), now=T0)
+    second = fetch_and_store(GROUPS, client=celestrak.client(), now=T0 + MIN_FETCH_INTERVAL - timedelta(seconds=1))
+
+    assert [g.status for g in first.groups] == [GroupStatus.REFUSED, GroupStatus.FETCHED]
+    assert notice in first.groups[0].error
+    assert [g.status for g in second.groups] == [GroupStatus.SKIPPED, GroupStatus.SKIPPED]
 
 
 def test_all_groups_failing_raises(temp_db):
-    celestrak = FakeCelestrak({GROUPS["stations"]: (403, "Forbidden"), GROUPS["geo"]: (200, "No GP data found")})
+    celestrak = FakeCelestrak({GROUPS["stations"]: (403, "Forbidden")})
 
     with pytest.raises(TleIngestError) as excinfo:
         fetch_and_store(GROUPS, client=celestrak.client(), now=T0)
 
-    assert all(g.status is GroupStatus.FAILED for g in excinfo.value.report.groups)
+    assert all(g.status.is_failure for g in excinfo.value.report.groups)
     assert _stored_rows(temp_db) == {}

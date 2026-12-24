@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from ingest.tle_fetcher import parse_epoch
+from ingest.gp_csv import tle_epoch
 from processing.orbital_lifetime import estimate_lifetime_days, project_bstar
 from processing.timeutil import parse_utc
 from tests.tle_samples import ISS, ISS_EPOCH, with_elements
@@ -28,7 +28,8 @@ def test_lifetime_is_unbounded_without_measurable_drag(bstar, altitude_km):
 def _history(bstars):
     entries = [with_elements(ISS, epoch=26178.0 + day, bstar=bstar) for day, bstar in enumerate(bstars)]
     return [
-        {"norad_id": 25544, "line1": line1, "line2": line2, "epoch": parse_epoch(line1)} for _, line1, line2 in entries
+        {"norad_id": 25544, "line1": line1, "line2": line2, "epoch": tle_epoch(line1).isoformat()}
+        for _, line1, line2 in entries
     ]
 
 

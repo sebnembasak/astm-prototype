@@ -8,6 +8,10 @@ Tarama iki saatlik pencerenin tamamını kapsar, ancak sonuçların doğruluğu 
 
 Her çift, penceredeki en yakın geçişiyle bir kez raporlanır; aynı çiftin iki saat içindeki diğer geçişleri listelenmez.
 
+## Uydu Numaraları
+
+Veriler CSV olarak indirilir ama TLE satırları olarak saklanır. Altı haneli numaralar Alpha-5 ile yazılır ve bu yazım en fazla 339999'a kadar gider. Daha büyük numaralar atlanır. 24 Aralık 2026'da görülen en büyük numaralar 101 bin civarındadır.
+
 ## Kaçınma Manevrası
 
 `planner/optimizer.py` tek bir anlık ateşleme planlar. Ateşleme hatası, itki süresi ve yakıt bütçesi modellenmez; manevranın başka nesnelerle yeni bir yakınlaşma yaratıp yaratmadığı ve aynı çiftin daha sonraki geçişleri kontrol edilmez. Sonuç, varsayılan TLE konum hatasına dayanır (bkz. Çarpışma olasılığı girdileri).

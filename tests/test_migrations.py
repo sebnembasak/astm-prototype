@@ -7,7 +7,7 @@ from backend.config import get_settings
 from backend.models.db import connection, init_db
 from backend.models.migrations import MIGRATIONS
 from backend.repositories import conjunctions, intelligence, satellites
-from ingest.tle_fetcher import parse_epoch
+from ingest.gp_csv import tle_epoch
 from tests.tle_samples import GOES_16, ISS
 
 ISS_NORAD_ID, GOES_NORAD_ID = 25544, 41866
@@ -29,7 +29,7 @@ def legacy_db():
         for row_id, norad_id, (name, line1, line2) in ((7, ISS_NORAD_ID, ISS), (8, GOES_NORAD_ID, GOES_16)):
             _insert(
                 conn, "raw_tles", id=row_id, norad_id=norad_id, sat_name=name, line1=line1, line2=line2,
-                epoch=parse_epoch(line1).removesuffix("+00:00"), source=STATIONS_URL,
+                epoch=tle_epoch(line1).isoformat().removesuffix("+00:00"), source=STATIONS_URL,
                 fetched_at="2026-07-01T12:00:00.5",
             )
         _insert(conn, "conjunction_alerts", sat1_id=7, sat2_id=8, tca="t", event_type="COLLISION", score=0.5)
@@ -63,7 +63,7 @@ def test_naive_timestamps_and_source_urls_are_normalised(legacy_db):
     with connection() as conn:
         iss = satellites.get(conn, ISS_NORAD_ID)
         event = conn.execute("SELECT epoch_before, epoch_after, detected_at FROM maneuver_events").fetchone()
-    assert iss["epoch"] == parse_epoch(ISS[1])
+    assert iss["epoch"] == tle_epoch(ISS[1]).isoformat()
     assert iss["fetched_at"] == "2026-07-01T12:00:00.5+00:00"
     assert iss["source"] == "stations"
     assert tuple(event) == (

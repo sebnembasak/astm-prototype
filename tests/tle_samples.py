@@ -1,5 +1,16 @@
 """Real catalogue TLEs and helpers for building synthetic catalogue entries."""
+import csv
+import io
 from datetime import datetime, timezone
+
+from sgp4.api import Satrec
+from sgp4.exporter import export_omm
+
+CSV_FIELDS = (
+    "OBJECT_NAME", "OBJECT_ID", "EPOCH", "MEAN_MOTION", "ECCENTRICITY", "INCLINATION", "RA_OF_ASC_NODE",
+    "ARG_OF_PERICENTER", "MEAN_ANOMALY", "EPHEMERIS_TYPE", "CLASSIFICATION_TYPE", "NORAD_CAT_ID",
+    "ELEMENT_SET_NO", "REV_AT_EPOCH", "BSTAR", "MEAN_MOTION_DOT", "MEAN_MOTION_DDOT",
+)
 
 ISS = (
     "ISS (ZARYA)",
@@ -20,11 +31,22 @@ def tle_checksum(line: str) -> str:
 
 
 def with_norad_id(tle, norad_id: int, name: str):
-    """Return a copy of ``tle`` under another catalogue number with valid checksums."""
+    """Return a copy of ``tle`` under another five-digit catalogue number with valid checksums."""
     _, line1, line2 = tle
     line1 = f"{line1[:2]}{norad_id:05d}{line1[7:68]}"
     line2 = f"{line2[:2]}{norad_id:05d}{line2[7:68]}"
     return name, line1 + tle_checksum(line1), line2 + tle_checksum(line2)
+
+
+def as_csv(*tles) -> str:
+    """The given TLEs in the CSV form that Celestrak serves."""
+    file = io.StringIO()
+    writer = csv.writer(file, lineterminator="\n")
+    writer.writerow(CSV_FIELDS)
+    for name, line1, line2 in tles:
+        fields = export_omm(Satrec.twoline2rv(line1, line2), name)
+        writer.writerow([fields[field] for field in CSV_FIELDS])
+    return file.getvalue()
 
 
 def with_elements(tle, epoch=None, bstar=None, inclination_deg=None, mean_motion=None):

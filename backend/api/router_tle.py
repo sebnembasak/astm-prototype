@@ -40,13 +40,15 @@ class TLEHistoryEntrySchema(BaseModel):
 
 def _refresh_catalogue(tle: TleService) -> Dict[str, Any]:
     report = tle.update_tles_from_source()
-    failed = [g.group for g in report.groups if g.status is GroupStatus.FAILED]
+    failed = [g.group for g in report.groups if g.status.is_failure]
     if report.total_stored:
         message = f"{report.total_stored} TLE kaydı güncellendi."
     else:
         message = "Yeni TLE alınmadı. Celestrak grupları en fazla iki saatte bir sorgulanır."
     if failed:
         message += f" Alınamayan gruplar: {', '.join(failed)}."
+    if any(g.status is GroupStatus.REFUSED for g in report.groups):
+        message += " CelesTrak isteği reddetti, iki saat sonra yeniden deneyin."
     return {"message": message, "count": report.total_stored, "groups": report.groups}
 
 
