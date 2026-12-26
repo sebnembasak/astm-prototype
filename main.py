@@ -25,6 +25,7 @@ from backend.jobs import JobRunner
 from backend.logging_config import configure_logging
 from backend.models.db import init_db, is_database_ready
 from backend.services import Services, build_services
+from backend.snapshot import restore_snapshot
 from backend.startup import queue_startup_jobs
 
 ALLOWED_METHODS = ("GET", "POST")
@@ -55,6 +56,7 @@ class DashboardFiles(StaticFiles):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     configure_logging()
+    restore_snapshot(get_settings())
     init_db()
     queue_startup_jobs(app.state.services, app.state.jobs)
     yield

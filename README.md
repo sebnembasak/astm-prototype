@@ -126,6 +126,15 @@ CelesTrak'ın [duyurusuna](https://celestrak.org/usage-policy.php) göre beş ha
 
 Bir gün sonraki en büyük fark 57 metredir ve atmosfere girmek üzere olan bir roket gövdesine aittir. TLE verisinin kendi hatası yaklaşık 1 km'dir.
 
+### Hazır Veri Dosyası
+
+Yeni bir kurulum boş küreyle açılmasın diye GitHub Actions günde iki kez güncel bir veritabanı hazırlar (`.github/workflows/snapshot.yml`). Yörünge verilerini CelesTrak'tan indirir, manevraları tespit eder, çarpışma taramasını yapar ve sonucu [Releases](https://github.com/sebnembasak/astm-prototype/releases/tag/data) bölümündeki `astm.db.gz` dosyasına koyar.
+
+* Uygulama bu dosyayı yalnızca hiç veritabanı yoksa indirir. Var olan veriler değiştirilmez.
+* Dosyaya ulaşılamazsa ya da dosya bozuksa uygulama verileri kendisi CelesTrak'tan indirir.
+* CelesTrak listelerinden biri alınamazsa yeni dosya yayımlanmaz, önceki yerinde kalır.
+* Dosyada son üç günün TLE arşivi bulunur. Uydu sınıflandırması ve yer istasyonları içinde değildir.
+
 ### ASTM-Demo Örneği
 [![ASTM Demo Video](docs/Screenshots/dashboard.png)](https://vimeo.com/1145363572)
 > *Demoyu izlemek için yukarıdaki görsele tıklayınız.*
@@ -144,8 +153,8 @@ Demo videosuna ve rapora ```docs``` dizininden ulaşabilirsiniz. Demo videosunu 
 
 3. Tarayıcıda [http://localhost:8000](http://localhost:8000) adresini açın.
 
-Kodu indirmek, Python kurmak ya da parola belirlemek gerekmez. İlk açılışta güncel TLE'ler indirilir ve
-çarpışma taraması kendiliğinden başlar. Durdurmak için terminalde `Ctrl+C` kullanın. Veriler `astm-data`
+Kodu indirmek, Python kurmak ya da parola belirlemek gerekmez. İlk açılışta
+[hazır veri dosyası](#hazır-veri-dosyası) indirilir, böylece küre dolu gelir. Durdurmak için terminalde `Ctrl+C` kullanın. Veriler `astm-data`
 biriminde saklanır, sonraki açılışlarda yalnızca eskiyenler yenilenir.
 
 Görev sınıflandırması UCS uydu veri setini gerektirir. Veri seti pakete dahil değildir.
@@ -225,6 +234,7 @@ işlemler uzaktan başlatılamaz. Dashboard anahtarı ilk işlemde sorar.
 | `ASTM_ALLOWED_ORIGINS` | `http://localhost:8000,http://127.0.0.1:8000` | CORS'ta izin verilen, virgülle ayrılmış origin'ler |
 | `ASTM_DATA_DIR` | `data` | Veritabanı, SSA modeli ve UCS verisinin dizini; göreli yollar proje kökünden çözülür |
 | `ASTM_DASHBOARD_DIR` | `dashboard` | Web arayüzü dosyalarının dizini |
+| `ASTM_SNAPSHOT_URL` | GitHub Releases | İlk açılışta indirilen hazır veritabanı, boş bırakılırsa indirilmez |
 | `ASTM_LOG_LEVEL` | `INFO` | Uygulama loglarının seviyesi: `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 
 Veritabanı şeması açılışta otomatik güncellenir; güncellemeden önce veri dizinine

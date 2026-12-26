@@ -8,6 +8,7 @@ from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SNAPSHOT_URL = "https://github.com/sebnembasak/astm-prototype/releases/download/data/astm.db.gz"
 DEFAULT_ALLOWED_ORIGINS = ("http://localhost:8000", "http://127.0.0.1:8000")
 
 
@@ -26,6 +27,8 @@ class Settings(BaseSettings):
     allowed_origins: str = ",".join(DEFAULT_ALLOWED_ORIGINS)
     data_dir: Path = PROJECT_ROOT / "data"
     dashboard_dir: Path = PROJECT_ROOT / "dashboard"
+    # Ready-made database for the first start; empty to start without one.
+    snapshot_url: str = SNAPSHOT_URL
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     @field_validator("api_key")

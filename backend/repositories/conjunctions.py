@@ -76,3 +76,7 @@ def list_alerts(
 def get_alert(conn: sqlite3.Connection, alert_id: int) -> Optional[Dict[str, Any]]:
     row = conn.execute(f"{_SELECT_ALERTS} WHERE a.id = ?", (alert_id,)).fetchone()
     return dict(row) if row else None
+
+
+def clear_archive(conn: sqlite3.Connection) -> None:
+    conn.execute("DELETE FROM conjunction_alerts_archive")

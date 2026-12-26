@@ -108,3 +108,7 @@ def list_histories(conn: sqlite3.Connection, norad_ids: Sequence[int]) -> Dict[i
     for row in rows:
         histories[row["norad_id"]].append(dict(row))
     return histories
+
+
+def delete_history(conn: sqlite3.Connection, archived_before: str) -> None:
+    conn.execute("DELETE FROM tle_history WHERE archived_at < ?", (archived_before,))

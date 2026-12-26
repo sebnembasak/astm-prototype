@@ -19,6 +19,7 @@ def isolated_settings(tmp_path, monkeypatch):
     for name in Settings.model_fields:
         monkeypatch.delenv(f"ASTM_{name.upper()}", raising=False)
     monkeypatch.setenv("ASTM_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("ASTM_SNAPSHOT_URL", "")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
