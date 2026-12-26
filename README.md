@@ -93,20 +93,22 @@ Durum sayfasındaki Dünya hazır bir model ya da animasyon değildir. Her kares
 * **Yüzey:** Gündüz tarafında NASA'nın Blue Marble görüntüsü, gece tarafında yine NASA'nın şehir ışıkları görüntüsü kullanılır.
 * **Dönüş:** Dünya'nın o andaki açısı Greenwich yıldız zamanından gelir. Uydular bu sayede doğru ülkelerin üstünde görünür.
 * **Gece ve gündüz:** Güneş'in yönü o an için hesaplanır. İki görüntü alacakaranlık kuşağında birbirine karışır.
-* **Uydular:** Her nokta katalogdaki gerçek bir nesnedir. Sunucu konumları SGP4 ile üç dakikada bir hesaplar, aradaki hareketi ekran kartı konum ve hız bilgisinden tamamlar. Böylece 16 bin nesne aynı anda akıcı biçimde hareket eder.
+* **Uydular:** Her nokta katalogdaki gerçek bir nesnedir. Tarayıcı konumları SGP4 ile üç dakikalık adımlarla hesaplar, aradaki hareketi ekran kartı konum ve hız bilgisinden tamamlar. Böylece 16 bin nesne aynı anda akıcı biçimde hareket eder.
 * **Gölge:** Dünya'nın gölgesine giren nesneler soluklaşır.
+* **Veri kullanımı:** Katalogdaki 18.752 nesnenin yörüngesi bir kez iner ve yaklaşık 1 MB tutar. Küre ne kadar izlenirse izlensin yeniden veri istenmez, katalog değişmediyse sonraki ziyarette de inmez.
 
 Hesapların doğruluğu ölçüldü:
 
 | Ne | Neyle karşılaştırıldı | En büyük fark |
 | :--- | :--- | :--- |
 | Alçak yörüngedeki ara konumlar | SGP4 | 45 m |
+| Tarayıcıdaki SGP4 hesabı | Python SGP4 | 6 m |
 | Dünya'nın dönüşü | Astropy | 60 m |
 | Güneş'in yönü | Astropy | 0,01° |
 
 Asıl hata payı TLE verisinin kendisindedir. Üretildiği anda bile 1 km kadar olabilir ve her gün büyür. Gerçek ölçekte olmayan tek şey noktaların boyutudur, yoksa hiçbiri görünmezdi. Ölçümlerin ayrıntısı [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) içindedir.
 
-Kod: `dashboard/assets/js/globe.js`, `astronomy.js` ve `ephemeris.js`. Çizim için [three.js](https://threejs.org) kullanılır.
+Kod: `dashboard/assets/js/globe.js`, `astronomy.js` ve `ephemeris.js`. Çizim için [three.js](https://threejs.org), konumlar için [satellite.js](https://github.com/shashwatak/satellite-js) kullanılır.
 
 ### TLE'den CSV'ye Geçiş
 

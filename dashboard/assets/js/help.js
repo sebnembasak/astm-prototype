@@ -18,7 +18,7 @@ const PAGES = {
         caption: 'Yörünge yükseklikleri bu çizimde de Dünya ile aynı ölçekte.',
         purpose: 'Katalogdaki nesnelerin hareketini ve son taramada bulunan yakınlaşmaları tek ekranda gösterir. Bir yakınlaşma seçtiğinizde kamera buluşma noktasına gider ve iki nesneyi en yakın geçişe kadar izler.',
         method: [
-            'Sunucu her nesnenin konumunu TLE verisinden SGP4 modeliyle hesaplar. TLE\'ler zaten bu model için üretilir.',
+            'Tarayıcınız her nesnenin konumunu TLE verisinden SGP4 modeliyle hesaplar. TLE\'ler zaten bu model için üretilir.',
             'Hesap üç dakikalık adımlarla yapılır. Aradaki konumlar hem yer hem hız bilgisi kullanılarak doldurulur.',
             'TLE\'si 3 günden eski olan nesneler hiç çizilmez.',
             'Bir noktanın üstüne gelince adı ve yüksekliği görünür, tıklayınca yörüngesi çizilir. Beyaz noktalar uydu, mavi noktalar enkaz ve roket gövdesidir.',
@@ -49,7 +49,7 @@ const PAGES = {
             'Yüzey: Gündüz tarafında NASA\'nın Blue Marble görüntüsü, gece tarafında yine NASA\'nın şehir ışıkları görüntüsü vardır.',
             'Dönüş: Dünya\'nın o andaki açısı yıldız zamanından hesaplanır. Uydular bu yüzden doğru ülkelerin üstünde görünür.',
             'Gece ve gündüz: Güneş\'in o anki yönü hesaplanır. İki görüntü alacakaranlık kuşağında birbirine karışır.',
-            'Uydular: Sunucu her nesnenin yerini SGP4 ile üç dakikada bir hesaplar. Aradaki hareketi ekran kartı konum ve hız bilgisinden tamamlar.',
+            'Uydular: Tarayıcınız her nesnenin yerini SGP4 ile üç dakikalık adımlarla hesaplar. Aradaki hareketi ekran kartı konum ve hız bilgisinden tamamlar.',
             'Gölge: Güneş ile arasına Dünya giren nesneler soluklaşır. Gerçekte de o sırada Güneş ışığı almazlar.',
         ],
         terms: [

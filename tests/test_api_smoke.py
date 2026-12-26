@@ -1,8 +1,6 @@
 """Every endpoint answers a realistic request over a populated catalogue."""
 
-from datetime import datetime, timezone
 
-import numpy as np
 import pytest
 from fastapi.routing import APIRoute
 
@@ -11,7 +9,6 @@ from backend.models.db import connection
 from backend.repositories import intelligence
 from ingest.tle_fetcher import save_tles
 from main import create_app
-from processing.propagator import propagate, tle_to_satrec
 from processing.timeutil import utc_now
 from service.purpose_model import PurposeModel, save_model
 from tests.tle_samples import GOES_16, ISS, ISS_EPOCH, with_elements, with_norad_id
@@ -35,7 +32,7 @@ REQUESTS = {
         "/orbit/propagate/25544?duration_minutes=2&step_seconds=60", None, {"lat", "lon"},
     ),
     ("GET", "/orbit/current/{norad_id}"): ("/orbit/current/25544", None, {"time", "is_current", "orbit_km"}),
-    ("GET", "/orbit/states"): ("/orbit/states?time=2026-07-01T06:00:00Z", None, None),
+    ("GET", "/orbit/catalogue"): ("/orbit/catalogue", None, {"norad_ids", "regimes", "types", "lines1", "lines2"}),
     ("GET", "/conjunctions/alerts/{alert_id}/encounter"): (
         "/conjunctions/alerts/1/encounter", None, {"miss_sigma_km", "objects"},
     ),
@@ -153,13 +150,14 @@ def test_every_background_operation_returns_its_result(populated_client, run_job
         assert expected <= set(result[0] if isinstance(result, list) else result), path
 
 
-def test_catalogue_states_match_the_propagator(populated_client):
-    response = populated_client.get("/orbit/states", params={"time": "2026-07-01T06:00:00Z"})
+def test_catalogue_orbits_are_sent_again_only_after_a_change(populated_client):
+    response = populated_client.get("/orbit/catalogue")
 
-    states = np.frombuffer(response.content, "<f4").reshape(-1, 9)
-    (iss,) = states[states[:, 0] == 25544]
-    r_km, v_km_s = propagate(tle_to_satrec(*ISS[1:]), datetime(2026, 7, 1, 6, tzinfo=timezone.utc))
-    assert iss[2:] == pytest.approx([*r_km, *v_km_s, 0], rel=1e-6)
+    orbits = response.json()
+    row = orbits["norad_ids"].index(25544)
+    assert (orbits["lines1"][row], orbits["lines2"][row]) == ISS[1:]
+    unchanged = populated_client.get("/orbit/catalogue", headers={"If-None-Match": response.headers["ETag"]})
+    assert (unchanged.status_code, unchanged.content) == (304, b"")
 
 
 def test_searches_accept_a_norad_id(populated_client):

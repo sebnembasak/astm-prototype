@@ -2,7 +2,6 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple, get_args
 
 import numpy as np
-from sgp4.api import SatrecArray
 
 from processing.coord_utils import teme_to_geodetic
 from processing.errors import InvalidTleError
@@ -11,11 +10,9 @@ from processing.orbital_elements import MeanElements, OrbitRegime
 from processing.propagator import (
     orbit_path,
     propagate,
-    propagate_catalogue,
     propagate_grid,
     tle_age_days,
     tle_to_satrec,
-    utc_dt_to_jd,
 )
 from processing.timeutil import utc_now
 from service.errors import SatelliteNotFoundError
@@ -25,13 +22,13 @@ REGIMES = get_args(OrbitRegime)
 OBJECT_TYPES = get_args(ObjectType)
 
 
-class _Catalogue(NamedTuple):
-    """Catalogue prepared for propagation; one row per object."""
-    norad_ids: np.ndarray
-    regimes: np.ndarray  # Index into REGIMES.
-    types: np.ndarray  # Index into OBJECT_TYPES.
-    epochs_jd: np.ndarray
-    satrecs: SatrecArray
+class CatalogueOrbits(NamedTuple):
+    """TLE lines and class of every object with a usable TLE, as parallel columns."""
+    norad_ids: List[int]
+    regimes: List[int]  # Index into REGIMES.
+    types: List[int]  # Index into OBJECT_TYPES.
+    lines1: List[str]
+    lines2: List[str]
 
 
 class PropagationService:
@@ -39,22 +36,18 @@ class PropagationService:
 
     def __init__(self, tle: TleService):
         self._tle = tle
-        self._cache: Optional[Tuple[Any, _Catalogue]] = None
+        self._cache: Optional[Tuple[Any, CatalogueOrbits]] = None
 
-    def catalogue_states(self, time: datetime) -> np.ndarray:
-        """TEME states of every object whose TLE is recent at ``time``.
+    def catalogue_revision(self) -> str:
+        """Text that changes whenever ``catalogue_orbits`` does."""
+        return "-".join(map(str, self._tle.get_revision()))
 
-        Returns:
-            One row per object: NORAD id, index into ``REGIMES``, position (km), velocity (km/s),
-            index into ``OBJECT_TYPES``.
-        """
-        catalogue = self._catalogue()
-        if not catalogue.norad_ids.size:
-            return np.empty((0, 9))
-        errors, r_km, v_km_s = propagate_catalogue(catalogue.satrecs, time)
-        age_days = np.abs(sum(utc_dt_to_jd(time)) - catalogue.epochs_jd)
-        usable = (errors == 0) & (age_days <= MAX_TLE_AGE / timedelta(days=1))
-        return np.column_stack([catalogue.norad_ids, catalogue.regimes, r_km, v_km_s, catalogue.types])[usable]
+    def catalogue_orbits(self) -> CatalogueOrbits:
+        """Orbits of the whole catalogue, parsed once per catalogue refresh."""
+        revision = self._tle.get_revision()
+        if self._cache is None or self._cache[0] != revision:
+            self._cache = (revision, self._parse_catalogue())
+        return self._cache[1]
 
     def current_orbit(self, norad_id: int) -> Dict[str, Any]:
         """One revolution of a satellite around the present, or around its TLE epoch when the TLE is old.
@@ -84,29 +77,19 @@ class PropagationService:
             "orbit_km": orbit_path(satrec, time).round(1).tolist(),
         }
 
-    def _catalogue(self) -> _Catalogue:
-        """Parse the TLEs once per catalogue refresh."""
-        revision = self._tle.get_revision()
-        if self._cache is None or self._cache[0] != revision:
-            self._cache = (revision, self._parse_catalogue())
-        return self._cache[1]
-
-    def _parse_catalogue(self) -> _Catalogue:
-        norad_ids, types, satrecs = [], [], []
+    def _parse_catalogue(self) -> CatalogueOrbits:
+        orbits = CatalogueOrbits([], [], [], [], [])
         for row in self._tle.get_all_tles():
             try:
-                satrecs.append(tle_to_satrec(row["line1"], row["line2"]))
+                satrec = tle_to_satrec(row["line1"], row["line2"])
             except InvalidTleError:
                 continue
-            norad_ids.append(row["norad_id"])
-            types.append(OBJECT_TYPES.index(object_type(row["sat_name"] or "")))
-        return _Catalogue(
-            norad_ids=np.array(norad_ids),
-            regimes=np.array([REGIMES.index(MeanElements.from_satrec(s).regime) for s in satrecs]),
-            types=np.array(types),
-            epochs_jd=np.array([s.jdsatepoch + s.jdsatepochF for s in satrecs]),
-            satrecs=SatrecArray(satrecs),
-        )
+            orbits.norad_ids.append(row["norad_id"])
+            orbits.regimes.append(REGIMES.index(MeanElements.from_satrec(satrec).regime))
+            orbits.types.append(OBJECT_TYPES.index(object_type(row["sat_name"] or "")))
+            orbits.lines1.append(row["line1"])
+            orbits.lines2.append(row["line2"])
+        return orbits
 
     def propagate_satellite(self, norad_id: int, start_time: datetime, end_time: datetime, step_seconds: int = 60) -> \
             List[Dict[str, Any]]:

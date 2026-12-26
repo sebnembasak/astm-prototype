@@ -49,17 +49,6 @@ def propagate(satrec: Satrec, time_utc: datetime) -> Tuple[np.ndarray, np.ndarra
     return np.array(r), np.array(v)
 
 
-def propagate_catalogue(satrecs: SatrecArray, time_utc: datetime) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """States of many satellites at one instant, for callers that tolerate single failures.
-
-    Returns:
-        SGP4 error codes ``(n_sat,)``, positions and velocities ``(n_sat, 3)``.
-    """
-    jd, fraction = utc_dt_to_jd(time_utc)
-    errors, r, v = satrecs.sgp4(np.array([jd]), np.array([fraction]))
-    return errors[:, 0], r[:, 0], v[:, 0]
-
-
 def propagate_grid(satrecs: Sequence[Satrec], times_utc: Sequence[datetime]) -> Tuple[np.ndarray, np.ndarray]:
     """Positions and velocities of several satellites on a shared time grid.
 

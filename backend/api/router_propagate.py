@@ -1,11 +1,12 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import List
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from backend.api.dependencies import ServicesDep
-from processing.timeutil import as_utc, utc_now
+from processing.timeutil import utc_now
 
 MAX_DURATION_MINUTES = 1440
 MAX_STEP_SECONDS = 3600
@@ -21,6 +22,14 @@ class PositionPoint(BaseModel):
     alt_km: float
     position_km: List[float]
     velocity_km_s: List[float]
+
+
+class CatalogueOrbits(BaseModel):
+    norad_ids: List[int]
+    regimes: List[int]
+    types: List[int]
+    lines1: List[str]
+    lines2: List[str]
 
 
 class CurrentOrbit(BaseModel):
@@ -59,13 +68,14 @@ def propagate_satellite_path(
     return services.propagation.propagate_satellite(norad_id, now, end, step_seconds)
 
 
-@router.get("/states", response_class=Response)
-def catalogue_states(services: ServicesDep, time: datetime):
-    """States of every object with a recent TLE, as rows of nine little-endian 32-bit floats.
+@router.get("/catalogue", response_model=CatalogueOrbits)
+def catalogue_orbits(request: Request, services: ServicesDep):
+    """Orbits of the whole catalogue as parallel columns, for clients that run SGP4 themselves.
 
-    Columns: NORAD id, orbit regime (VLEO, LEO, MEO, GEO, HEO, OTHER as 0-5),
-    TEME position (km) and velocity (km/s), and object type (payload, rocket body,
-    debris, unidentified as 0-3).
+    Regimes are VLEO, LEO, MEO, GEO, HEO, OTHER as 0-5; types are payload, rocket body,
+    debris, unidentified as 0-3. Answers 304 while the catalogue is unchanged.
     """
-    states = services.propagation.catalogue_states(as_utc(time))
-    return Response(states.astype("<f4").tobytes(), media_type="application/octet-stream")
+    headers = {"ETag": f'W/"{services.propagation.catalogue_revision()}"', "Cache-Control": "no-cache"}
+    if request.headers.get("If-None-Match") == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
+    return JSONResponse(services.propagation.catalogue_orbits()._asdict(), headers=headers)

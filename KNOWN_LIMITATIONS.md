@@ -47,6 +47,7 @@ Arayüzdeki doğruluk notları aşağıdaki ölçümlere dayanır. Hepsi hesapla
 | Ne ölçüldü | Neyle karşılaştırıldı | Sonuç |
 |---|---|---|
 | Küredeki ara konumlar (üç dakikalık adımlar, 2 saat) | SGP4 | 15.251 alçak yörünge nesnesinde en fazla 45 m. 16.067 nesnenin tamamında en fazla 115 m |
+| Tarayıcıdaki SGP4 (satellite.js, 2 saat içinde dört an) | Python SGP4 | 15.811 nesnede en fazla 6 m, ortanca 0,2 m |
 | Dünya'nın dönüşü (2026 içinde 73 tarih) | Astropy, TEME'den ITRS'ye | Alçak yörünge yüksekliğinde en fazla 60 m |
 | Güneş'in yönü (aynı 73 tarih) | Astropy | 0,01°'nin altında |
 | Çarpışma olasılığı (rastgele 1.341 yakınlaşma, Pc ≥ 10⁻¹⁰) | Dairesel alanda sayısal integral | En fazla %5,4 |
