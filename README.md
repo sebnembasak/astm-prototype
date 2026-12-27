@@ -68,17 +68,7 @@ Uygulamadaki her sayfada bir **Bu sayfa nasıl çalışır?** düğmesi vardır.
 
 ## Nasıl çalışıyor?
 
-```mermaid
-flowchart LR
-    A[CelesTrak<br/>yörünge verisi] --> C[(Katalog)]
-    B[GCAT<br/>görev ve ülke] --> C
-    C --> D[Küre ve harita]
-    C --> E[Çarpışma taraması]
-    C --> F[Sınıflandırma]
-    C --> G[Manevra tespiti]
-    C --> H[İstasyon ve bakım planı]
-    E --> I[Kaçınma manevrası<br/>ve CDM]
-```
+![CelesTrak ve GCAT verisi katalogda birleşir. Küre, çarpışma taraması, sınıflandırma, manevra tespiti ve istasyon planı bu katalogdan beslenir](docs/images/flow.tr.svg)
 
 Küre hazır bir animasyon değildir. Dünya'nın açısı, gece sınırı ve bütün nesnelerin konumu ekrandaki saat için hesaplanır. Yüzeyde NASA görüntüleri kullanılır.
 

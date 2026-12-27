@@ -10,17 +10,7 @@
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    UI[Interface<br/>dashboard] -->|HTTP| API[Endpoints<br/>backend/api]
-    API --> JOBS[Job queue<br/>backend/jobs.py]
-    API --> SVC[Business logic<br/>service]
-    JOBS --> SVC
-    SVC --> CALC[Calculations<br/>processing, planner]
-    SVC --> REPO[SQL queries<br/>backend/repositories]
-    SVC --> ING[Downloads<br/>ingest]
-    REPO --> DB[(SQLite)]
-```
+![Layers of the application](images/architecture.en.svg)
 
 | Directory | Responsibility |
 | :--- | :--- |

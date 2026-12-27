@@ -10,17 +10,7 @@
 
 ## Mimari
 
-```mermaid
-flowchart TB
-    UI[Arayüz<br/>dashboard] -->|HTTP| API[Uç noktalar<br/>backend/api]
-    API --> JOBS[İş kuyruğu<br/>backend/jobs.py]
-    API --> SVC[İş mantığı<br/>service]
-    JOBS --> SVC
-    SVC --> CALC[Hesaplar<br/>processing, planner]
-    SVC --> REPO[SQL sorguları<br/>backend/repositories]
-    SVC --> ING[Veri indirme<br/>ingest]
-    REPO --> DB[(SQLite)]
-```
+![Uygulamanın katmanları](images/architecture.tr.svg)
 
 | Dizin | Görevi |
 | :--- | :--- |

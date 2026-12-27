@@ -68,17 +68,7 @@ Every page of the application has a button that explains its calculation, terms 
 
 ## How does it work?
 
-```mermaid
-flowchart LR
-    A[CelesTrak<br/>orbits] --> C[(Catalogue)]
-    B[GCAT<br/>purpose and country] --> C
-    C --> D[Globe and map]
-    C --> E[Collision screening]
-    C --> F[Classification]
-    C --> G[Maneuver detection]
-    C --> H[Station and maintenance planning]
-    E --> I[Avoidance maneuver<br/>and CDM]
-```
+![CelesTrak and GCAT data meet in the catalogue, which feeds the globe, collision screening, classification, maneuver detection and station planning](docs/images/flow.en.svg)
 
 The globe is not a prepared animation. The angle of the Earth, the edge of the night and the position of every object are calculated for the time on the screen. The surface uses NASA images.
 
