@@ -17,6 +17,8 @@ from processing.propagator import tle_to_satrec
 TANGENTIAL_FLOOR_M_S = 0.06
 NORMAL_FLOOR_M_S = 0.5
 FLOOR_GAP_DAYS = 7.0
+# Over a longer gap the predicted effect of drag is too uncertain to compare two TLEs.
+MAX_GAP_DAYS = 14.0
 # Share of the predicted decay that errors of the drag model may explain.
 DRAG_MODEL_ERROR = 0.10
 # Multiple of the satellite's own noise, as a normal standard deviation from the median.
@@ -66,13 +68,13 @@ def _unexplained_change(before: Dict[str, Any], after: Dict[str, Any]) -> Option
     the same sign, so only the change that both agree on is kept.
 
     Returns:
-        The change, or ``None`` if the epochs are not increasing or a TLE is unusable.
+        The change, or ``None`` if the epochs are not increasing, too far apart, or a TLE is unusable.
     """
     try:
         satrec1 = tle_to_satrec(before["line1"], before["line2"])
         satrec2 = tle_to_satrec(after["line1"], after["line2"])
         jd1, jd2 = (satrec.jdsatepoch + satrec.jdsatepochF for satrec in (satrec1, satrec2))
-        if jd2 <= jd1:
+        if not 0 < jd2 - jd1 <= MAX_GAP_DAYS:
             return None
         start, end = _mean_elements(satrec1, jd1), _mean_elements(satrec2, jd2)
         predicted_end = _mean_elements(satrec1, jd2)

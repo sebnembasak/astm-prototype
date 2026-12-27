@@ -31,6 +31,20 @@ def test_orbit_raise_is_stored_with_its_delta_v(services):
     assert raised_by == pytest.approx(event["delta_semi_major_km"], rel=0.05)
 
 
+def test_distant_tles_are_not_compared(services):
+    save_tles([BEFORE])
+    save_tles([with_elements(RAISED, epoch=26196.5)])
+
+    assert services.maneuver_detection.detect_all_satellites() == 0
+
+
+def test_debris_cannot_maneuver(services):
+    save_tles([with_norad_id(BEFORE, 90003, "COSMOS 2251 DEB")])
+    save_tles([with_norad_id(RAISED, 90003, "COSMOS 2251 DEB")])
+
+    assert services.maneuver_detection.detect_all_satellites() == 0
+
+
 def test_docked_objects_are_one_event(services):
     save_tles([BEFORE, with_norad_id(BEFORE, 90002, "DOCKED")])
     save_tles([RAISED, with_norad_id(RAISED, 90002, "DOCKED")])

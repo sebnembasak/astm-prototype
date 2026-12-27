@@ -86,3 +86,20 @@ export function formatUtcTime(value) {
 export function formatUtcDay(value) {
     return new Date(value).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
+
+/** GCAT state codes that differ from ISO 3166, and organisations. */
+const GCAT_REGIONS = {
+    B: 'BE', CYM: 'KY', D: 'DE', E: 'ES', F: 'FR', I: 'IT', J: 'JP', L: 'LU', N: 'NO', P: 'PT', S: 'SE', T: 'TH',
+    UAE: 'AE', UK: 'GB',
+};
+const GCAT_ORGANISATIONS = {
+    SU: 'Sovyetler Birliği', 'I-ARAB': 'Arabsat', 'I-ESA': 'ESA', 'I-EU': 'Avrupa Birliği', 'I-EUM': 'EUMETSAT',
+    'I-RASC': 'RascomStar',
+};
+const regionNames = new Intl.DisplayNames('tr', { type: 'region' });
+
+/** Turkish name of a GCAT state code; an unknown code is returned as it is. */
+export function countryName(code) {
+    const region = GCAT_REGIONS[code] ?? code;
+    return GCAT_ORGANISATIONS[code] ?? (/^[A-Z]{2}$/.test(region) ? regionNames.of(region) : code);
+}

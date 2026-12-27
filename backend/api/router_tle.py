@@ -1,12 +1,11 @@
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from backend.api.dependencies import JobRunnerDep, ServicesDep
 from backend.api.pagination import Page, PageParams, page_params
-from backend.api.router_jobs import STARTS_JOB
-from backend.config import get_settings
+from backend.api.router_jobs import RENEWS_DATA
 from ingest.tle_fetcher import GroupStatus
 from processing.orbital_elements import OrbitRegime
 from service.errors import SatelliteNotFoundError
@@ -53,14 +52,9 @@ def _refresh_catalogue(tle: TleService) -> Dict[str, Any]:
     return {"message": message, "count": report.total_stored, "groups": report.groups}
 
 
-@router.post("/refresh", **STARTS_JOB)
+@router.post("/refresh", **RENEWS_DATA)
 def refresh_tles(jobs: JobRunnerDep, services: ServicesDep):
     """Start refreshing the catalogue from every Celestrak group that is due."""
-    if get_settings().public_demo:
-        raise HTTPException(
-            status_code=409,
-            detail="Bu tanıtım sürümünde veriler elle güncellenmez, her açılışta hazır dosyadan gelir.",
-        )
     return jobs.submit("tle-refresh", lambda: _refresh_catalogue(services.tle))
 
 

@@ -58,5 +58,18 @@ def require_job_access(request: Request, provided: Optional[str] = Security(_api
         require_api_key(request, provided)
 
 
+def reject_in_public_demo() -> None:
+    """Keep visitors of a public demo from renewing data that the snapshot already brings.
+
+    Raises:
+        HTTPException: 409 in a public demo.
+    """
+    if get_settings().public_demo:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Bu işlem tanıtım sürümünde kapalı. Veriler günde iki kez kendiliğinden yenilenir.",
+        )
+
+
 PROTECTED = [Depends(require_api_key)]
 JOB_ACCESS = [Depends(require_job_access)]

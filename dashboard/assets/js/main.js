@@ -1,5 +1,5 @@
 import { calculateManeuver } from './encounter_actions.js';
-import { openHelp } from './help.js';
+import { openDemoNote, openHelp } from './help.js';
 import { resumeJobs } from './jobs.js';
 import { showSection } from './navigation.js';
 import { runScreening } from './views/conjunctions.js';
@@ -33,6 +33,7 @@ document.querySelectorAll('.nav-item').forEach(item => {
 document.querySelectorAll('[data-help]').forEach(button => {
     button.addEventListener('click', () => openHelp(button.dataset.help));
 });
+document.getElementById('demo-note').addEventListener('click', openDemoNote);
 
 initMap();
 loadAppVersion();

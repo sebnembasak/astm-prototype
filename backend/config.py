@@ -63,10 +63,6 @@ class Settings(BaseSettings):
     def ssa_model_path(self) -> Path:
         return self.data_dir / "ssa_model.joblib"
 
-    @property
-    def ucs_database_path(self) -> Path:
-        return self.data_dir / "ucs_database.csv"
-
 
 @lru_cache
 def get_settings() -> Settings:

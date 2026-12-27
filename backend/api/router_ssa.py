@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 from backend.api.dependencies import JobRunnerDep, ServicesDep
 from backend.api.pagination import Page, PageParams, page_params
-from backend.api.router_jobs import STARTS_JOB
+from backend.api.router_jobs import RENEWS_DATA
 from processing.orbital_elements import OrbitRegime
 from service.ssa_service import SSAService
 
@@ -34,13 +34,13 @@ def _train(ssa: SSAService) -> Dict[str, str]:
     return {"message": f"Model eğitildi. Daha önce görmediği uydu ailelerinde doğruluk: %{accuracy * 100:.1f}"}
 
 
-@router.post("/train", **STARTS_JOB)
+@router.post("/train", **RENEWS_DATA)
 def train_ssa(jobs: JobRunnerDep, services: ServicesDep):
-    """Start training the purpose model on the UCS dataset."""
+    """Start training the purpose model on the payload registry."""
     return jobs.submit("ssa-training", lambda: _train(services.ssa))
 
 
-@router.post("/run-analysis", **STARTS_JOB)
+@router.post("/run-analysis", **RENEWS_DATA)
 def run_analysis(jobs: JobRunnerDep, services: ServicesDep):
     """Start assessing the whole catalogue."""
     return jobs.submit("ssa-analysis", lambda: {"processed_satellites": services.ssa.analyze_all_satellites()})

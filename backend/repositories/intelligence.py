@@ -1,5 +1,6 @@
 """Stored SSA assessments."""
 
+import json
 import sqlite3
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -77,3 +78,12 @@ def count_unclassified(conn: sqlite3.Connection) -> int:
     return conn.execute(
         "SELECT COUNT(*) FROM raw_tles WHERE norad_id NOT IN (SELECT norad_id FROM satellite_intelligence)"
     ).fetchone()[0]
+
+
+def save_model_report(conn: sqlite3.Connection, report: Dict[str, Any]) -> None:
+    conn.execute("INSERT OR REPLACE INTO purpose_model_report (id, report) VALUES (1, ?)", (json.dumps(report),))
+
+
+def get_model_report(conn: sqlite3.Connection) -> Optional[Dict[str, Any]]:
+    row = conn.execute("SELECT report FROM purpose_model_report").fetchone()
+    return json.loads(row["report"]) if row else None

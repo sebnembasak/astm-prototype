@@ -34,7 +34,7 @@ def build_services(settings: Settings) -> Services:
         maneuver=ManeuverService(tle),
         maneuver_detection=ManeuverDetectionService(),
         propagation=PropagationService(tle),
-        ssa=SSAService(dataset_path=settings.ucs_database_path, model_path=settings.ssa_model_path),
+        ssa=SSAService(model_path=settings.ssa_model_path),
         capacity_planning=CapacityPlanningService(tle),
         maintenance=MaintenanceService(tle),
     )

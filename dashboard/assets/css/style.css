@@ -214,7 +214,11 @@ h1, h2, h3, h5, h6 { font-weight: 600; }
 .object-label::before { content: ''; position: absolute; left: -23px; top: 10px; width: 12px; height: 12px; border: 1.5px solid #fff; border-radius: 50%; }
 .object-label.flipped { margin-left: -16px; }
 .object-label.flipped::before { left: auto; right: -23px; }
-.globe-help { position: absolute; right: 32px; top: 26px; background: #08090acc; }
+.globe-help { position: absolute; right: 32px; top: 26px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.globe-help .help-button { background: #08090acc; }
+.help-button[hidden] { display: none; }
+#demo-note::before { content: 'i'; }
+.demo-comparison th:first-child { color: var(--muted); font-weight: 400; }
 .has-selection .globe-help { display: none; }
 #globe.over-object { cursor: pointer; }
 

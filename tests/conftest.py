@@ -1,5 +1,6 @@
 import time
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,6 +11,14 @@ from backend.services import build_services
 from main import create_app
 
 TEST_API_KEY = "test-api-key"
+
+
+def _refuse(_transport, request):
+    raise httpx.ConnectError(f"Tests must not contact {request.url.host}", request=request)
+
+
+# Never undone, because a background thread can outlive its test.
+httpx.HTTPTransport.handle_request = _refuse
 
 
 @pytest.fixture(autouse=True)
@@ -23,6 +32,12 @@ def isolated_settings(tmp_path, monkeypatch):
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def no_startup_jobs(monkeypatch):
+    """Keep started applications from downloading data in the background."""
+    monkeypatch.setattr("main.queue_startup_jobs", lambda *_: None)
 
 
 @pytest.fixture

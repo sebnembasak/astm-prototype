@@ -4,13 +4,11 @@
 import pytest
 from fastapi.routing import APIRoute
 
-from backend.config import get_settings
 from backend.models.db import connection
 from backend.repositories import intelligence
 from ingest.tle_fetcher import save_tles
 from main import create_app
 from processing.timeutil import utc_now
-from service.purpose_model import PurposeModel, save_model
 from tests.tle_samples import GOES_16, ISS, ISS_EPOCH, with_elements, with_norad_id
 
 SSO = with_elements(with_norad_id(ISS, 90001, "SSO SAT"), inclination_deg=97.8, mean_motion=14.9)
@@ -99,7 +97,7 @@ def populated_client(client, services, monkeypatch):
             "country": "USA", "regime": "LEO", "is_anomaly": 0, "decay_risk": "DÜŞÜK",
             "predicted_at": utc_now().isoformat(),
         }])
-    save_model(PurposeModel(None, {"accuracy": 0.9}), get_settings().ssa_model_path)
+        intelligence.save_model_report(conn, {"accuracy": 0.9})
     client.post("/ground-scheduling/stations", json=STATION)
     return client
 

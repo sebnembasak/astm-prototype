@@ -1,7 +1,8 @@
 import { html } from './format.js';
 import { helpArt } from './help_art.js';
 
-const LIMITATIONS_URL = 'https://github.com/sebnembasak/astm-prototype/blob/main/KNOWN_LIMITATIONS.md';
+const REPOSITORY_URL = 'https://github.com/sebnembasak/astm-prototype';
+const LIMITATIONS_URL = `${REPOSITORY_URL}/blob/main/KNOWN_LIMITATIONS.md`;
 
 // Measured against SGP4 and Astropy; KNOWN_LIMITATIONS.md describes how.
 const TLE_ERROR = ['1 km', 'TLE verisinin kendi hatası, üretildiği anda bile bu kadar olabilir. En büyük hata kaynağı budur.'];
@@ -152,8 +153,8 @@ const PAGES = {
         caption: 'Model, yörüngeye bakan çok sayıda karar ağacının oyunu toplar. Çizimde üç tanesi var.',
         purpose: 'Katalogdaki her nesnenin yörünge türünü ve görevini belirler, alışılmadık yörüngeleri işaretler.',
         method: [
-            'Görev önce UCS uydu kaydında aranır. Bulunamazsa Starlink gibi aynı adı taşıyan uydu ailesine bakılır.',
-            'Geriye kalan uydular için tahmini model yapar. Model bir Random Forest\'tır ve yaklaşık 7.500 kayıtlı uyduyla eğitilir.',
+            'Görev ve ülke önce Jonathan McDowell\'ın uydu kaydı GCAT\'te aranır. Bulunamazsa Starlink gibi aynı adı taşıyan uydu ailesine bakılır.',
+            'Geriye kalan uydular için tahmini model yapar. Model bir Random Forest\'tır ve yaklaşık 19.000 kayıtlı uyduyla eğitilir.',
             'Yörünge türü tahmin edilmez, yüksekliğe ve tur süresine bakan sabit kurallarla bulunur.',
         ],
         terms: [
@@ -165,8 +166,8 @@ const PAGES = {
             ['HEO', 'Dış merkezliği 0,25 ve üstünde olan, belirgin biçimde basık yörüngeler.'],
         ],
         measured: [
-            ['%52', 'Eğitimde hiç görülmemiş uydu ailelerinde doğru tahmin oranı.'],
-            ['%34', 'Hepsine en yaygın görevi söyleyen basit bir tahminin aynı sınavdaki oranı.'],
+            ['%44', 'Eğitimde hiç görülmemiş uydu ailelerinde doğru tahmin oranı.'],
+            ['%26', 'Hepsine en yaygın görevi söyleyen basit bir tahminin aynı sınavdaki oranı.'],
         ],
         limits: [
             'Yörünge tek başına görevi belirlemez. Aynı yörüngede çok farklı işler yapan uydular bulunur.',
@@ -182,7 +183,7 @@ const PAGES = {
             'Aynı uydunun art arda gelen iki TLE\'si karşılaştırılır.',
             'Atmosfer sürtünmesinin, Güneş\'in ve Ay\'ın etkisi SGP4 ile hesaplanıp çıkarılır.',
             'Kalan değişim eşiği aşarsa manevra sayılır. Eşik, manevra yapamayan roket gövdeleri ve enkaz üzerinde ölçülmüştür.',
-            'Kenetli nesneler aynı TLE\'yi paylaşır, bu yüzden tek olay olarak gösterilir.',
+            'Kenetli nesneler aynı TLE\'yi paylaşır, bu yüzden tek olay olarak gösterilir. Enkaz ve roket gövdeleri listeye alınmaz.',
         ],
         terms: [
             ['Δa', 'Yörünge yüksekliğindeki (yarı büyük eksen) değişim.'],
@@ -194,12 +195,12 @@ const PAGES = {
         measured: [
             ['0,06 m/s', 'Fark edilebilen en küçük yükseklik manevrası. TLE\'ler arasında bir haftadan fazla varsa bu sınır büyür.'],
             ['0,5 m/s', 'Fark edilebilen en küçük eğim manevrası.'],
+            ['%0,9', 'Yanlış alarm oranı. Manevra yapamayan 2.299 enkaz parçasının 21\'i eşiği aştı (Aralık 2026).'],
         ],
         limits: [
             'İki TLE arasında birkaç ateşleme yapıldıysa hepsi tek olay olarak görünür.',
-            'Adında R/B ya da DEB geçen nesneler manevra yapamaz. Listede görürseniz yanlış alarmdır.',
-            'Güneş yelkeni gibi sürekli itki alan uydular da listeye girebilir.',
-            'Eşikler aynı veriyle ayarlandı. Bu yüzden bağımsız bir doğruluk oranı veremiyoruz.',
+            'Aralarında 14 günden fazla olan TLE\'ler karşılaştırılmaz.',
+            'Yanlış alarm oranı ölçüldü, gözden kaçan manevraların oranı bilinmiyor.',
         ],
     },
     'ground-scheduling': {
@@ -263,11 +264,35 @@ const steps = items => html`<ol class="help-steps">${items.map(item => html`<li>
 const definitions = terms => html`<dl>${terms.map(([term, meaning]) => html`<dt>${term}</dt><dd>${meaning}</dd>`)}</dl>`;
 const measurements = items => html`<dl class="help-measured">${items.map(([value, meaning]) => html`<div><dt>${value}</dt><dd>${meaning}</dd></div>`)}</dl>`;
 
+function showHelp(title, content) {
+    document.getElementById('help-title').textContent = title;
+    document.getElementById('help-body').innerHTML = content;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('helpModal')).show();
+}
+
+/** Explains what the public demo leaves out and how to run the full version. */
+export function openDemoNote() {
+    showHelp('Tanıtım sürümü', html`
+        <p class="help-purpose">Bu site projeyi hızlıca göstermek için ücretsiz bir sunucuda çalışır. Veriler gerçektir ve günde iki kez yenilenir.</p>
+        <table class="table table-space demo-comparison">
+            <thead><tr><th></th><th>Bu site</th><th>Docker ile kendi bilgisayarınız</th></tr></thead>
+            <tbody>
+                <tr><th>Kurulum</th><td>Yok</td><td>Docker ve tek komut</td></tr>
+                <tr><th>TLE güncelleme</th><td>Günde iki kez, kendiliğinden</td><td>İstediğiniz zaman</td></tr>
+                <tr><th>Model eğitimi</th><td>Hazır gelir</td><td>Düğmeyle yeniden yapılır</td></tr>
+                <tr><th>Yer istasyonu eklemek</th><td>Kapalı</td><td>Açık</td></tr>
+                <tr><th>Sonuçlarınız</th><td>Sunucu uyuyunca silinir</td><td>Bilgisayarınızda kalır</td></tr>
+                <tr><th>Hız</th><td>Uzun taramalar dakikalar sürebilir</td><td>Bilgisayarınızın hızında</td></tr>
+            </tbody>
+        </table>
+        <p>Projeyi düzenli kullanacaksanız Docker sürümünü öneririm.
+            <a href="${REPOSITORY_URL}#kendi-bilgisayarınızda-çalıştırın" target="_blank" rel="noopener">Kurulum adımları</a></p>`);
+}
+
 /** Opens the explanation of a page. */
 export function openHelp(sectionId) {
     const { title, caption, purpose, method, terms, measured, limits } = PAGES[sectionId];
-    document.getElementById('help-title').textContent = title;
-    document.getElementById('help-body').innerHTML = html`
+    showHelp(title, html`
         <p class="help-purpose">${purpose}</p>
         <figure class="help-art"><div>${helpArt(sectionId)}</div><figcaption>${caption}</figcaption></figure>
         ${card('Nasıl hesaplanıyor?', steps(method), true)}
@@ -275,6 +300,5 @@ export function openHelp(sectionId) {
             <h3>Bilmeniz gerekenler</h3>
             <ul>${limits.map(item => html`<li>${item}</li>`)}</ul>
             <p><a href="${LIMITATIONS_URL}" target="_blank" rel="noopener">Bütün sınırlamalar ve ölçümler</a></p>`)}
-        ${card('Terimler', definitions(terms))}`;
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('helpModal')).show();
+        ${card('Terimler', definitions(terms))}`);
 }

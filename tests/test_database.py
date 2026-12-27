@@ -1,7 +1,6 @@
 import sqlite3
 from contextlib import closing
 
-import pandas as pd
 import pytest
 
 from backend.config import get_settings
@@ -9,6 +8,7 @@ from backend.models import migrations
 from backend.models.db import connection, init_db
 from backend.models.migrations import MIGRATIONS, SchemaVersionError, migrate
 from backend.repositories import intelligence, satellites
+from ingest.gcat import RegisteredPayload
 from ingest.tle_fetcher import save_tles
 from tests.tle_samples import GOES_16, ISS
 
@@ -60,10 +60,9 @@ def test_connection_rolls_back_on_error(temp_db):
 
 
 def test_catalogue_can_be_refreshed_during_ssa_analysis(services, monkeypatch):
-    get_settings().ucs_database_path.touch()
     save_tles([ISS, GOES_16])
-    registry = pd.DataFrame(columns=["norad_id", "family", "purpose", "country"])
-    monkeypatch.setattr("service.ssa_service.load_ucs_dataset", lambda path: registry)
+    payload = RegisteredPayload(1, "A", "Other", "US", 0, 0, 90)
+    monkeypatch.setattr("service.ssa_service.fetch_registry", lambda: [payload])
 
     class RefreshingModel:
         def predict(self, features):

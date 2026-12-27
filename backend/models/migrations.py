@@ -335,12 +335,30 @@ def _rebuild_satellite_intelligence(conn: sqlite3.Connection) -> None:
     """)
 
 
+def _add_payload_registry(conn: sqlite3.Connection) -> None:
+    """Keep the registered purposes and the report of the model with the data they explain."""
+    conn.execute("""
+        CREATE TABLE payload_registry (
+            norad_id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            purpose TEXT NOT NULL,
+            country TEXT,
+            inclination_deg REAL,
+            eccentricity REAL,
+            period_min REAL,
+            fetched_at TEXT NOT NULL
+        )
+    """)
+    conn.execute("CREATE TABLE purpose_model_report (id INTEGER PRIMARY KEY CHECK (id = 1), report TEXT NOT NULL)")
+
+
 MIGRATIONS: Tuple[Callable[[sqlite3.Connection], None], ...] = (
     _baseline,
     _key_satellites_by_norad_id,
     _add_collision_probability,
     _drop_velocity_residual,
     _rebuild_satellite_intelligence,
+    _add_payload_registry,
 )
 
 

@@ -1,10 +1,10 @@
 from typing import Any, List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from backend.api.dependencies import JobRunnerDep
-from backend.api.security import JOB_ACCESS
+from backend.api.security import JOB_ACCESS, reject_in_public_demo
 from backend.jobs import JobStatus
 
 router = APIRouter(prefix="/jobs", tags=["Background Jobs"])
@@ -23,6 +23,7 @@ class JobSchema(BaseModel):
 
 # Route options shared by the endpoints that start a job.
 STARTS_JOB = {"response_model": JobSchema, "status_code": 202, "dependencies": JOB_ACCESS}
+RENEWS_DATA = {**STARTS_JOB, "dependencies": [*JOB_ACCESS, Depends(reject_in_public_demo)]}
 
 
 @router.get("", response_model=List[JobSchema], dependencies=JOB_ACCESS)

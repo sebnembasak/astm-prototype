@@ -1,6 +1,6 @@
 import { apiJson } from '../api.js';
 import { chartAxis, chartOptions } from '../charts.js';
-import { formatNumber, formatUtcDateTime, html } from '../format.js';
+import { countryName, formatNumber, formatUtcDateTime, html } from '../format.js';
 import { registerJob, startJob } from '../jobs.js';
 import { onSectionShown } from '../navigation.js';
 import { onSearch, PAGE_LIMIT, percentBar, renderPagination, showError, showTableMessage } from '../ui.js';
@@ -14,25 +14,27 @@ const REGIMES = {
     HEO: { name: 'Yüksek eliptik (HEO)', color: '#8fc79a' },
     OTHER: { name: 'Diğer', color: '#888888' },
 };
-/** Purposes of the UCS dataset, and object types for objects without a purpose. */
+/** Purposes of the payload registry, and object types for objects without a purpose. */
 const PURPOSES = {
     'Communications': 'İletişim',
-    'Earth Observation': 'Yer gözlemi',
-    'Technology Development': 'Teknoloji denemesi',
-    'Space Science': 'Uzay bilimi',
+    'Earth Observation': 'Yer görüntüleme',
+    'Technology': 'Teknoloji denemesi',
     'Navigation': 'Konum belirleme',
-    'Surveillance': 'Gözetleme',
-    'Meteorological': 'Meteoroloji',
+    'Signals Intelligence': 'Sinyal istihbaratı',
+    'Meteorology': 'Meteoroloji',
+    'Space Science': 'Uzay bilimi',
     'Earth Science': 'Yer bilimi',
-    'Space Observation': 'Uzay gözlemi',
-    'Mission Extension Technology': 'Görev uzatma',
-    'Platform': 'Platform',
+    'Astronomy': 'Astronomi',
+    'Early Warning': 'Füze erken uyarı',
+    'Calibration': 'Kalibrasyon',
+    'Geodesy': 'Yer ölçümü',
+    'Spaceship': 'İnsanlı uçuş ve ikmal',
     'Other': 'Diğer',
     'ROCKET_BODY': 'Roket gövdesi',
     'DEBRIS': 'Enkaz',
     'UNIDENTIFIED': 'Kimliği belirsiz',
 };
-const SOURCES = { REGISTRY: 'UCS kaydı', FAMILY: 'Uydu ailesi', MODEL: 'Model tahmini' };
+const SOURCES = { REGISTRY: 'GCAT kaydı', FAMILY: 'Uydu ailesi', MODEL: 'Model tahmini' };
 const DECAY_RISKS = { 'YÜKSEK': 'Yüksek', 'ORTA': 'Orta', 'DÜŞÜK': 'Düşük' };
 const FEATURES = {
     inclination_deg: 'Eğim', eccentricity: 'Dış merkezlik', period_min: 'Bir tur süresi',
@@ -73,7 +75,7 @@ function renderRow(item) {
     return html`
         <tr>
             <td><b>${item.sat_name}</b> <small>${item.norad_id}</small></td>
-            <td>${item.country ?? 'Bilinmiyor'}</td>
+            <td>${item.country ? countryName(item.country) : 'Bilinmiyor'}</td>
             <td>${REGIMES[item.regime].name}${item.is_anomaly ? html` <span class="unusual">sıra dışı</span>` : ''}</td>
             <td>${purposeName(item.category ?? item.category_source)}
                 <small>${item.category ? SOURCES[item.category_source] : ''}</small></td>

@@ -46,8 +46,9 @@ const names = new Map();
 
 export async function loadAppVersion() {
     try {
-        const { version } = await apiJson('/health');
+        const { version, public_demo: isPublicDemo } = await apiJson('/health');
         $('app-version').innerText = `v${version}`;
+        $('demo-note').hidden = !isPublicDemo;
     } catch (e) {
         console.error('Sürüm bilgisi alınamadı', e);
     }

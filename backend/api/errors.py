@@ -10,13 +10,13 @@ from ingest.tle_fetcher import TleIngestError
 from processing.errors import InvalidTleError, PropagationError
 from service.errors import (
     AlertNotFoundError,
-    DatasetMissingError,
     EmptyCatalogueError,
     FormationFlightError,
     ManeuverEventNotFoundError,
     ModelNotTrainedError,
     NoReferenceSatelliteError,
     OutdatedAlertError,
+    RegistryUnavailableError,
     SatelliteNotFoundError,
     StaleCatalogueError,
     TooLateToManeuverError,
@@ -35,7 +35,9 @@ ERROR_RESPONSES: Dict[Type[Exception], Tuple[int, str]] = {
     OutdatedAlertError: (
         status.HTTP_409_CONFLICT, "TLE verileri bu taramadan sonra güncellendi. Yeni tarama başlatın.",
     ),
-    DatasetMissingError: (status.HTTP_409_CONFLICT, "UCS veri seti bulunamadı."),
+    RegistryUnavailableError: (
+        status.HTTP_502_BAD_GATEWAY, "Uydu görev kaydı (GCAT) indirilemedi. Birkaç dakika sonra yeniden deneyin.",
+    ),
     ModelNotTrainedError: (status.HTTP_409_CONFLICT, "SSA modeli hazır değil. Önce modeli eğitin."),
     JobQueueFullError: (
         status.HTTP_429_TOO_MANY_REQUESTS, "Sırada bekleyen çok işlem var. Birkaç dakika sonra yeniden deneyin.",

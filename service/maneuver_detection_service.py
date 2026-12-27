@@ -4,10 +4,13 @@ from typing import Any, Dict, List, Optional, Tuple
 from backend.models.db import connection
 from backend.repositories import maneuvers, satellites
 from processing.maneuver_detection import detect_maneuvers, mean_altitude_km, predicted_altitudes
+from processing.object_type import object_type
 from processing.timeutil import utc_now
 from service.errors import ManeuverEventNotFoundError, SatelliteNotFoundError
 
 logger = logging.getLogger(__name__)
+
+PASSIVE_TYPES = ("DEBRIS", "ROCKET_BODY")
 
 
 class ManeuverDetectionService:
@@ -16,11 +19,16 @@ class ManeuverDetectionService:
     def detect_all_satellites(self) -> int:
         """Scan every satellite with TLE history and rebuild the stored events.
 
+        Debris and rocket bodies cannot maneuver, so a change of theirs is an error of the TLEs.
+
         Returns:
             Number of events that were not known before.
         """
         with connection() as conn:
-            current = satellites.list_with_history(conn)
+            current = [
+                sat for sat in satellites.list_with_history(conn)
+                if object_type(sat["sat_name"]) not in PASSIVE_TYPES
+            ]
             archived = satellites.list_histories(conn, [sat["norad_id"] for sat in current])
         histories = [[*archived[sat["norad_id"]], sat] for sat in current]
 

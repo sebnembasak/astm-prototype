@@ -102,6 +102,7 @@ def create_app(services: Optional[Services] = None) -> FastAPI:
             "status": "OK" if database_ok else "UNAVAILABLE",
             "version": __version__,
             "database": "OK" if database_ok else "UNAVAILABLE",
+            "public_demo": settings.public_demo,
         }
 
     return app

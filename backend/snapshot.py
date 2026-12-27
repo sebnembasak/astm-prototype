@@ -96,6 +96,7 @@ def build_snapshot(path: Path) -> None:
     Raises:
         SnapshotError: If a Celestrak group could not be fetched; the previous snapshot stays in use.
         TleIngestError: If no group could be fetched.
+        RegistryUnavailableError: If the purposes were never downloaded and cannot be now.
     """
     settings = get_settings()
     restore_snapshot(settings)
@@ -109,6 +110,8 @@ def build_snapshot(path: Path) -> None:
         satellites.delete_history(conn, archived_before=(utc_now() - HISTORY_KEPT).isoformat())
     services.maneuver_detection.detect_all_satellites()
     services.conjunction.run_conjunction_screening()
+    services.ssa.train_model()
+    services.ssa.analyze_all_satellites()
     with connection() as conn:
         conjunctions.clear_archive(conn)
     export_snapshot(path)

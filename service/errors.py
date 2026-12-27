@@ -58,8 +58,8 @@ class FormationFlightError(ServiceError):
     """The objects move together, so there is no single encounter to avoid."""
 
 
-class DatasetMissingError(ServiceError):
-    """The UCS dataset is not available."""
+class RegistryUnavailableError(ServiceError):
+    """There is no stored payload registry and it cannot be downloaded."""
 
 
 class ModelNotTrainedError(ServiceError):
