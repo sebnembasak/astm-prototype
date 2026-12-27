@@ -52,4 +52,11 @@ def require_api_key(request: Request, provided: Optional[str] = Security(_api_ke
         )
 
 
+def require_job_access(request: Request, provided: Optional[str] = Security(_api_key_header)) -> None:
+    """Like ``require_api_key``, but open to every visitor of a public demo."""
+    if not get_settings().public_demo:
+        require_api_key(request, provided)
+
+
 PROTECTED = [Depends(require_api_key)]
+JOB_ACCESS = [Depends(require_job_access)]

@@ -21,9 +21,12 @@ from astropy.time import Time
 
 def teme_to_itrs(r_teme_km: np.ndarray, times_utc: Sequence[datetime]) -> np.ndarray:
     """Earth-fixed (ITRS) positions in km, in the shape of the input."""
+    # The rotation depends on the time alone, so the three axes are transformed instead of every position.
+    axes = np.broadcast_to(np.eye(3)[:, np.newaxis], (3, len(times_utc), 3))
     obstime = Time(times_utc)
-    teme = TEME(CartesianRepresentation(r_teme_km, unit=u.km, xyz_axis=-1), obstime=obstime)
-    return teme.transform_to(ITRS(obstime=obstime)).cartesian.get_xyz(xyz_axis=-1).to_value(u.km)
+    teme = TEME(CartesianRepresentation(axes, unit=u.km, xyz_axis=-1), obstime=obstime)
+    rotated_axes = teme.transform_to(ITRS(obstime=obstime)).cartesian.get_xyz(xyz_axis=-1).to_value(u.km)
+    return np.einsum("...ti,itj->...tj", r_teme_km, rotated_axes)
 
 
 def teme_to_gcrf(r_teme_km: np.ndarray, v_teme_km_s: np.ndarray, time_utc: datetime) -> Tuple[np.ndarray, np.ndarray]:

@@ -5,6 +5,7 @@ from typing import Dict, Optional, Tuple, Type
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
+from backend.jobs import JobQueueFullError
 from ingest.tle_fetcher import TleIngestError
 from processing.errors import InvalidTleError, PropagationError
 from service.errors import (
@@ -36,6 +37,9 @@ ERROR_RESPONSES: Dict[Type[Exception], Tuple[int, str]] = {
     ),
     DatasetMissingError: (status.HTTP_409_CONFLICT, "UCS veri seti bulunamadı."),
     ModelNotTrainedError: (status.HTTP_409_CONFLICT, "SSA modeli hazır değil. Önce modeli eğitin."),
+    JobQueueFullError: (
+        status.HTTP_429_TOO_MANY_REQUESTS, "Sırada bekleyen çok işlem var. Birkaç dakika sonra yeniden deneyin.",
+    ),
     UnknownStationError: (status.HTTP_422_UNPROCESSABLE_ENTITY, "Yer istasyonu bulunamadı: {e.name}"),
     TooLateToManeuverError: (
         status.HTTP_422_UNPROCESSABLE_ENTITY,

@@ -1,5 +1,9 @@
 import threading
 
+import pytest
+
+from backend.jobs import MAX_UNFINISHED_JOBS, JobQueueFullError, JobRunner
+
 SCREENING = "/conjunctions/run-screening"
 
 
@@ -35,3 +39,13 @@ def test_unexpected_failures_hide_details_and_keep_the_worker_alive(services, ru
         assert run_job(SCREENING)["error"] == "Beklenmeyen bir sunucu hatası oluştu."
 
     assert "güncel TLE yok" in run_job(SCREENING)["error"]
+
+
+def test_a_full_queue_accepts_no_other_job():
+    runner, release = JobRunner(), threading.Event()
+    first, *_ = [runner.submit("wait", lambda number: release.wait(5), number=i) for i in range(MAX_UNFINISHED_JOBS)]
+
+    with pytest.raises(JobQueueFullError):
+        runner.submit("wait", lambda number: None, number=-1)
+    assert runner.submit("wait", lambda number: None, number=0) is first
+    release.set()

@@ -11,6 +11,8 @@ from ground_scheduling_config import DEFAULT_MIN_ELEVATION_DEG, DEFAULT_PASS_SCA
 from processing.coord_utils import teme_to_itrs
 from processing.propagator import propagate_grid
 
+MAX_POSITIONS_IN_MEMORY = 200_000
+
 
 @dataclass
 class GroundStation:
@@ -117,12 +119,15 @@ def compute_all_pass_windows(
 
     n_steps = int((end_utc - start_utc).total_seconds() // step_seconds) + 1
     times = [start_utc + timedelta(seconds=i * step_seconds) for i in range(n_steps)]
-    r_teme, _ = propagate_grid([satrec for _, _, satrec in satellites], times)
-    r_itrs = teme_to_itrs(r_teme, times)
+    batch_size = max(1, MAX_POSITIONS_IN_MEMORY // n_steps)
 
     windows: List[PassWindow] = []
-    for station in stations:
-        elevations = elevation_deg(r_itrs, station)
-        for (sat_id, sat_name, _), series in zip(satellites, elevations):
-            windows.extend(windows_from_elevations(sat_id, sat_name, station, times, series.tolist(), step_seconds))
+    for first in range(0, len(satellites), batch_size):
+        batch = satellites[first:first + batch_size]
+        r_teme, _ = propagate_grid([satrec for _, _, satrec in batch], times)
+        r_itrs = teme_to_itrs(r_teme, times)
+        for station in stations:
+            elevations = elevation_deg(r_itrs, station)
+            for (sat_id, sat_name, _), series in zip(batch, elevations):
+                windows.extend(windows_from_elevations(sat_id, sat_name, station, times, series.tolist(), step_seconds))
     return windows

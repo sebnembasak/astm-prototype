@@ -13,6 +13,11 @@ from processing.timeutil import utc_now
 logger = logging.getLogger(__name__)
 
 MAX_FINISHED_JOBS = 50
+MAX_UNFINISHED_JOBS = 10
+
+
+class JobQueueFullError(RuntimeError):
+    """Too many jobs are waiting already."""
 
 
 class JobStatus(str, Enum):
@@ -58,11 +63,18 @@ class JobRunner:
         self._worker: Optional[threading.Thread] = None
 
     def submit(self, kind: str, operation: Callable[..., Any], **params: Any) -> Job:
-        """Queue ``operation(**params)``, or return the unfinished job that already does the same."""
+        """Queue ``operation(**params)``, or return the unfinished job that already does the same.
+
+        Raises:
+            JobQueueFullError: If ``MAX_UNFINISHED_JOBS`` other jobs are queued or running.
+        """
         with self._lock:
-            for job in self._jobs.values():
-                if not job.is_finished and (job.kind, job.params) == (kind, params):
+            unfinished = [job for job in self._jobs.values() if not job.is_finished]
+            for job in unfinished:
+                if (job.kind, job.params) == (kind, params):
                     return job
+            if len(unfinished) >= MAX_UNFINISHED_JOBS:
+                raise JobQueueFullError(f"{len(unfinished)} jobs are waiting")
             self._discard_oldest_finished()
             job = Job(kind, params)
             self._jobs[job.id] = job

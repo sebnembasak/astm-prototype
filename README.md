@@ -161,6 +161,25 @@ biriminde saklanır, sonraki açılışlarda yalnızca eskiyenler yenilenir.
 
 Görev sınıflandırması UCS uydu veri setini gerektirir. Veri seti pakete dahil değildir.
 
+### Tanıtım Sürümü: Render
+
+Projeyi kurmadan göstermek için [Render](https://render.com)'ın ücretsiz planında bir tanıtım sürümü yayınlanabilir. Ayarları `render.yaml` dosyasındadır. Render'da **New > Blueprint** ile bu depo seçilir, başka bir ayar gerekmez. Sürekli kullanım için Docker önerilir.
+
+Ziyaretçiler bütün sayfaları gezebilir, tarama, istasyon ve bakım hesaplarını anahtarsız başlatabilir. Ücretsiz planın sınırları şunlardır:
+
+| Sınır | Sonucu |
+| :--- | :--- |
+| 15 dakika ziyaret olmazsa site uyur | Sonraki ilk ziyaret bir dakika ya da daha uzun sürebilir |
+| İşlemcinin onda biri kullanılabilir | Bilgisayarda birkaç saniye süren hesaplar burada bir iki dakika sürebilir. Hesaplar sırayla yapılır, en fazla 10 işlem bekler |
+| Bellek 512 MB | Bütün hesaplar denendi, en yüksek kullanım 440 MB oldu |
+| Aylık veri kotası 5 GB | İlk ziyaret yaklaşık 1 MB indirir. Kota ayda kabaca 4.500 ilk ziyarete yeter |
+| Disk kalıcı değildir | Site uyuyunca yapılan hesaplar silinir, açılışta [hazır veri dosyası](#hazır-veri-dosyası) yeniden indirilir |
+
+Üç düğme tanıtım sürümünde sonuç vermez:
+
+* **TLE güncelle:** CelesTrak'a gereksiz istek gitmesin diye kapalıdır. Veriler günde iki kez hazırlanan dosyadan gelir.
+* **Modeli eğit** ve **Kataloğu sınıflandır:** Gereken UCS veri seti pakete dahil olmadığı için çalışmaz, Sınıflandırma sayfası boş görünür.
+
 ### Kaynak Koddan Çalıştırma
 
 #### Gereksinimler
@@ -233,6 +252,7 @@ işlemler uzaktan başlatılamaz. Dashboard anahtarı ilk işlemde sorar.
 | Değişken | Varsayılan | Açıklama |
 | :--- | :--- | :--- |
 | `ASTM_API_KEY` | yok | İşlemleri uzaktan başlatmak için gereken anahtar |
+| `ASTM_PUBLIC_DEMO` | `false` | Açıkken herkes anahtarsız hesap başlatabilir, TLE'ler yalnızca hazır veri dosyasından gelir |
 | `ASTM_ALLOWED_ORIGINS` | `http://localhost:8000,http://127.0.0.1:8000` | CORS'ta izin verilen, virgülle ayrılmış origin'ler |
 | `ASTM_DATA_DIR` | `data` | Veritabanı, SSA modeli ve UCS verisinin dizini; göreli yollar proje kökünden çözülür |
 | `ASTM_DASHBOARD_DIR` | `dashboard` | Web arayüzü dosyalarının dizini |

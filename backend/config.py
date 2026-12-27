@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     )
 
     api_key: Optional[SecretStr] = None
+    # Lets everybody start computations; the data then comes only from the snapshot.
+    public_demo: bool = False
     # Comma-separated: pydantic-settings would require JSON for a list field.
     allowed_origins: str = ",".join(DEFAULT_ALLOWED_ORIGINS)
     data_dir: Path = PROJECT_ROOT / "data"

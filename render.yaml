@@ -1,0 +1,14 @@
+# Public demo on the free plan of Render: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: astm-prototype
+    runtime: docker
+    plan: free
+    region: frankfurt
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: ASTM_PUBLIC_DEMO
+        value: "true"
