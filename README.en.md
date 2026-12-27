@@ -4,7 +4,7 @@
 
 # ASTM
 
-**A space traffic application that follows thousands of objects in orbit live and calculates their collision risks**
+**An open source space traffic application that follows thousands of objects in orbit live and calculates their collision risks**
 
 <a href="README.md"><img src="https://img.shields.io/badge/%F0%9F%87%B9%F0%9F%87%B7_Oku-T%C3%BCrk%C3%A7e-ffc24d?style=for-the-badge&labelColor=111" height="36" alt="Türkçe oku"></a>
 
@@ -96,6 +96,7 @@ Built with Python, FastAPI, SQLite, SGP4, SciPy and scikit-learn. The interface 
 
 | Topic | Where |
 | :--- | :--- |
+| Report on the whole project | [Technical report (PDF)](dashboard/assets/ASTM_Teknik_Rapor.pdf) (in Turkish) |
 | Architecture and project structure | [Technical guide, Architecture](docs/TECHNICAL.md#architecture) |
 | Methods and formulas | [Technical guide, Methods](docs/TECHNICAL.md#methods) |
 | Where the data comes from | [Technical guide, Data](docs/TECHNICAL.md#data) |
@@ -110,6 +111,10 @@ Built with Python, FastAPI, SQLite, SGP4, SciPy and scikit-learn. The interface 
 * Purposes and countries of satellites: [GCAT](https://planet4589.org/space/gcat) by Jonathan C. McDowell, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 * Images of the Earth: NASA Blue Marble and night lights
 * Map: [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
+
+## License
+
+The code is shared under the [Apache License 2.0](LICENSE). You may use, change and distribute it if you keep the [NOTICE](NOTICE) file. The data and images above have their own licenses.
 
 <div align="center">
 <br>

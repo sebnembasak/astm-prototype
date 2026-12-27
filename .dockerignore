@@ -8,6 +8,8 @@
 !service/
 !ground_scheduling_config.py
 !main.py
+!LICENSE
+!NOTICE
 !requirements.txt
 **/__pycache__/
 **/.DS_Store

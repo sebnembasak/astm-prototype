@@ -3,6 +3,7 @@ import { helpArt } from './help_art.js';
 
 const REPOSITORY_URL = 'https://github.com/sebnembasak/astm-prototype';
 const LIMITATIONS_URL = `${REPOSITORY_URL}/blob/main/KNOWN_LIMITATIONS.md`;
+const REPORT_URL = '/assets/ASTM_Teknik_Rapor.pdf';
 
 // Measured against SGP4 and Astropy; KNOWN_LIMITATIONS.md describes how.
 const TLE_ERROR = ['1 km', 'TLE verisinin kendi hatası, üretildiği anda bile bu kadar olabilir. En büyük hata kaynağı budur.'];
@@ -300,5 +301,6 @@ export function openHelp(sectionId) {
             <h3>Bilmeniz gerekenler</h3>
             <ul>${limits.map(item => html`<li>${item}</li>`)}</ul>
             <p><a href="${LIMITATIONS_URL}" target="_blank" rel="noopener">Bütün sınırlamalar ve ölçümler</a></p>`)}
-        ${card('Terimler', definitions(terms))}`);
+        ${card('Terimler', definitions(terms))}
+        <p class="help-report"><a href="${REPORT_URL}" target="_blank" rel="noopener">Bütün projeyi anlatan teknik rapor (PDF)</a></p>`);
 }

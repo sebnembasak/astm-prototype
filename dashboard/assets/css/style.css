@@ -148,6 +148,7 @@ h1, h2, h3, h5, h6 { font-weight: 600; }
 .help-art > div { overflow-x: auto; background: #050607; border: 1px solid var(--line); border-radius: 4px; }
 .help-art svg { display: block; width: 100%; min-width: 480px; font-size: 14px; stroke-width: 1.5; }
 .help-art figcaption { margin-top: 9px; color: var(--muted); font-size: 15px; }
+.help-report { margin: 18px 0 0; }
 .help-card { border-bottom: 1px solid var(--line); }
 .help-card:first-of-type { border-top: 1px solid var(--line); }
 .help-card summary { display: flex; justify-content: space-between; align-items: center; padding: 14px 2px; font-size: 18px; font-weight: 600; cursor: pointer; list-style: none; }

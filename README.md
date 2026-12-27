@@ -4,7 +4,7 @@
 
 # ASTM
 
-**Yörüngedeki binlerce nesneyi canlı izleyen, çarpışma risklerini hesaplayan uzay trafiği uygulaması**
+**Yörüngedeki binlerce nesneyi canlı izleyen, çarpışma risklerini hesaplayan açık kaynak uzay trafiği uygulaması**
 
 <a href="README.en.md"><img src="https://img.shields.io/badge/%F0%9F%87%AC%F0%9F%87%A7_Read_in-English-ffc24d?style=for-the-badge&labelColor=111" height="36" alt="Read in English"></a>
 
@@ -96,6 +96,7 @@ Python, FastAPI, SQLite, SGP4, SciPy ve scikit-learn üzerine kuruludur. Arayüz
 
 | Merak ettiğiniz | Nerede |
 | :--- | :--- |
+| Projenin tamamını anlatan rapor | [Teknik rapor (PDF)](dashboard/assets/ASTM_Teknik_Rapor.pdf) |
 | Mimari ve proje yapısı | [Teknik belge, Mimari](docs/TEKNIK.md#mimari) |
 | Yöntemler ve formüller | [Teknik belge, Yöntemler](docs/TEKNIK.md#yöntemler) |
 | Verinin nereden geldiği | [Teknik belge, Veri](docs/TEKNIK.md#veri) |
@@ -110,6 +111,10 @@ Python, FastAPI, SQLite, SGP4, SciPy ve scikit-learn üzerine kuruludur. Arayüz
 * Uydu görevleri ve ülkeleri: [GCAT](https://planet4589.org/space/gcat), Jonathan C. McDowell, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 * Dünya görüntüleri: NASA Blue Marble ve gece ışıkları görüntüleri
 * Harita: [OpenStreetMap](https://www.openstreetmap.org/copyright) katkıcıları
+
+## Lisans
+
+Kod [Apache 2.0 Lisansı](LICENSE) ile paylaşılır. [NOTICE](NOTICE) dosyasını koruyarak kullanabilir, değiştirebilir ve dağıtabilirsiniz. Yukarıdaki veri ve görüntüler kendi lisanslarına bağlıdır.
 
 <div align="center">
 <br>
